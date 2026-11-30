@@ -1,4 +1,4 @@
-//! `!` on the sample page (#282, decision 491): a region through a chain, as a freeze step of the
+//! `!` on the sample page (#282, decision 492): a region through a chain, as a freeze step of the
 //! entry's recipe, heard with `;` from a render made on the render thread, kept at once with
 //! `Enter` from that same render, changed with `g d`, taken away with `g x` and `u`, and made
 //! again from the cursor with `.`.

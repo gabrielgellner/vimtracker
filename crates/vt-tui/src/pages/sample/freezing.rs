@@ -1,6 +1,6 @@
 //! `!` on the sample page, Vim's filter through a program: a region of the sample through a chain
 //! of slot effects, as a freeze step of its recipe (decision 490), rendered into the render cache
-//! with nothing written over the file (decision 491).
+//! with nothing written over the file (decision 492).
 //!
 //! `!` over a selection, or then a motion, `!!` for the slice or `!'a` up to the slice `a` names,
 //! lists the chains to run it through, as `K` lists a slot's effects: the cursor's track's slots
