@@ -499,7 +499,10 @@ fn every_key_of_the_timeline_is_listed() {
         ("y ", "yy the slice"),
         ("p ", "Paste after"),
         ("P ", "Paste before"),
-        (". ", "cut, paste or reverse"),
+        (". ", "cut, paste, reverse or freeze"),
+        ("! ", "!! the slice"),
+        ("g d ", "Open the freeze here"),
+        ("g x ", "Unfreeze here"),
         ("~ ", "turn the selection round"),
     ] {
         assert!(

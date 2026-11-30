@@ -869,6 +869,11 @@ take it back.
 | `:freeze 2 250ms` | With a 250 ms tail, up to 60000 ms |
 | `:unfreeze` | Take the last freeze away |
 
+On the sample page, `!` freezes part of the sample, a selection or a slice,
+through the track's slots or any one effect, reversed first if you like, and
+`;` hears it before `Enter` keeps it: see **Freezing a region through effects**
+in the sample editor guide.
+
 A sample can be frozen more than once, each freeze on top of the last. The
 track's own slots still play on top of the frozen sound, so switch off or clear
 the ones it was frozen through. Its points stay where they were, and the tail

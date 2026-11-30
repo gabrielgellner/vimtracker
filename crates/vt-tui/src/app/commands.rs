@@ -19,6 +19,7 @@ use vt_model::song::{Lane, Song};
 use crate::overlays::command::parse::{Line, PatchLine, PresetLine};
 
 use super::{App, READ_ONLY, folder_name, name_song};
+use crate::input::mode::View;
 use crate::pages::phrase::PhraseView;
 use crate::pages::track::editing::{set_limiter, set_track_groove};
 use crate::pages::track::patches::factory_root;
@@ -93,6 +94,11 @@ impl App {
             Line::Normalize(level) => self.services.normalize_sample(level),
             Line::Trim => self.services.trim_sample(),
             Line::Freeze { slots, tail_ms } => self.services.freeze_sample(slots, tail_ms),
+            // On the sample page, the freeze under the cursor, as `g x` takes it.
+            Line::Unfreeze if self.modes.view == View::Sample => match self.sample_page_here() {
+                Ok(shown) => self.sample_page.unfreeze_here(&shown, &mut self.services),
+                Err(why) => self.services.status = why,
+            },
             Line::Unfreeze => self.services.unfreeze_sample(),
             Line::SampleDefault => self.services.save_sample_default(),
             Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),

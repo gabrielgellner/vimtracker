@@ -49,13 +49,16 @@ pub struct Clip {
 pub enum SampleOp {
     Cut,
     Yank,
+    /// `!`, which lists the chains to freeze through.
+    Freeze,
 }
 
 impl SampleOp {
-    fn key(self) -> char {
+    pub(crate) fn key(self) -> char {
         match self {
             Self::Cut => 'd',
             Self::Yank => 'y',
+            Self::Freeze => '!',
         }
     }
 }
@@ -84,6 +87,8 @@ pub enum TimelineChange {
         register: char,
     },
     Reverse(Reach),
+    /// A freeze, through the chain the page keeps as its last.
+    Freeze(Reach),
 }
 
 impl SamplePage {
@@ -143,6 +148,17 @@ impl SamplePage {
                 }
                 Outcome::Done
             }
+            Cmd::Sample(SampleKey::Freeze) => match self.selection() {
+                Some(selected) => {
+                    let linewise = self.linewise();
+                    self.end_selection();
+                    self.freeze_picker(selected, linewise, shown, services)
+                }
+                None => {
+                    self.operator = Some((SampleOp::Freeze, times as usize));
+                    Outcome::Done
+                }
+            },
             Cmd::Sample(SampleKey::Reverse) => {
                 let selected = self.selection()?;
                 let reach = self.reach_of(&selected, shown);
@@ -188,7 +204,9 @@ impl SamplePage {
     ) -> Outcome {
         let doubled = matches!(
             (op, cmd),
-            (SampleOp::Cut, Cmd::Operator(Op::Clear)) | (SampleOp::Yank, Cmd::Operator(Op::Copy))
+            (SampleOp::Cut, Cmd::Operator(Op::Clear))
+                | (SampleOp::Yank, Cmd::Operator(Op::Copy))
+                | (SampleOp::Freeze, Cmd::Sample(SampleKey::Freeze))
         );
         if cmd == Cmd::Sample(SampleKey::Mark) {
             return Outcome::Passed;
@@ -198,8 +216,7 @@ impl SamplePage {
         let count = count.max(1) * times.max(1) as usize;
         if doubled {
             let selected = self.slices_from_cursor(count, shown);
-            self.operate(op, selected, true, register, shown, services);
-            return Outcome::Done;
+            return self.operate(op, selected, true, register, shown, services);
         }
         if !is_motion(cmd) {
             services.status = format!(
@@ -238,26 +255,30 @@ impl SamplePage {
             services.status = "That motion doesn't go anywhere from here".to_owned();
             return Outcome::Done;
         }
-        self.operate(op, selected, linewise, register, shown, services);
-        Outcome::Done
+        self.operate(op, selected, linewise, register, shown, services)
     }
 
-    /// `d'a` and `y'a`: from the slice the cursor is in to the slice `a` names, both whole, as
-    /// Vim's `d'a` takes the lines from the cursor's to the mark's.
-    pub(crate) fn operate_to_mark(&mut self, letter: char, shown: &Shown, services: &mut Services) {
+    /// `d'a`, `y'a` and `!'a`: from the slice the cursor is in to the slice `a` names, both
+    /// whole, as Vim's `d'a` takes the lines from the cursor's to the mark's.
+    pub(crate) fn operate_to_mark(
+        &mut self,
+        letter: char,
+        shown: &Shown,
+        services: &mut Services,
+    ) -> Outcome {
         let Some((op, _)) = self.operator.take() else {
-            return;
+            return Outcome::Done;
         };
         let register = self.register.take();
         let points = &shown.entry.edit.points;
         let Some(marked) = points.marked(letter) else {
             services.status = format!("No slice is named {letter}: :marks lists them");
-            return;
+            return Outcome::Done;
         };
         let (here, _) = shown.slice_at(self.cursor);
         let (first, last) = (here.min(marked), here.max(marked));
         let selected = shown.slice(first).start..shown.slice(last).end;
-        self.operate(op, selected, true, register, shown, services);
+        self.operate(op, selected, true, register, shown, services)
     }
 
     /// Whether `d` or `y` waits for what it acts on.
@@ -301,7 +322,7 @@ impl SamplePage {
             TimelineChange::Cut(reach) => {
                 let selected = self.reach_frames(reach, shown);
                 let linewise = matches!(reach, Reach::Slices(_));
-                self.operate(SampleOp::Cut, selected, linewise, None, shown, services);
+                self.cut_or_copy(SampleOp::Cut, selected, linewise, None, shown, services);
             }
             TimelineChange::Paste {
                 before,
@@ -325,6 +346,10 @@ impl SamplePage {
             TimelineChange::Reverse(reach) => {
                 let selected = self.reach_frames(reach, shown);
                 self.reverse_frames(selected, shown, services);
+            }
+            TimelineChange::Freeze(reach) => {
+                let selected = self.reach_frames(reach, shown);
+                self.freeze_again(selected, shown, services);
             }
         }
     }
@@ -368,8 +393,26 @@ impl SamplePage {
         }
     }
 
-    /// `d` or `y` over a stretch of the timeline.
+    /// `d`, `y` or `!` over a stretch of the timeline: `!` lists the chains to freeze it
+    /// through, as a picker for the program to open.
     fn operate(
+        &mut self,
+        op: SampleOp,
+        selected: Range<u64>,
+        linewise: bool,
+        register: Option<char>,
+        shown: &Shown,
+        services: &mut Services,
+    ) -> Outcome {
+        if op == SampleOp::Freeze {
+            return self.freeze_picker(selected, linewise, shown, services);
+        }
+        self.cut_or_copy(op, selected, linewise, register, shown, services);
+        Outcome::Done
+    }
+
+    /// `d` or `y` over a stretch of the timeline.
+    fn cut_or_copy(
         &mut self,
         op: SampleOp,
         selected: Range<u64>,
@@ -394,6 +437,7 @@ impl SamplePage {
                 self.go(selected.start, shown.length());
                 services.status = format!("Copied {said}: p pastes it");
             }
+            SampleOp::Freeze => {}
             SampleOp::Cut => {
                 if selected.end - selected.start >= shown.length() {
                     services.status =

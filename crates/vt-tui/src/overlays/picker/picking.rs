@@ -402,6 +402,16 @@ impl App {
                         .put_setting(&shown, setting, value, &mut self.services);
                 }
             }
+            Pick::FreezeChain {
+                region,
+                reach,
+                choice,
+            } => {
+                if let Ok(shown) = self.sample_page_here() {
+                    self.sample_page
+                        .pick_chain(region, reach, choice, &shown, &mut self.services);
+                }
+            }
             Pick::Tuning { control, value } => set_tuning(&mut self.services, control, value),
             Pick::Track(track) => self.go_to_track(track),
             Pick::Audio(choice) => self.audio_page.choose(choice),

@@ -647,8 +647,12 @@ impl App {
     /// a frame's work may have changed that: another track, another sample or a recording that
     /// has ended. So drawing it and sending its pictures change nothing.
     pub(crate) fn settle_sample_page(&mut self) {
-        if self.modes.view == View::Sample {
-            let _ = self.sample_page_here();
+        if self.modes.view == View::Sample
+            && let Ok(shown) = self.sample_page_here()
+        {
+            // A freeze `;` asked to hear before its render was in plays once it is.
+            self.sample_page
+                .hear_freeze_when_in(&shown, &mut self.services);
         }
     }
 }

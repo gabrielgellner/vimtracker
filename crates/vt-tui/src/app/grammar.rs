@@ -382,11 +382,16 @@ impl App {
             // and leaves the settings row, and what was said in them goes with them.
             if self.modes.view == View::Sample {
                 self.sample_page.stop_audition(&mut self.services);
-                if self.sample_page.anchor.is_some() || self.sample_page.setting.is_some() {
+                if self.sample_page.anchor.is_some()
+                    || self.sample_page.setting.is_some()
+                    || self.sample_page.freeze.is_some()
+                {
                     self.services.status.clear();
                 }
                 self.sample_page.end_selection();
                 self.sample_page.setting = None;
+                // A freeze's strip closes with nothing kept, as it was.
+                self.sample_page.freeze = None;
                 self.sample_page.operator = None;
                 self.sample_page.register = None;
             }

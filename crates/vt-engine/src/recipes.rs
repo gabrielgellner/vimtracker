@@ -37,6 +37,7 @@ pub fn render_recipe(
                 chain,
                 range,
                 tail_ms,
+                reverse,
             } => {
                 let range = range.map(|range| {
                     let start = rates.loaded_frame(range.start) as usize;
@@ -49,6 +50,7 @@ pub fn render_recipe(
                     chain,
                     range.unwrap_or(0..frames.len()),
                     tail,
+                    *reverse,
                     rate,
                     seed,
                     context.millibpm,
@@ -61,13 +63,15 @@ pub fn render_recipe(
 }
 
 /// The frames with those in `range` run through a chain, and its effects ringing on for `tail`
-/// frames after it, over whatever follows, the sound growing if the tail runs past its end.
+/// frames after it, over whatever follows, the sound growing if the tail runs past its end. With
+/// `reverse`, the region is read back to front into the chain, as a reverse reverb is made.
 #[allow(clippy::too_many_arguments)]
 fn freeze(
     frames: &[[f32; 2]],
     chain: &[Insert],
     range: std::ops::Range<usize>,
     tail: usize,
+    reverse: bool,
     rate: u32,
     seed: u64,
     millibpm: u32,
@@ -103,13 +107,19 @@ fn freeze(
             }
         }
         let stop = (start + RENDER_BLOCK).min(end);
-        for at in start..stop {
+        for (at, written) in out.iter_mut().enumerate().take(stop).skip(start) {
             let inside = at < range.end;
-            let mut sound = if inside { frames[at] } else { [0.0; 2] };
+            // Reversed first, the region is read back to front into the chain.
+            let read = if reverse {
+                range.start + range.end - 1 - at
+            } else {
+                at
+            };
+            let mut sound = if inside { frames[read] } else { [0.0; 2] };
             for slot in &mut slots {
                 sound = slot.process(sound, smoothing, rate, &sidechains);
             }
-            out[at] = match (inside, frames.get(at)) {
+            *written = match (inside, frames.get(at)) {
                 (true, _) | (false, None) => sound,
                 // The tail rings on over what follows the region.
                 (false, Some(after)) => [after[0] + sound[0], after[1] + sound[1]],
@@ -146,11 +156,21 @@ mod tests {
     }
 
     fn recipe(chain: Vec<Insert>, range: Option<FrameRange>, tail_ms: u32) -> Recipe {
+        reversed(chain, range, tail_ms, false)
+    }
+
+    fn reversed(
+        chain: Vec<Insert>,
+        range: Option<FrameRange>,
+        tail_ms: u32,
+        reverse: bool,
+    ) -> Recipe {
         let mut edit = BankEntry::of_file("a", ContentHash(1)).edit;
         edit.recipe.steps.push(Step::Freeze {
             chain,
             range,
             tail_ms,
+            reverse,
         });
         edit.recipe
     }
@@ -224,6 +244,38 @@ mod tests {
         assert_eq!(&out[..1000], &dry[..1000]);
         assert_eq!(&out[2000..], &dry[2000..]);
         assert_ne!(&out[1000..2000], &dry[1000..2000]);
+    }
+
+    #[test]
+    fn reversed_first_the_region_goes_through_the_chain_back_to_front() {
+        let dry = noise(4000);
+        let never = AtomicBool::new(false);
+        let range = FrameRange {
+            start: 1000,
+            end: 2000,
+        };
+        let render = |chain: Vec<Insert>, reverse: bool| {
+            render_recipe(
+                &dry,
+                &reversed(chain, Some(range), 0, reverse),
+                Rates::SAME,
+                RATE,
+                CONTEXT,
+                &never,
+            )
+            .unwrap()
+        };
+        // Through nothing, it's the region turned round, and the rest as it was.
+        let out = render(vec![Insert::Empty], true);
+        let mut turned = dry[1000..2000].to_vec();
+        turned.reverse();
+        assert_eq!(&out[..1000], &dry[..1000]);
+        assert_eq!(&out[1000..2000], &turned[..]);
+        assert_eq!(&out[2000..], &dry[2000..]);
+        // Through a chain, reversed first and then crushed, not crushed and then reversed.
+        let both = render(vec![crushed()], true);
+        assert_ne!(both, render(vec![crushed()], false));
+        assert_ne!(&both[1000..2000], &turned[..]);
     }
 
     #[test]

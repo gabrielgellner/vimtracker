@@ -57,7 +57,23 @@ pub enum Step {
         range: Option<FrameRange>,
         /// How long its effects ring on after the region, in ms.
         tail_ms: u32,
+        /// Whether the region goes through the chain back to front, for a reverse reverb that
+        /// swells into the sound. Left out of the file while it's off.
+        #[serde(default, skip_serializing_if = "is_false")]
+        reverse: bool,
     },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl Recipe {
+    /// The last step whose region holds a frame, by its place, as the sample page finds the
+    /// freeze under its cursor: a later step is on top of an earlier one.
+    pub fn frozen_at(&self, frame: u64) -> Option<usize> {
+        self.steps.iter().rposition(|step| step.covers(frame))
+    }
 }
 
 /// A stretch of an entry, from its first frame to one past its last, at its file's own rate.
@@ -68,6 +84,19 @@ pub struct FrameRange {
 }
 
 impl Step {
+    /// The frames it runs through its chain, or none for the whole entry.
+    pub fn range(&self) -> Option<FrameRange> {
+        match self {
+            Self::Freeze { range, .. } => *range,
+        }
+    }
+
+    /// Whether its region holds a frame: any frame, for one over the whole entry.
+    pub fn covers(&self, frame: u64) -> bool {
+        self.range()
+            .is_none_or(|range| (range.start..range.end).contains(&frame))
+    }
+
     /// The seed its effects draw random numbers from: the song's, its entry's number and its own
     /// place in the recipe, so the same step renders the same each time.
     pub fn seed(song_seed: u64, entry: u8, step: usize) -> u64 {
@@ -349,6 +378,7 @@ mod tests {
             chain: vec![Insert::Empty],
             range: None,
             tail_ms,
+            reverse: false,
         });
         edit
     }
@@ -398,11 +428,48 @@ mod tests {
             chain: Vec::new(),
             range: Some(FrameRange { start: 0, end: 100 }),
             tail_ms: 1,
+            reverse: false,
         };
         assert_eq!(
             inside.length_after(48_000, 48_000),
             48_000,
             "the tail is inside"
+        );
+    }
+
+    #[test]
+    fn the_freeze_under_a_frame_is_the_last_whose_region_holds_it() {
+        let region = |start, end| Step::Freeze {
+            chain: Vec::new(),
+            range: Some(FrameRange { start, end }),
+            tail_ms: 0,
+            reverse: false,
+        };
+        let recipe = Recipe {
+            steps: vec![region(0, 100), region(50, 150)],
+        };
+        assert_eq!(recipe.frozen_at(10), Some(0));
+        assert_eq!(recipe.frozen_at(60), Some(1), "the later is on top");
+        assert_eq!(recipe.frozen_at(149), Some(1));
+        assert_eq!(recipe.frozen_at(150), None);
+        assert_eq!(frozen(0).recipe.frozen_at(1_000_000), Some(0));
+    }
+
+    #[test]
+    fn reverse_is_left_out_of_the_file_while_its_off_and_renders_again_when_on() {
+        let edit = frozen(10);
+        let written = ron::to_string(&edit.recipe).unwrap();
+        assert!(!written.contains("reverse"), "{written}");
+        assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), edit.recipe);
+        let mut reversed = edit.clone();
+        let Step::Freeze { reverse, .. } = &mut reversed.recipe.steps[0];
+        *reverse = true;
+        let written = ron::to_string(&reversed.recipe).unwrap();
+        assert!(written.contains("reverse:true"), "{written}");
+        assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), reversed.recipe);
+        assert_ne!(
+            RenderKey::of(&reversed, CONTEXT),
+            RenderKey::of(&edit, CONTEXT)
         );
     }
 

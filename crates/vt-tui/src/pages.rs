@@ -761,6 +761,13 @@ impl<'a> Ctx<'a> {
         self.services.render_pending(number)
     }
 
+    /// Whether a bank entry as it would be, with a freeze not yet kept, is rendered and in the
+    /// pool, or none if it has no recipe.
+    pub(crate) fn rendered(&self, number: u8, entry: &vt_model::bank::BankEntry) -> Option<bool> {
+        let key = vt_engine::published::render_key(self.song(), number, entry)?;
+        Some(self.services.samples.render(key).is_some())
+    }
+
     /// Whether the song plays, as the engine last said.
     pub fn transport(&self) -> Transport {
         self.services.reported.transport

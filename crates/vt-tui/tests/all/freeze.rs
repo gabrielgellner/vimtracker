@@ -49,6 +49,7 @@ fn song(frozen: bool) -> Song {
             chain: vec![crushed()],
             range: None,
             tail_ms: 100,
+            reverse: false,
         });
     }
     song.bank.set(1, Some(entry));
