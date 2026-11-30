@@ -185,7 +185,7 @@ fn a_kits_sound_comes_with_its_files_loop_but_keeps_the_kits_gain() {
     std::fs::write(drums.join("snare.ot"), ot.to_bytes()).unwrap();
     std::fs::write(
         &kit,
-        r#"(sounds: [(path: "drums/snare.wav", gain: -2.0), (path: "drums/kick.wav")])"#,
+        r#"(format_version: 1, sounds: [(path: "drums/snare.wav", gain: -2.0), (path: "drums/kick.wav")])"#,
     )
     .unwrap();
     let (mut app, _rt) = app();
@@ -242,7 +242,7 @@ fn a_sample_inside_the_project_stays_relative_so_a_bundle_can_move() {
 
     std::fs::write(
         project.join("kit.ron"),
-        r#"(sounds: [(path: "samples/tone.wav")])"#,
+        r#"(format_version: 1, sounds: [(path: "samples/tone.wav")])"#,
     )
     .unwrap();
     command(&mut app, &format!("kit {}/kit.ron", project.display()));

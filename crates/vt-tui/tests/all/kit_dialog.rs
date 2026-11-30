@@ -23,7 +23,7 @@ fn kit_in_folder(app: &mut App) -> PathBuf {
     let kit = kit_file();
     std::fs::write(
         &kit,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "BD", name: "Kick", path: "drums/kick.wav"),
             (label: "SD", name: "Snare", path: "drums/snare.wav", gain: -3.0),
             (label: "CH", name: "Closed", path: "drums/hat.wav", choke: Some(1)),
@@ -36,6 +36,7 @@ fn kit_in_folder(app: &mut App) -> PathBuf {
         kits: vec![kit.parent().unwrap().display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     kit
@@ -363,7 +364,7 @@ fn marks_stay_in_one_kit_and_a_missing_sound_cant_be_marked() {
     let kit = kit_in_folder(&mut app);
     std::fs::write(
         kit.with_file_name("808.ron"),
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "BD", path: "drums/kick.wav"),
             (label: "GH", path: "drums/gone.wav"),
         ])"#,

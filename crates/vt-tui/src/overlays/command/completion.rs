@@ -330,7 +330,8 @@ fn render(start: usize, argument: &str, places: Places) -> Completions {
     value_of(Takes::Render, start, argument, "render", places)
 }
 
-/// `:kit`'s kit, by name from the kit folders, or by path when it starts as one does, then `all`.
+/// `:kit`'s kit, by name from the kit folders, or by path when it starts as one does, then `all`;
+/// or after `save`, the name of a kit to write over.
 fn kit(start: usize, argument: &str, places: Places) -> Completions {
     if let Some(at) = argument.rfind(' ') {
         let (kit, last) = (argument[..at].trim_end(), &argument[at + 1..]);
@@ -342,9 +343,17 @@ fn kit(start: usize, argument: &str, places: Places) -> Completions {
             };
         }
     }
+    if let Some(name) = argument.strip_prefix("save ") {
+        return kit_names(start + "save ".len(), name, places);
+    }
     if argument.starts_with(['/', '~', '.']) {
         return value_of(Takes::Kit, start, argument, "kit", places);
     }
+    kit_names(start, argument, places)
+}
+
+/// A kit's name from the kit folders, by its folders and name without `.ron`.
+fn kit_names(start: usize, argument: &str, places: Places) -> Completions {
     let (folder_typed, prefix) = split_path(argument);
     let mut candidates: Vec<Candidate> = places
         .kit_folders

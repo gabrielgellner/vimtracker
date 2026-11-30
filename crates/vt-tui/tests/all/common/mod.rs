@@ -204,7 +204,7 @@ pub fn kit_file() -> PathBuf {
     let kit = root.join("909.ron");
     std::fs::write(
         &kit,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (path: "drums/snare.wav"),
             (path: "drums/kick.wav"),
             (path: "drums/hat.wav"),
@@ -633,7 +633,7 @@ pub fn labelled_kit() -> PathBuf {
     let kit = kit_file();
     std::fs::write(
         &kit,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "BD", path: "drums/kick.wav"),
             (label: "CH", path: "drums/hat.wav"),
             (path: "drums/snare.wav"),

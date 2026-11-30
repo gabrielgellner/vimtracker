@@ -884,7 +884,7 @@ fn take_explorer(folder: &Path) -> std::io::Result<PathBuf> {
     kick_file(&samples.join("riser 128 bpm.wav"), 0.5)?;
     std::fs::write(
         samples.join("909 Core Kit.ron"),
-        r#"(name: "909 Core Kit", sounds: [
+        r#"(format_version: 1, name: "909 Core Kit", sounds: [
             (label: "BD", name: "Kick 909", path: "Drums/kick 909.wav",
              layers: ["Drums/kick 909 soft.wav", "Drums/kick 909.wav"]),
             (label: "SD", name: "Snare 909", path: "Drums/snare 909.wav"),
@@ -931,7 +931,7 @@ fn take_kit(folder: &Path) -> std::io::Result<PathBuf> {
     }
     std::fs::write(
         kits.join("909 Core Kit.ron"),
-        r#"(name: "909 Core Kit", category: "Drum Machines", sounds: [
+        r#"(format_version: 1, name: "909 Core Kit", category: "Drum Machines", sounds: [
             (label: "BD", name: "Kick 909", path: "../Samples/Drums/kick.wav"),
             (label: "SD", name: "Snare 909", path: "../Samples/Drums/snare.wav"),
             (label: "CH", name: "Closed Hat 909", path: "../Samples/Drums/closed hat.wav",
@@ -945,7 +945,7 @@ fn take_kit(folder: &Path) -> std::io::Result<PathBuf> {
     )?;
     std::fs::write(
         kits.join("Rytm Analog.ron"),
-        r#"(sounds: [(label: "BD", path: "../Samples/Drums/kick.wav")])"#,
+        r#"(format_version: 1, sounds: [(label: "BD", path: "../Samples/Drums/kick.wav")])"#,
     )?;
     let start = Instant::now();
     let (mut app, _realtime) = app_on(song(&[], None), SamplePool::default());

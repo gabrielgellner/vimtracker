@@ -70,6 +70,11 @@ guide has the rest of `:slice`.
 then the letter goes to it, as a jump `Ctrl-o` comes back from. `]'` and `['` go
 to the next or previous named slice. A step can play a named slice as `SLI 'a`.
 
+`:sample default` keeps the slices, marks and the rest of the sample's edit as
+its file's default, so the file comes in that way in your next project, and
+`:kit save` keeps the whole bank's as a kit: see **A file's default** in the
+**Sounds, samples and kits** guide.
+
 ## Hearing it
 
 | Keys | Plays |

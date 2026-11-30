@@ -64,6 +64,7 @@ mod roto_generators;
 mod roto_layouts;
 mod roto_mix;
 mod roto_pins;
+mod sample_defaults;
 mod sample_page;
 mod samples;
 mod sampling;

@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use vt_model::bank::PlayParams;
 use vt_model::kit::{KitEntry, load_kit};
 use vt_model::preset::{
     EffectPreset, PatchPreset, Preset, PresetError, PresetKind, SoundPreset, load, preset_name,
@@ -377,12 +376,9 @@ pub(crate) fn kit_item(entry: &KitEntry) -> Item {
             path: entry.path.clone(),
             label: entry.label.clone(),
             name: entry.name.clone(),
-            play: PlayParams {
-                gain_db: entry.gain,
-                tune: entry.tune,
-                ..PlayParams::default()
-            },
+            play: entry.play(),
             choke: entry.choke,
+            edit: entry.edit.clone().map(Box::new),
         }),
     )
     .meaning(meaning)

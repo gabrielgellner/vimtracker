@@ -7,9 +7,8 @@
 //! won't read says which file it is.
 //!
 //! A format's number is read on its own first ([`probe`]), so a file of another format says so
-//! rather than failing on a field it doesn't know. What each format reads is its own: a song reads
-//! only its own format, a preset its own and older ones. A kit is the one file with no format
-//! number.
+//! rather than failing on a field it doesn't know. What each format reads is its own: a song, a
+//! kit and a file's default read only their own format, a preset its own and older ones.
 
 use std::fmt;
 use std::fs;
@@ -76,6 +75,19 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T, Error> {
 /// The format number in a file's text, from its `field`, such as `format_version`, reading
 /// nothing else of it, so it's read before the rest.
 pub(crate) fn probe(text: &str, path: &Path, field: &'static str) -> Result<u32, Error> {
+    probe_optional(text, path, field)?.ok_or_else(|| Error::Parse {
+        path: path.display().to_string(),
+        detail: format!("missing field `{field}`"),
+    })
+}
+
+/// The format number in a file's text, as [`probe`] reads it, or none if it has no `field`, so a
+/// file from before its format had a number can be told from one that won't read.
+pub(crate) fn probe_optional(
+    text: &str,
+    path: &Path,
+    field: &'static str,
+) -> Result<Option<u32>, Error> {
     ron::Options::default()
         .from_str_seed(text, FormatField(field))
         .map_err(parse_at(path))
@@ -85,21 +97,21 @@ pub(crate) fn probe(text: &str, path: &Path, field: &'static str) -> Result<u32,
 struct FormatField(&'static str);
 
 impl<'de> DeserializeSeed<'de> for FormatField {
-    type Value = u32;
+    type Value = Option<u32>;
 
-    fn deserialize<D: de::Deserializer<'de>>(self, reader: D) -> Result<u32, D::Error> {
+    fn deserialize<D: de::Deserializer<'de>>(self, reader: D) -> Result<Option<u32>, D::Error> {
         reader.deserialize_struct("Format", &[], self)
     }
 }
 
 impl<'de> Visitor<'de> for FormatField {
-    type Value = u32;
+    type Value = Option<u32>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         write!(formatter, "a struct with `{}`", self.0)
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<u32, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Option<u32>, A::Error> {
         let mut found = None;
         while let Some(key) = map.next_key::<String>()? {
             if key != self.0 {
@@ -110,7 +122,7 @@ impl<'de> Visitor<'de> for FormatField {
                 found = Some(map.next_value()?);
             }
         }
-        found.ok_or_else(|| de::Error::missing_field(self.0))
+        Ok(found)
     }
 }
 

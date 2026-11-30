@@ -20,7 +20,7 @@ fn a_kit_with_a_bad_sound_changes_nothing_and_names_it() {
     std::fs::write(drums.join("broken.wav"), "not audio").unwrap();
     std::fs::write(
         &kit,
-        r#"(sounds: [(path: "drums/kick.wav"), (path: "drums/broken.wav")])"#,
+        r#"(format_version: 1, sounds: [(path: "drums/kick.wav"), (path: "drums/broken.wav")])"#,
     )
     .unwrap();
     command(&mut app, &format!("kit {} all", kit.display()));
@@ -32,7 +32,11 @@ fn a_kit_with_a_bad_sound_changes_nothing_and_names_it() {
         app.services.status
     );
 
-    std::fs::write(&kit, r#"(sounds: [(path: "drums/gone.wav")])"#).unwrap();
+    std::fs::write(
+        &kit,
+        r#"(format_version: 1, sounds: [(path: "drums/gone.wav")])"#,
+    )
+    .unwrap();
     command(&mut app, &format!("kit {} all", kit.display()));
     assert_eq!(sample_of(&app, 0), None);
     assert!(
@@ -83,7 +87,7 @@ fn a_kit_adds_nothing_until_a_sound_is_chosen_for_a_track() {
     let named = kit.parent().unwrap().join("named.ron");
     std::fs::write(
         &named,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "SD", name: "Snare 909", path: "drums/snare.wav"),
             (path: "drums/hat.wav"),
         ])"#,
@@ -153,6 +157,7 @@ fn a_missing_kit_says_so_and_a_missing_kit_folder_isnt_listed() {
         kits: vec!["/nowhere/kits".to_owned(), "/nowhere/else".to_owned()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "kit nothing-here");
@@ -191,12 +196,13 @@ fn kits_come_from_every_folder_in_the_settings_and_the_first_wins() {
     // A kit of the same name further down is passed over.
     let shadowed = folder();
     std::fs::create_dir_all(&shadowed).unwrap();
-    std::fs::write(shadowed.join("909.ron"), "(sounds: [])").unwrap();
+    std::fs::write(shadowed.join("909.ron"), "(format_version: 1, sounds: [])").unwrap();
     let folders = [first.parent().unwrap(), &shadowed, second.parent().unwrap()];
     app.services.settings = Settings {
         kits: folders.iter().map(|f| f.display().to_string()).collect(),
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
 
@@ -235,7 +241,7 @@ fn a_kit_sound_is_a_bank_entry_with_its_gain_and_tune_and_its_track_takes_the_ch
     let hats = kit.parent().unwrap().join("hats.ron");
     std::fs::write(
         &hats,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "CH", name: "Closed", path: "drums/hat.wav", choke: Some(1), gain: -6.0,
              tune: 3),
             (label: "OH", path: "drums/snare.wav", choke: Some(1)),
@@ -294,7 +300,7 @@ fn a_kit_fills_the_bank_once_and_a_file_tuned_twice_is_two_entries() {
     let toms = kit.parent().unwrap().join("toms.ron");
     std::fs::write(
         &toms,
-        r#"(sounds: [
+        r#"(format_version: 1, sounds: [
             (label: "LT", path: "drums/kick.wav", tune: -5),
             (label: "HT", path: "drums/kick.wav", tune: 5),
             (label: "BD", path: "drums/kick.wav", tune: 5),
@@ -387,7 +393,7 @@ fn a_kit_warns_only_when_it_changes_a_tracks_sample() {
     );
     std::fs::write(
         &kit,
-        r#"(sounds: [(label: "BD", path: "drums/snare.wav")])"#,
+        r#"(format_version: 1, sounds: [(label: "BD", path: "drums/snare.wav")])"#,
     )
     .unwrap();
     command(&mut app, &format!("kit {} all", kit.display()));
@@ -403,9 +409,12 @@ fn a_kit_refuses_a_bad_name_and_changes_nothing() {
     let (mut app, _realtime) = app();
     let kit = kit_file();
     for (text, expected) in [
-        (r#"(sounds: [(label: "1A", path: "drums/kick.wav")])"#, "1A"),
         (
-            r#"(sounds: [(label: "BDX", path: "drums/kick.wav")])"#,
+            r#"(format_version: 1, sounds: [(label: "1A", path: "drums/kick.wav")])"#,
+            "1A",
+        ),
+        (
+            r#"(format_version: 1, sounds: [(label: "BDX", path: "drums/kick.wav")])"#,
             "BDX",
         ),
     ] {

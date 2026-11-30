@@ -14,7 +14,7 @@ use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Style;
-use vt_model::bank::PlayParams;
+use vt_model::bank::{PlayParams, SampleEdit};
 use vt_model::groove::GrooveId;
 use vt_model::modulation::ModSlot;
 use vt_model::scale::{Scale, ScaleKind};
@@ -59,6 +59,8 @@ pub struct KitChoice {
     pub name: String,
     pub play: PlayParams,
     pub choke: Option<u8>,
+    /// The kit's whole edit of it, if it carries one, boxed so a pick stays small.
+    pub edit: Option<Box<SampleEdit>>,
 }
 
 /// What choosing a row does.

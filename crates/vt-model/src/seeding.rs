@@ -52,6 +52,15 @@ impl FileSeed {
 
     /// What it seeds, in words, as `16 slices and a loop, from its markers`.
     pub fn describe(&self) -> String {
+        let what = self.what();
+        if what.is_empty() {
+            return and_list(&self.from);
+        }
+        format!("{}, from {}", and_list(&what), and_list(&self.from))
+    }
+
+    /// What it seeds, each in a few words, as `16 slices` and `a loop`.
+    fn what(&self) -> Vec<String> {
         let points = &self.points;
         let mut what = Vec::new();
         match points.slices.len() {
@@ -77,7 +86,33 @@ impl FileSeed {
         if let Some(tempo) = self.millibpm {
             what.push(format!("{} BPM", f64::from(tempo) / 1000.0));
         }
-        format!("{}, from {}", and_list(&what), and_list(&self.from))
+        what
+    }
+}
+
+/// What an edit gives a new entry, in words, as a file's seed says it, from `from`, as
+/// `16 slices and a loop, from its default`, or `from` alone where it gives none of those.
+pub fn describe_edit(edit: &SampleEdit, from: &str) -> String {
+    let mut seed = edit_seed(edit);
+    seed.from.push(from.to_owned());
+    seed.describe()
+}
+
+/// What an edit holds that a file's seed would say, in words, as `16 slices and a loop`, or
+/// nothing where it holds none of those.
+pub fn edit_words(edit: &SampleEdit) -> String {
+    and_list(&edit_seed(edit).what())
+}
+
+/// An edit's points and hints as a file's seed holds them.
+fn edit_seed(edit: &SampleEdit) -> FileSeed {
+    FileSeed {
+        points: edit.points.clone(),
+        root: edit.hints.root,
+        millibpm: edit.hints.millibpm,
+        gain_db: Some(edit.play.gain_db).filter(|gain| *gain != 0.0),
+        from: Vec::new(),
+        problems: Vec::new(),
     }
 }
 

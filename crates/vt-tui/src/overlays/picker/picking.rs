@@ -337,6 +337,7 @@ impl App {
                 name,
                 play,
                 choke,
+                edit,
             }) => {
                 let track = self.services.cursor.track;
                 let mut more = vec![Action::SetTrackChoke { track, choke }];
@@ -358,7 +359,12 @@ impl App {
                         name: label.clone(),
                     });
                 }
-                let seed = Seed { label, name, play };
+                let seed = Seed {
+                    label,
+                    name,
+                    play,
+                    edit: edit.map(|edit| *edit),
+                };
                 self.sample_with(&path, Some(&seed), more);
             }
             Pick::BankSample { track, number } => {

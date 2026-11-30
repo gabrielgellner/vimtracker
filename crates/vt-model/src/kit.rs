@@ -1,13 +1,20 @@
 //! Kits: a named list of sounds to put on tracks, in order. A kit refers to its sounds where
-//! they are, so making one copies nothing.
+//! they are, so making one copies nothing. A sound can carry its bank entry's whole edit, its
+//! slices, marks, loop and how it plays, so a sliced break saved as a kit plays the same in any
+//! song (#278).
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::bank::{BankEntry, SampleEdit};
 use crate::label::{NAME_RULE, is_name};
 use crate::project::ProjectError;
 use crate::ron_file;
+
+/// The kit format this program reads and writes. A kit of any other, or one from before kits had
+/// a number, is refused, saying so: there's no converting an old one, which is made again.
+pub const KIT_FORMAT: u32 = 1;
 
 /// The choke groups a sound can be in, numbered from 1 as Ableton's are.
 pub const CHOKE_GROUPS: u8 = 16;
@@ -18,6 +25,9 @@ pub const MAX_TUNE: i8 = 48;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KitFile {
+    /// [`KIT_FORMAT`], first, so a kit of another format is told apart before its fields are
+    /// read, as every new field is one an older reader refuses.
+    pub format_version: u32,
     /// What it's called, or empty to go by the file's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -56,6 +66,11 @@ pub struct SoundFile {
     /// In semitones.
     #[serde(default, skip_serializing_if = "is_zero_tune")]
     pub tune: i8,
+    /// Its whole edit, as its bank entry has it: its slices, marks, points and how it plays, its
+    /// gain and tune among them, so `gain` and `tune` aren't given beside it. Its files' paths are
+    /// relative to the kit, as `path` is, or absolute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<SampleEdit>,
 }
 
 fn is_zero(gain: &f32) -> bool {
@@ -90,16 +105,49 @@ pub struct KitEntry {
     pub gain: f32,
     /// In semitones, for its sample's entry in the bank rather than its track's pitch.
     pub tune: i8,
+    /// The kit's edit of it, with its files' paths found, which its entry in the bank takes
+    /// whole, in place of `gain` and `tune`.
+    pub edit: Option<SampleEdit>,
+}
+
+impl KitEntry {
+    /// How its entry plays: as its edit says, or with the kit's gain and tune.
+    pub fn play(&self) -> crate::bank::PlayParams {
+        match &self.edit {
+            Some(edit) => edit.play,
+            None => crate::bank::PlayParams {
+                gain_db: self.gain,
+                tune: self.tune,
+                ..crate::bank::PlayParams::default()
+            },
+        }
+    }
 }
 
 /// Read a kit file, its sounds in file order. A sound whose label can't be a name, or whose
 /// choke group, gain or tune is out of range, stops it.
 pub fn load_kit(path: &Path) -> Result<Kit, ProjectError> {
-    let file: KitFile = ron_file::read(path)?;
+    let text = ron_file::read_text(path)?;
     let refuse = |detail: String| ProjectError::Parse {
         path: path.display().to_string(),
         detail,
     };
+    match ron_file::probe_optional(&text, path, "format_version")? {
+        Some(KIT_FORMAT) => {}
+        Some(found) => {
+            return Err(refuse(format!(
+                "it's a kit of format {found}, and this vimtracker reads format {KIT_FORMAT}"
+            )));
+        }
+        None => {
+            return Err(refuse(format!(
+                "it has no format_version, so it's from before kits carried edits; this \
+                 vimtracker reads only kits of format {KIT_FORMAT}: make it again, with :kit save \
+                 or vimtracker kits import-ableton"
+            )));
+        }
+    }
+    let file: KitFile = ron_file::parse(&text, path)?;
     let folder = path.parent().unwrap_or_else(|| Path::new(""));
     let mut sounds: Vec<KitEntry> = Vec::with_capacity(file.sounds.len());
     for sound in &file.sounds {
@@ -111,6 +159,12 @@ pub fn load_kit(path: &Path) -> Result<Kit, ProjectError> {
             sound.name.clone()
         };
         let all = |paths: &[String]| paths.iter().map(|p| resolve(folder, p)).collect();
+        let edit = sound.edit.clone().map(|mut edit| {
+            for segment in &mut edit.timeline.segments {
+                segment.source.path = resolve(folder, &segment.source.path).display().to_string();
+            }
+            edit
+        });
         sounds.push(KitEntry {
             label: sound.label.to_ascii_uppercase(),
             name,
@@ -119,6 +173,7 @@ pub fn load_kit(path: &Path) -> Result<Kit, ProjectError> {
             choke: sound.choke,
             gain: sound.gain,
             tune: sound.tune,
+            edit,
             path: found,
         });
     }
@@ -170,7 +225,95 @@ fn check(sound: &SoundFile) -> Result<(), String> {
             sound.tune
         ));
     }
+    if let Some(edit) = &sound.edit {
+        if sound.gain != 0.0 || sound.tune != 0 {
+            return Err(format!(
+                "{}: its gain and tune go in its edit's play, not beside it",
+                who()
+            ));
+        }
+        if edit.timeline.segments.is_empty() {
+            return Err(format!("{}: its edit plays no file", who()));
+        }
+        if !edit.play.gain_db.is_finite() {
+            return Err(format!("{}: its edit's gain isn't a number of dB", who()));
+        }
+        if edit.play.tune.unsigned_abs() > MAX_TUNE.unsigned_abs() {
+            return Err(format!(
+                "{}: its edit's tune {} is more than {MAX_TUNE} semitones",
+                who(),
+                edit.play.tune
+            ));
+        }
+    }
     Ok(())
+}
+
+/// A bank entry as a kit's sound, for `:kit save`: its first file's path as `file` gives it, the
+/// files relative to the kit's folder where they're inside it, as `kit_path` makes them, and its
+/// edit only where it's more than a gain and a tune, which then go in its edit.
+pub fn sound_of_entry(
+    entry: &BankEntry,
+    file: impl Fn(&str) -> PathBuf,
+    kit_folder: &Path,
+    choke: Option<u8>,
+) -> SoundFile {
+    let first = entry
+        .source()
+        .map_or_else(PathBuf::new, |source| file(&source.path));
+    let name = if entry.name == file_stem(&first) {
+        String::new()
+    } else {
+        entry.name.clone()
+    };
+    let play = entry.edit.play;
+    let plain = entry.source().map(|source| {
+        let mut plain = BankEntry::of_file(source.path.clone(), source.hash).edit;
+        plain.play.gain_db = play.gain_db;
+        plain.play.tune = play.tune;
+        plain
+    });
+    let mut sound = SoundFile {
+        label: entry.label.clone(),
+        name,
+        path: kit_path(kit_folder, &first),
+        choke,
+        ..SoundFile::default()
+    };
+    if plain.as_ref() == Some(&entry.edit) {
+        sound.gain = play.gain_db;
+        sound.tune = play.tune;
+    } else {
+        let mut edit = entry.edit.clone();
+        for segment in &mut edit.timeline.segments {
+            segment.source.path = kit_path(kit_folder, &file(&segment.source.path));
+        }
+        sound.edit = Some(edit);
+    }
+    sound
+}
+
+/// A file's path as a kit in this folder writes it: relative to the folder if it's inside it, and
+/// absolute if not.
+pub fn kit_path(kit_folder: &Path, file: &Path) -> String {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let inside = file
+        .strip_prefix(kit_folder)
+        .map(Path::to_path_buf)
+        .or_else(|_| {
+            real(file)
+                .strip_prefix(real(kit_folder))
+                .map(Path::to_path_buf)
+        });
+    match inside {
+        Ok(relative) => relative.display().to_string(),
+        Err(_) => file.display().to_string(),
+    }
+}
+
+/// Write a kit file, whole or not at all, making its folders.
+pub fn save_kit(path: &Path, kit: &KitFile) -> Result<(), ProjectError> {
+    Ok(ron_file::write(path, kit)?)
 }
 
 fn file_stem(path: &Path) -> String {
