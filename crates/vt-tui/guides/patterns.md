@@ -131,9 +131,13 @@ on the offbeats on the second.
 
 Across two or more tracks of one group, on their Note columns, the hits are the
 tracks' names, matched without case: `bd . [. bd] . sn . bd ., hh*2 [. hh]`.
-Select the drums first, side by side: on the first one's Note column, `v`, `G`
-for every row, then `W` for each drum after it, and `!`. The buffer's title says
-`Note kit line`; on one drum alone it's a pattern of that drum's notes.
+With nothing selected, `!` on the Note column of a named drum opens a kit line
+across every named drum of its group, side by side or not, passing over tracks
+without names, so `!` then `bd . sn .` is all it takes. The buffer's title says
+`Note kit line`. For one drum's own notes, select its rows first, `vG` then `!`.
+On a `W` selection of side-by-side drums, `!` makes a kit line across just those:
+on the first one's Note column, `v`, `G` for every row, then `W` for each drum
+after it, and `!`.
 Each track holds the whole line and plays where its own name is, at its own note
 and the velocity notes are typed with, and rests everywhere else. A stack is
 natural here, as each layer is other tracks'. A name in two layers is refused,

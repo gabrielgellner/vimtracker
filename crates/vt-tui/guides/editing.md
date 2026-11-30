@@ -379,7 +379,9 @@ with it.
 
 **A kit line.** `S` across two or more tracks of one group, on their Note
 columns, makes a `Mini` a kit line: one line across the group's drum tracks,
-whose hits are the tracks' names, `bd*2 [. sn] hh?`, matched without case. Each
+whose hits are the tracks' names, `bd*2 [. sn] hh?`, matched without case; `!`
+with nothing selected, on a named drum, types one across every named drum of its
+group (**Entering a pattern**, below). Each
 track holds the whole line and plays a note on each row where its own name is, at
 its own note and the velocity notes are typed with, and rests on every other row
 of its span. The line starts from the rows, each the name of the track with a
@@ -1069,11 +1071,15 @@ doesn't read on that column, the status line says why.
 
 On a `W` selection across tracks, each gets its own pattern, a stack giving each a layer, and
 across two or more tracks of one group, on their Note columns, `!` makes a kit line, its hits the
-tracks' names (see **A kit line**), refused as `S` refuses it while a track has no name. To
-select them, start on the first drum's Note column, then `v` to select, `G` for every row, and
-`W` once for each drum after it, so `vGWW!` on the kick of a kick, snare and hat opens a kit
-line across all three, its title `Note kit line`. On one drum alone, `!` says so on the status
-line, and so does typing a drum's name there. A line
+tracks' names (see **A kit line**), refused as `S` refuses it while a track has no name. With
+nothing selected, `!` on the Note column of a named drum whose group has two or more named
+tracks opens a kit line across all of them, side by side or not, passing over any without a
+name, on every row of the phrase, its title `Note kit line`; while the line is empty the status
+line says so, and that `vG` then `!`, the drum's rows selected, gives that drum's notes alone.
+`.` puts a kit line across the group again the same way. To make one on only some drums, select
+them side by side: start on the first drum's Note column, then `v` to select, `G` for every row,
+and `W` once for each drum after it, so `vGW!` on the kick of a kick, snare and hat opens a kit
+line across the kick and snare. A line
 across tracks opens its buffer at the foot of the screen instead, so the other tracks' columns
 beside the grid stay in sight, and each lights the rows the token under the cursor writes on its
 track, as the grid lights yours: move onto `sn` and the snare's hits light in its column.

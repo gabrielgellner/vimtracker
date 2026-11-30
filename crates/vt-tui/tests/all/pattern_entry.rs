@@ -580,41 +580,119 @@ fn a_kit_lines_buffer_leaves_the_overview_in_sight_and_lights_its_rows() {
     assert_ne!(screen[(bx, (heading + 1) as u16)].fg, rosewater);
 }
 
-/// On one drum of a named group, `!` says how to enter a kit line across the group, and a drum's
-/// name typed there says it again rather than that it isn't a note (decision 483).
+/// Five tracks: BD, SN, an unnamed drum, a LEAD in no group, and HH, the drums all in group 1,
+/// so the group's named drums aren't side by side.
+fn kit_apart() -> (App, Realtime) {
+    let (mut app, rt) = app_of(5, 16);
+    let mut song = (**app.song()).clone();
+    for (track, (name, group)) in song.tracks.iter_mut().zip([
+        ("BD", Some(1)),
+        ("SN", Some(1)),
+        ("", Some(1)),
+        ("LEAD", None),
+        ("HH", Some(1)),
+    ]) {
+        track.name = name.to_owned();
+        track.group = group;
+    }
+    app.services.history.replace_current(Arc::new(song));
+    (app, rt)
+}
+
+/// Plain `!` on a named drum of a group with two or more opens a kit line across every named
+/// drum of the group, side by side or not, passing over the unnamed one; the status line says
+/// it's a kit line and how to have the drum's own notes; `Enter` writes it as one undo step,
+/// and `.` on another drum writes it across the group again (decision 484).
 #[test]
-fn a_pattern_on_one_drum_says_how_to_make_a_kit_line() {
-    let drums = || {
-        let (mut app, rt) = app_of(4, 16);
+fn bang_on_a_named_drum_is_a_kit_line_across_its_group() {
+    let (mut app, _rt) = kit_apart();
+    keys(&mut app, "W!");
+    let tracks: Vec<usize> = panel(&app).parts.iter().map(|part| part.track).collect();
+    assert_eq!(tracks, [0, 1, 4]);
+    assert!(panel(&app).shape.kit.is_some(), "a kit line");
+    assert!(
+        app.services
+            .status
+            .contains("A kit line across G1's drums: vG then ! for this drum's notes alone"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "bd sn hh sn");
+    assert!(
+        !app.services.status.contains("A kit line across"),
+        "said only while the line's empty: {}",
+        app.services.status
+    );
+    // Its buffer goes at the foot, as a kit line's across tracks does (decision 482).
+    let lines = screen_cells(&mut app);
+    let title = lines
+        .iter()
+        .position(|line| line.contains("Note kit line"))
+        .expect("the buffer");
+    assert!(title > 30, "at the foot, line {title}");
+    let depth = app.services.history.undo_depth();
+    keys(&mut app, "<Enter>");
+    assert_eq!(
+        app.services.history.undo_depth(),
+        depth + 1,
+        "one undo step"
+    );
+    assert_ne!(notes(&app, 0)[0], ".");
+    assert_ne!(notes(&app, 1)[4], ".");
+    assert_ne!(notes(&app, 1)[12], ".");
+    assert_ne!(notes(&app, 4)[8], ".");
+    for track in [2, 3] {
+        assert!(notes(&app, track).iter().all(|note| note == "."), "{track}");
+    }
+    keys(&mut app, "u");
+    for track in 0..5 {
+        assert!(notes(&app, track).iter().all(|note| note == "."), "{track}");
+    }
+    // `.` on the hat, with nothing selected, writes the kit line across the group again.
+    keys(&mut app, "WWW.");
+    assert_eq!(app.services.cursor.track, 4);
+    assert_ne!(notes(&app, 0)[0], ".");
+    assert_ne!(notes(&app, 1)[4], ".");
+    assert_ne!(notes(&app, 4)[8], ".");
+}
+
+/// A selection of the one drum, `vG` then `!`, is a pattern of its own notes, as before, and a
+/// drum's name there isn't a note.
+#[test]
+fn a_selection_of_one_drum_is_its_own_notes() {
+    let (mut app, _rt) = kit_apart();
+    keys(&mut app, "WvG!");
+    assert!(panel(&app).shape.kit.is_none(), "no kit line");
+    assert_eq!(panel(&app).parts.len(), 1);
+    assert!(
+        !app.services.status.contains("kit line"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "C-3 .<Enter>");
+    assert_ne!(notes(&app, 1)[0], ".");
+    assert!(notes(&app, 0).iter().all(|note| note == "."));
+    assert!(notes(&app, 4).iter().all(|note| note == "."));
+}
+
+/// A group with fewer than two named drums, a track in no group, and an unnamed drum among
+/// named ones each keep `!` a pattern of the track's own notes, and say nothing of a kit line.
+#[test]
+fn bang_without_two_named_drums_is_the_tracks_own_notes() {
+    let one_named = || {
+        let (mut app, rt) = app_of(3, 16);
         let mut song = (**app.song()).clone();
-        for (track, name) in song.tracks.iter_mut().zip(["BD", "SN", "HH"]) {
+        for (track, name) in song.tracks.iter_mut().zip(["BD", "", ""]) {
             track.name = name.to_owned();
             track.group = Some(1);
         }
         app.services.history.replace_current(Arc::new(song));
         (app, rt)
     };
-    let (mut app, _rt) = drums();
+    let (mut app, _rt) = one_named();
     keys(&mut app, "!");
-    assert!(
-        app.services
-            .status
-            .contains("On a drum of G1: v and W select its drums"),
-        "{}",
-        app.services.status
-    );
-    keys(&mut app, "bd*4");
-    assert!(
-        app.services
-            .status
-            .contains("bd is a drum's name: for a kit line, select the drums"),
-        "{}",
-        app.services.status
-    );
-    // A track in no group says neither.
-    let (mut app, _rt) = drums();
-    keys(&mut app, "WWW!");
-    assert_eq!(app.services.cursor.track, 3);
+    assert!(panel(&app).shape.kit.is_none(), "no kit line");
+    assert_eq!(panel(&app).parts.len(), 1);
     assert!(
         !app.services.status.contains("kit line"),
         "{}",
@@ -626,6 +704,13 @@ fn a_pattern_on_one_drum_says_how_to_make_a_kit_line() {
         "{}",
         app.services.status
     );
+    // The LEAD, in no group, and the unnamed drum of a named group.
+    for at in ["WWW!", "WW!"] {
+        let (mut app, _rt) = kit_apart();
+        keys(&mut app, at);
+        assert!(panel(&app).shape.kit.is_none(), "{at}: no kit line");
+        assert_eq!(panel(&app).parts.len(), 1, "{at}");
+    }
 }
 
 /// A line with every token taken away says how to type one, and `u` while it would bring them
