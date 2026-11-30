@@ -51,6 +51,27 @@ fn preset(argument: &str, force: bool) -> Result<Line, LineError> {
     Ok(Line::Preset(line))
 }
 
+/// `:kit save name`, or `:kit! save name`, which writes over a kit of that name; none if the
+/// argument doesn't start with `save`, so `:kit` reads it as a kit.
+fn kit_save(argument: &str, force: bool) -> Option<Result<Line, LineError>> {
+    let name = match argument.split_once(char::is_whitespace) {
+        Some((KIT_SAVE, name)) => name.trim(),
+        None if argument == KIT_SAVE => "",
+        _ => return None,
+    };
+    Some(if name.is_empty() {
+        Err(LineError::KitSave)
+    } else {
+        Ok(Line::KitSave {
+            name: name.to_owned(),
+            force,
+        })
+    })
+}
+
+/// The word `:kit` saves the bank as a kit with.
+pub(crate) const KIT_SAVE: &str = "save";
+
 /// What `:patch` does, on the cursor's track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatchLine {
@@ -109,6 +130,8 @@ pub enum Line {
     },
     /// Put a sample on this track, or browse a folder of them, or choose one in the explorer.
     Sample(Option<PathBuf>),
+    /// Keep the current track's sample's edit as its file's default, in the defaults folder.
+    SampleDefault,
     /// Change where the sample this track plays starts, ends or loops, or how it plays.
     SampleChange(SampleChange),
     /// Slice the sample this track plays, or change how one of its slices plays, within a range of
@@ -126,6 +149,12 @@ pub enum Line {
     DelMarks(Option<Vec<char>>),
     /// Make a kit's sounds the ones to choose from, by name or path, or choose a kit.
     Kit(Option<PathBuf>),
+    /// Save the bank's entries, with their edits, as a kit of this name in the first kit folder,
+    /// writing over one of that name only if forced.
+    KitSave {
+        name: String,
+        force: bool,
+    },
     /// List the bank, to choose what this track plays.
     Bank,
     /// Remove the bank's samples nothing plays.
@@ -257,8 +286,8 @@ pub enum SampleChange {
 }
 
 /// The words `:sample` takes to change the track's sample, rather than a file to load.
-pub(crate) const SAMPLE_WORDS: [&str; 9] = [
-    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps",
+pub(crate) const SAMPLE_WORDS: [&str; 10] = [
+    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps", "default",
 ];
 
 /// The most bars `:sample bars` takes.
@@ -390,6 +419,12 @@ fn sample(argument: &str) -> Result<Line, LineError> {
         return Ok(Line::Sample(optional_path(argument)));
     }
     let rest: Vec<&str> = words.collect();
+    if word == "default" {
+        return match rest[..] {
+            [] => Ok(Line::SampleDefault),
+            _ => Err(LineError::SampleChange),
+        };
+    }
     let times = |texts: &[&str]| {
         texts
             .iter()
@@ -561,6 +596,10 @@ pub enum LineError {
     Lane,
     #[error(":gen takes apply, to apply the live column under the cursor")]
     Gen,
+    #[error(
+        ":kit save name saves the bank as a kit in the first kit folder, and :kit! save name writes over one"
+    )]
+    KitSave,
     #[error(
         ":preset lists the presets, :preset save name saves one, :preset load name loads one, and :preset! save name writes over one"
     )]
@@ -1004,7 +1043,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 50] = [
+pub(crate) const COMMANDS: [Command; 51] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1133,14 +1172,23 @@ pub(crate) const COMMANDS: [Command; 50] = [
     },
     Command {
         name: "kit",
-        meaning: "Choose a kit, or put one on tracks with all",
+        meaning: "Choose a kit, put one on tracks with all, or save the bank as one",
         takes: Takes::Kit,
         parse: |argument| {
+            if let Some(line) = kit_save(argument, false) {
+                return line;
+            }
             Ok(match argument.strip_suffix(KIT_ALL) {
                 Some(kit) if kit.ends_with(' ') => Line::KitTracks(path(kit.trim_end())),
                 _ => Line::Kit(optional_path(argument)),
             })
         },
+    },
+    Command {
+        name: "kit!",
+        meaning: "Save the bank as a kit, writing over one of the same name",
+        takes: Takes::Nothing,
+        parse: |argument| kit_save(argument, true).unwrap_or(Err(LineError::KitSave)),
     },
     Command {
         name: "bank",
@@ -1706,6 +1754,24 @@ mod tests {
             ("kit", Ok(Line::Kit(None))),
             ("kit 909", Ok(Line::Kit(Some("909".into())))),
             ("kit 909 all", Ok(Line::KitTracks("909".into()))),
+            (
+                "kit save my breaks",
+                Ok(Line::KitSave {
+                    name: "my breaks".into(),
+                    force: false,
+                }),
+            ),
+            (
+                "kit! save 909",
+                Ok(Line::KitSave {
+                    name: "909".into(),
+                    force: true,
+                }),
+            ),
+            ("kit save", Err(LineError::KitSave)),
+            ("kit! 909", Err(LineError::KitSave)),
+            ("sample default", Ok(Line::SampleDefault)),
+            ("sample default now", Err(LineError::SampleChange)),
             ("bank", Ok(Line::Bank)),
             ("bank clean", Ok(Line::BankClean)),
             ("bank all", Err(LineError::Bank)),

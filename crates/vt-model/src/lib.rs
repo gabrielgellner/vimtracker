@@ -13,6 +13,7 @@ pub mod condition;
 pub mod constants;
 pub mod dice;
 pub mod envelope;
+pub mod file_defaults;
 pub mod filter;
 pub mod generator;
 pub mod grid;

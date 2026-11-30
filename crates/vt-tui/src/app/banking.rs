@@ -8,8 +8,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vt_model::action::{Action, FieldValue, KitSound};
-use vt_model::bank::{Bank, BankEntry, ContentHash, PlayParams, Source};
+use vt_model::bank::{Bank, BankEntry, ContentHash, SampleEdit, Source};
 use vt_model::constants::{MAX_GROUPS, MAX_SOUND_TRACKS};
+use vt_model::file_defaults;
 use vt_model::kit::load_kit;
 use vt_model::project;
 use vt_model::samples::SamplePool;
@@ -32,23 +33,26 @@ fn capitalised(words: &str) -> String {
     })
 }
 
-/// A file put in the bank: its number, whether it's new, and, for a new one whose file says how it
-/// plays, the entry seeded from what it says, with that in words, and what in the file couldn't
-/// be read.
+/// A file put in the bank: its number, whether it's new, and, for a new one with a default in
+/// the library or whose file says how it plays, the entry seeded from that, with what it is in
+/// words, whether it's the default, and what in the file couldn't be read.
 struct Banked {
     number: u8,
     new: bool,
     seeded: Option<(BankEntry, String)>,
+    from_default: bool,
     problems: Vec<String>,
 }
 
 /// A kit's sounds put in a copy of the bank: the entry each plays, in order, the edits that add
-/// the new ones, the edits that give them the points their files say, what in the files couldn't
-/// be read, and the pool with their files loaded.
+/// the new ones, the edits that seed them from their defaults or what their files say, how many
+/// of those are defaults, what in the files couldn't be read, and the pool with their files
+/// loaded.
 struct KitBanked {
     numbers: Vec<u8>,
     adds: Vec<Action>,
     seeds: Vec<Action>,
+    defaults: usize,
     problems: Vec<String>,
     pool: SamplePool,
 }
@@ -61,12 +65,38 @@ fn free_group(song: &Song) -> Option<u8> {
     })
 }
 
+/// What the status line says of a kit's sounds seeded from what their files say and from their
+/// defaults, as `1 sound with points from its file and 2 with their defaults`.
+fn kit_seeds_said(from_files: usize, from_defaults: usize) -> String {
+    let files = match from_files {
+        0 => None,
+        1 => Some("1 sound with points from its file".to_owned()),
+        count => Some(format!("{count} sounds with points from their files")),
+    };
+    let defaults = match (from_defaults, files.is_some()) {
+        (0, _) => None,
+        (1, false) => Some("1 sound with its default".to_owned()),
+        (1, true) => Some("1 with its default".to_owned()),
+        (count, false) => Some(format!("{count} sounds with their defaults")),
+        (count, true) => Some(format!("{count} with their defaults")),
+    };
+    [files, defaults]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
 impl App {
     /// Put a file in a bank, loading it into a pool, unless the bank already plays it. A kit's
     /// sound comes with what the kit says of it, and is the same entry only if it plays the same
-    /// file the same way, as a kit can tune one file twice for two toms. The new entry plays the
-    /// file as it is; what the file's markers or an `.ot` beside it say comes back separately, so
-    /// it can be taken as an undo step of its own.
+    /// file the same way, as a kit can tune one file twice for two toms.
+    ///
+    /// A new entry's edit is seeded once, from the first of these there is (#278): the kit's own
+    /// edit of the sound, which the entry takes as it is; else the library's default for the
+    /// file's content; else what its markers or an `.ot` beside it say; else nothing. A default
+    /// or the file's markers come back separately, so they can be taken as an undo step of their
+    /// own. After that the song's copy is the one that counts.
     fn bank_file(
         &self,
         file: &Path,
@@ -86,26 +116,33 @@ impl App {
             path: stored.clone(),
             hash,
         };
-        let found = match seed {
-            Some(seed) => bank
+        let kit_edit = match seed.and_then(|seed| seed.edit.as_ref()) {
+            Some(edit) => Some(self.kit_edit(edit, file, &source, pool)?),
+            None => None,
+        };
+        let found = match (seed, &kit_edit) {
+            (_, Some(edit)) => bank
+                .iter()
+                .find(|(_, entry)| entry.plays(&source) && entry.edit == *edit)
+                .map(|(number, _)| number),
+            (Some(seed), None) => bank
                 .iter()
                 .find(|(_, entry)| entry.plays(&source) && entry.edit.play == seed.play)
                 .map(|(number, _)| number),
-            None => bank.find(&source),
+            (None, None) => bank.find(&source),
         };
         if let Some(number) = found {
             return Ok(Banked {
                 number,
                 new: false,
                 seeded: None,
+                from_default: false,
                 problems: Vec::new(),
             });
         }
         let id = pool
             .load(&stored, &resolved, self.services.rate)
             .map_err(|error| error.to_string())?;
-        let loaded = pool.get(id).map_or(0, |sample| sample.frames.len() as u64);
-        let mut from_file = seeding::seed(&resolved, &bytes, pool.rates(id).file_frame(loaded));
         let mut entry = BankEntry::of_file(stored, hash);
         if let Some(seed) = seed {
             entry.label = seed.label.clone();
@@ -113,22 +150,87 @@ impl App {
                 entry.name = seed.name.clone();
             }
             entry.edit.play = seed.play;
-            // The kit's gain is the sound's.
-            from_file.gain_db = None;
         }
         let number = bank.free().ok_or_else(|| FULL.to_owned())?;
-        let seeded = (!from_file.is_empty()).then(|| {
-            let mut seeded = entry.clone();
-            from_file.apply(&mut seeded.edit);
-            (seeded, from_file.describe())
-        });
-        bank.set(number, Some(entry));
-        Ok(Banked {
+        let mut banked = Banked {
             number,
             new: true,
-            seeded,
-            problems: from_file.problems,
-        })
+            seeded: None,
+            from_default: false,
+            problems: Vec::new(),
+        };
+        if let Some(edit) = kit_edit {
+            entry.edit = edit;
+            bank.set(number, Some(entry));
+            return Ok(banked);
+        }
+        let default = match self.services.settings.defaults_folder() {
+            Some(folder) => {
+                file_defaults::load_default(&folder, &source).unwrap_or_else(|problem| {
+                    banked.problems.push(problem);
+                    None
+                })
+            }
+            None => None,
+        };
+        if let Some(mut edit) = default {
+            if let Some(seed) = seed {
+                // The kit's gain and tune are the sound's.
+                edit.play.gain_db = seed.play.gain_db;
+                edit.play.tune = seed.play.tune;
+            }
+            let mut seeded = entry.clone();
+            seeded.edit = edit;
+            let said = seeding::describe_edit(&seeded.edit, "its default");
+            banked.seeded = Some((seeded, said));
+            banked.from_default = true;
+        } else {
+            let loaded = pool.get(id).map_or(0, |sample| sample.frames.len() as u64);
+            let mut from_file = seeding::seed(&resolved, &bytes, pool.rates(id).file_frame(loaded));
+            if seed.is_some() {
+                // The kit's gain is the sound's.
+                from_file.gain_db = None;
+            }
+            banked.seeded = (!from_file.is_empty()).then(|| {
+                let mut seeded = entry.clone();
+                from_file.apply(&mut seeded.edit);
+                (seeded, from_file.describe())
+            });
+            banked.problems.extend(from_file.problems);
+        }
+        bank.set(number, Some(entry));
+        Ok(banked)
+    }
+
+    /// A kit's edit of a sound made to play its files as the song keeps them: the sound's own
+    /// file as `source`, and any other it plays kept, hashed and loaded as the sound's is.
+    fn kit_edit(
+        &self,
+        edit: &SampleEdit,
+        file: &Path,
+        source: &Source,
+        pool: &mut SamplePool,
+    ) -> Result<SampleEdit, String> {
+        let mut edit = edit.clone();
+        let sound = file.canonicalize().ok();
+        for segment in &mut edit.timeline.segments {
+            let path = Path::new(&segment.source.path);
+            if path == file || (sound.is_some() && path.canonicalize().ok() == sound) {
+                segment.source = source.clone();
+                continue;
+            }
+            let stored = self
+                .services
+                .store_sample(path)
+                .map_err(|error| error.to_string())?;
+            let resolved = project::resolve_sample(self.services.folder.as_deref(), &stored);
+            let hash = ContentHash::of_file(&resolved)
+                .map_err(|error| format!("{}: {error}", resolved.display()))?;
+            pool.load(&stored, &resolved, self.services.rate)
+                .map_err(|error| error.to_string())?;
+            segment.source = Source { path: stored, hash };
+        }
+        Ok(edit)
     }
 
     /// Put a file in the bank and have the current track play it, with other changes to the
@@ -154,6 +256,7 @@ impl App {
             new,
             seeded,
             problems,
+            ..
         } = banked;
         self.services.samples = Arc::new(pool);
         let track = self.services.cursor.track;
@@ -213,6 +316,7 @@ impl App {
             numbers: Vec::new(),
             adds: Vec::new(),
             seeds: Vec::new(),
+            defaults: 0,
             problems: Vec::new(),
             pool: SamplePool::default(),
         };
@@ -221,11 +325,13 @@ impl App {
                 number,
                 new,
                 seeded,
+                from_default,
                 problems,
             } = self
                 .bank_file(path, Some(&seed), &mut bank, &mut pool)
                 .map_err(|error| format!("{}: {error}", path.display()))?;
             if let Some((entry, _)) = seeded {
+                banked.defaults += usize::from(from_default);
                 banked.seeds.push(Action::SetBankEntry {
                     number,
                     entry: Some(entry),
@@ -247,17 +353,14 @@ impl App {
         Ok(banked)
     }
 
-    /// After a kit's sounds are in: the points their files say, as an undo step of their own, and
-    /// the status line saying so and what couldn't be read, after what it already says.
-    fn finish_kit(&mut self, seeds: Vec<Action>, problems: &[String]) {
+    /// After a kit's sounds are in: their defaults and the points their files say, `defaults`
+    /// of them defaults, as an undo step of their own, and the status line saying so and what
+    /// couldn't be read, after what it already says.
+    fn finish_kit(&mut self, seeds: Vec<Action>, defaults: usize, problems: &[String]) {
         let seeded = seeds.len();
         if seeded > 0 {
             self.services.apply(&Action::Batch(seeds));
-            let which = if seeded == 1 {
-                "1 sound with points from its file".to_owned()
-            } else {
-                format!("{seeded} sounds with points from their files")
-            };
+            let which = kit_seeds_said(seeded - defaults, defaults);
             self.services.status = format!("{}, {which}: u leaves them out", self.services.status);
         }
         for problem in problems {
@@ -284,11 +387,8 @@ impl App {
             let seed = Seed {
                 label: sound.label.clone(),
                 name: sound.name.clone(),
-                play: PlayParams {
-                    gain_db: sound.gain,
-                    tune: sound.tune,
-                    ..PlayParams::default()
-                },
+                play: sound.play(),
+                edit: sound.edit.clone(),
             };
             (sound.path.as_path(), seed)
         });
@@ -324,6 +424,7 @@ impl App {
         let KitBanked {
             mut adds,
             seeds,
+            defaults,
             problems,
             pool,
             ..
@@ -335,7 +436,7 @@ impl App {
         self.fit_levels();
         self.overlays.explorer.kit_file = Some(path.to_path_buf());
         self.services.status = format!("Kit {}: {count} tracks", kit.name);
-        self.finish_kit(seeds, &[]);
+        self.finish_kit(seeds, defaults, &[]);
         if !replaced.is_empty() {
             let undo = if seeded { "u again" } else { "u" };
             self.services.status = format!(
@@ -344,7 +445,7 @@ impl App {
                 replaced.join(" ")
             );
         }
-        self.finish_kit(Vec::new(), &problems);
+        self.finish_kit(Vec::new(), 0, &problems);
     }
 
     /// The kit dialog's `Enter`: put these of a kit's sounds on new tracks after the last, never
@@ -376,6 +477,7 @@ impl App {
                 label: sound.label.clone(),
                 name: sound.name.clone(),
                 play: sound.play,
+                edit: sound.edit.as_deref().cloned(),
             };
             (sound.path.as_path(), seed)
         });
@@ -390,6 +492,7 @@ impl App {
             numbers,
             mut adds,
             seeds,
+            defaults,
             problems,
             pool,
         } = banked;
@@ -457,7 +560,7 @@ impl App {
                 kit.name
             ),
         };
-        self.finish_kit(seeds, &problems);
+        self.finish_kit(seeds, defaults, &problems);
         let tracks: Vec<usize> = (first..first + count).collect();
         if let Some(picker) = self.services.kit_beat_picker(&tracks) {
             self.show_picker(picker);

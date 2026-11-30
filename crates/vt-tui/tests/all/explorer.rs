@@ -84,7 +84,7 @@ fn kit_folders() -> PathBuf {
     std::fs::create_dir_all(&deeper).unwrap();
     std::fs::write(
         deeper.join("808 Core Kit.ron"),
-        r#"(source: "Ableton Core Library", category: "Drum Machines", sounds: [
+        r#"(format_version: 1, source: "Ableton Core Library", category: "Drum Machines", sounds: [
             (label: "BD", name: "Kick 808", path: "../../drums/kick.wav"),
             (label: "SD", name: "Snare 808", path: "../../drums/snare.wav"),
         ])"#,
@@ -92,7 +92,7 @@ fn kit_folders() -> PathBuf {
     .unwrap();
     std::fs::write(
         deeper.join("909 Core Kit.ron"),
-        r#"(sounds: [(path: "../../drums/hat.wav")])"#,
+        r#"(format_version: 1, sounds: [(path: "../../drums/hat.wav")])"#,
     )
     .unwrap();
     root
@@ -106,6 +106,7 @@ fn kit_explores_the_kit_folders_with_each_kits_sounds_beside_them() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "kit");
@@ -187,6 +188,7 @@ fn a_kits_preview_draws_its_sounds_with_their_waveforms() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "kit");
@@ -242,6 +244,7 @@ fn sample_explores_the_sample_folders_and_opens_on_the_tracks_own() {
         kits: Vec::new(),
         samples: vec![library.display().to_string()],
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "sample");
@@ -281,6 +284,7 @@ fn the_sample_explorer_starts_from_the_project_the_settings_here_and_home() {
         kits: Vec::new(),
         samples: vec![library.display().to_string(), "/nowhere/samples".to_owned()],
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "sample");
@@ -313,6 +317,7 @@ fn kits_in_folders_are_found_in_the_explorer_and_named_by_their_path() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "kit");
@@ -345,6 +350,7 @@ fn the_sample_explorer_opens_a_kit_like_a_folder_and_plays_and_chooses_its_sound
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "sample");
@@ -426,7 +432,7 @@ fn a_kit_sound_opens_to_its_variants_and_layers_and_a_missing_one_says_so() {
     let root = kit.parent().unwrap().to_path_buf();
     std::fs::write(
         root.join("layered.ron"),
-        r#"(name: "Layered", sounds: [
+        r#"(format_version: 1, name: "Layered", sounds: [
             (label: "BD", name: "Kick", path: "drums/kick.wav", variants: ["drums/snare.wav"],
              layers: ["drums/hat.wav", "drums/kick.wav"], gain: -3.0, choke: Some(2)),
             (label: "GH", name: "Ghost", path: "drums/gone.wav"),
@@ -437,6 +443,7 @@ fn a_kit_sound_opens_to_its_variants_and_layers_and_a_missing_one_says_so() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "sample");
@@ -579,7 +586,7 @@ fn the_explorer_shows_what_each_row_is_with_an_icon() {
     std::fs::write(root.join("broken.wav"), "not a sound").unwrap();
     std::fs::write(
         root.join("layered.ron"),
-        r#"(name: "Layered", sounds: [
+        r#"(format_version: 1, name: "Layered", sounds: [
             (label: "BD", name: "Kick", path: "drums/kick.wav", layers: ["drums/hat.wav"]),
             (label: "SD", name: "Snare", path: "drums/snare.wav"),
             (label: "GH", name: "Ghost", path: "drums/gone.wav"),
@@ -590,6 +597,7 @@ fn the_explorer_shows_what_each_row_is_with_an_icon() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     command(&mut app, "sample");
@@ -682,6 +690,7 @@ fn the_sample_explorer_lists_the_kits_and_the_library_and_no_other_ron_files() {
         kits: vec![root.display().to_string()],
         samples: Vec::new(),
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     app.overlays.explorer.library = Some(library.clone());
@@ -723,6 +732,7 @@ fn sample_library(app: &mut App) -> PathBuf {
         kits: Vec::new(),
         samples: vec![library.display().to_string()],
         presets: String::new(),
+        defaults: String::new(),
         describe: false,
     };
     library

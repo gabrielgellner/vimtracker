@@ -6,20 +6,26 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vt_model::action::Action;
-use vt_model::bank::{BankEntry, ContentHash, PlayParams};
+use vt_model::bank::{BankEntry, ContentHash, PlayParams, SampleEdit};
+use vt_model::file_defaults::{self, Saved};
+use vt_model::kit::{self, KIT_FORMAT, KitFile, SoundFile};
 use vt_model::label::GROUP_NAME_CHARS;
+use vt_model::preset::is_preset_name;
 use vt_model::project::{self, ProjectError};
 use vt_model::samples::SamplePool;
+use vt_model::seeding;
 use vt_model::song::Song;
 
 use crate::services::Services;
 
-/// What a kit says about one of its sounds, for the entry it becomes.
+/// What a kit says about one of its sounds, for the entry it becomes: its label, name and how it
+/// plays, and its whole edit if the kit carries one, which the entry takes in place of the rest.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Seed {
     pub label: String,
     pub name: String,
     pub play: PlayParams,
+    pub edit: Option<SampleEdit>,
 }
 
 /// What's said when the bank has no room.
@@ -128,5 +134,132 @@ impl Services {
             entry: Some(entry),
         };
         Ok((number, Some(add)))
+    }
+}
+
+/// What's said with no defaults folder.
+const NO_DEFAULTS: &str =
+    "There's no defaults folder: set defaults in settings.ron, in the config folder";
+
+/// What's said with no kit folder.
+const NO_KIT_FOLDER: &str =
+    "There's no kit folder to save in: set kits in settings.ron, in the config folder";
+
+impl Services {
+    /// `:sample default`: keep the current track's sample's edit as its file's default, in the
+    /// defaults folder and nowhere else, so the file comes into another song's bank with it. An
+    /// entry playing the file as it is takes its default away, and one over several files saves
+    /// nothing, as that's a kit's to keep. Songs already playing the file keep their own.
+    pub(crate) fn save_sample_default(&mut self) {
+        let (number, entry) = match self.track_entry() {
+            Ok(found) => found,
+            Err(error) => {
+                self.status = error;
+                return;
+            }
+        };
+        let Some(folder) = self.settings.defaults_folder() else {
+            self.status = NO_DEFAULTS.to_owned();
+            return;
+        };
+        let Some(source) = entry.source() else {
+            self.status = format!("Sample {number:02X} plays no file");
+            return;
+        };
+        let resolved = project::resolve_sample(self.folder.as_deref(), &source.path);
+        let file = resolved
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let hash = if source.hash.is_known() {
+            Ok(source.hash)
+        } else {
+            ContentHash::of_file(&resolved).map_err(|error| format!("{file}: {error}"))
+        };
+        let saved = hash.and_then(|hash| file_defaults::save_default(&folder, &entry, hash));
+        let what = seeding::edit_words(&entry.edit);
+        let with = if what.is_empty() {
+            String::new()
+        } else {
+            format!(", with {what}")
+        };
+        self.status = match saved {
+            Ok(Saved::Written { replaced }) => {
+                let before = if replaced {
+                    ", in place of the one before"
+                } else {
+                    ""
+                };
+                format!(
+                    "Sample {number:02X}'s edit is {file}'s default{with}{before}: it comes in \
+                     so when it's next added, and songs already playing it keep theirs"
+                )
+            }
+            Ok(Saved::Cleared { had: true }) => {
+                format!("Sample {number:02X} plays {file} as it is, so its default is taken away")
+            }
+            Ok(Saved::Cleared { had: false }) => {
+                format!("Sample {number:02X} plays {file} as it is, so there's no default to keep")
+            }
+            Err(error) => format!("Sample {number:02X}: {error}"),
+        };
+    }
+
+    /// `:kit save name`: write the bank's entries, in order, as a kit of that name in the first
+    /// kit folder, each with its edit where it has more than a gain and a tune, its files' paths
+    /// relative to the kit where they're inside its folder, and the choke group of the first
+    /// track playing it. A kit of that name is written over only if forced.
+    pub(crate) fn save_bank_kit(&mut self, name: &str, force: bool) {
+        if self.song().bank.is_empty() {
+            self.status = "The bank is empty, so there's no kit to save".to_owned();
+            return;
+        }
+        let Some(folder) = self.settings.kit_folders().into_iter().next() else {
+            self.status = NO_KIT_FOLDER.to_owned();
+            return;
+        };
+        if !is_preset_name(name) {
+            self.status = format!(
+                "{name:?} can't be a kit's name: it's letters, digits, spaces and - _ . ( ), \
+                 with folders before it if you like"
+            );
+            return;
+        }
+        let path = folder.join(format!("{name}.ron"));
+        if path.exists() && !force {
+            self.status = format!("There's a kit {name} already: :kit! save {name} writes over it");
+            return;
+        }
+        let kit_folder = path.parent().unwrap_or(&folder).to_path_buf();
+        let project = self.folder.clone();
+        let song = self.song();
+        let sounds: Vec<SoundFile> = song
+            .bank
+            .iter()
+            .map(|(number, entry)| {
+                let choke = song
+                    .tracks
+                    .iter()
+                    .find(|track| track.sample() == number)
+                    .and_then(|track| track.choke);
+                let file = |stored: &str| project::resolve_sample(project.as_deref(), stored);
+                kit::sound_of_entry(entry, file, &kit_folder, choke)
+            })
+            .collect();
+        let count = sounds.len();
+        let kit = KitFile {
+            format_version: KIT_FORMAT,
+            sounds,
+            ..KitFile::default()
+        };
+        self.status = match kit::save_kit(&path, &kit) {
+            Ok(()) => {
+                let samples = if count == 1 { "sample" } else { "samples" };
+                format!(
+                    "Saved the bank's {count} {samples} as kit {name}, in {}: :kit {name} uses it",
+                    folder.display()
+                )
+            }
+            Err(error) => error.to_string(),
+        };
     }
 }

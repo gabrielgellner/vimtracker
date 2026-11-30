@@ -211,7 +211,7 @@ impl Services {
     }
 
     /// The bank entry the current track plays, and its number, or why there's none.
-    fn track_entry(&self) -> Result<(u8, BankEntry), String> {
+    pub(crate) fn track_entry(&self) -> Result<(u8, BankEntry), String> {
         let track = self.cursor.track;
         let number = self
             .song()

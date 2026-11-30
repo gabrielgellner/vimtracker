@@ -1,6 +1,6 @@
 //! The program's settings for this machine, kept in `settings.ron` beside `audio.ron`: where its
-//! kits, samples and presets are, and whether the line describing the setting under the cursor
-//! shows. They belong to the machine rather than to a song. The file is the user's to edit, and
+//! kits, samples, presets and files' defaults are, and whether the line describing the setting
+//! under the cursor shows. They belong to the machine rather than to a song. The file is the user's to edit, and
 //! the program writes back only that last one, as `Space d` or the Audio page switches it
 //! (decision 476), changing its one line so the rest stays as it was written.
 
@@ -20,6 +20,8 @@ const TEMPLATE: &str = r#"// vimtracker's settings for this machine. A path can 
     samples: ["~/Music/vimtracker/samples"],
     // The folder presets are saved in and loaded from, with sounds and effects inside it.
     presets: "~/Music/vimtracker/presets",
+    // The folder :sample default keeps each file's default in, by its content.
+    defaults: "~/Music/vimtracker/defaults",
     // Whether the line describing the setting under the cursor shows. Space d switches it.
     describe: false,
 )
@@ -62,6 +64,9 @@ pub struct Settings {
     /// The one folder presets are saved in and loaded from, made on the first save, or empty for
     /// none.
     pub presets: String,
+    /// The one folder of files' defaults, one per content hash, which `:sample default` writes
+    /// and a file joining the bank reads (#278), made on the first save, or empty for none.
+    pub defaults: String,
     /// Whether the line describing the setting under the cursor shows, `Space d`: off until
     /// turned on, then as it was left, in every project.
     pub describe: bool,
@@ -75,6 +80,7 @@ impl Default for Settings {
             kits: vec!["~/Music/vimtracker/kits".to_owned()],
             samples: vec!["~/Music/vimtracker/samples".to_owned()],
             presets: "~/Music/vimtracker/presets".to_owned(),
+            defaults: "~/Music/vimtracker/defaults".to_owned(),
             describe: false,
         }
     }
@@ -88,6 +94,7 @@ impl Settings {
             kits: Vec::new(),
             samples: Vec::new(),
             presets: String::new(),
+            defaults: String::new(),
             describe: false,
         }
     }
@@ -162,6 +169,7 @@ impl Settings {
             .replace(r#"["~/Music/vimtracker/kits"]"#, &text(&self.kits))
             .replace(r#"["~/Music/vimtracker/samples"]"#, &text(&self.samples))
             .replace(r#""~/Music/vimtracker/presets""#, &text(&self.presets))
+            .replace(r#""~/Music/vimtracker/defaults""#, &text(&self.defaults))
             .replace("describe: false", &format!("describe: {}", self.describe))
     }
 
@@ -173,6 +181,11 @@ impl Settings {
     /// The presets folder, with `~/` expanded, if there's one.
     pub(crate) fn preset_folder(&self) -> Option<PathBuf> {
         (!self.presets.is_empty()).then(|| expand_home(&self.presets))
+    }
+
+    /// The defaults folder, with `~/` expanded, if there's one.
+    pub(crate) fn defaults_folder(&self) -> Option<PathBuf> {
+        (!self.defaults.is_empty()).then(|| expand_home(&self.defaults))
     }
 
     /// The folders the sample browser lists, with `~/` expanded.

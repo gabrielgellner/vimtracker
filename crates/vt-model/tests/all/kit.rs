@@ -4,7 +4,120 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use vt_model::kit::{KitFile, SoundFile, load_kit};
+use vt_model::bank::{BankEntry, ContentHash, Loop};
+use vt_model::kit::{KIT_FORMAT, KitFile, SoundFile, load_kit, save_kit, sound_of_entry};
+
+#[test]
+fn a_kit_without_its_format_or_of_another_is_refused_saying_so() {
+    let old = kit(r#"(sounds: [(path: "a.wav")])"#);
+    let error = load_kit(&old).unwrap_err().to_string();
+    assert!(
+        error.contains("808 Core.ron") && error.contains("no format_version"),
+        "{error}"
+    );
+    assert!(
+        error.contains(":kit save"),
+        "says how to make it again: {error}"
+    );
+    // A later format, with a field this one doesn't know, says which format, not the field.
+    let later = kit(r#"(format_version: 2, sounds: [(path: "a.wav", pads: 4)])"#);
+    let error = load_kit(&later).unwrap_err().to_string();
+    assert!(
+        error.contains("format 2") && error.contains("reads format 1"),
+        "{error}"
+    );
+    assert!(!error.contains("pads"), "{error}");
+}
+
+/// An entry over `breaks/amen.wav` in `folder`, sliced in four with a mark, a slice's own gain
+/// and a loop, and played reversed and quieter.
+fn sliced_entry(folder: &Path) -> BankEntry {
+    let mut entry = BankEntry::of_file(
+        folder.join("breaks/amen.wav").display().to_string(),
+        ContentHash(7),
+    );
+    entry.label = "AM".into();
+    entry.name = "Amen".into();
+    entry.edit.points.reslice(&[0, 100, 200, 300]);
+    entry.edit.points.set_mark('a', 2);
+    entry.edit.points.slices[1].over.gain_db = Some(-3.0);
+    entry.edit.points.loop_ = Some(Loop {
+        start: 100,
+        end: 300,
+        crossfade: 0,
+    });
+    entry.edit.play.gain_db = -1.5;
+    entry.edit.play.reverse = true;
+    entry
+}
+
+#[test]
+fn a_sound_carries_its_entrys_edit_with_paths_relative_to_the_kit() {
+    let path = kit("()");
+    let folder = path.parent().unwrap();
+    let entry = sliced_entry(folder);
+    let sound = sound_of_entry(&entry, |path: &str| PathBuf::from(path), folder, Some(3));
+    assert_eq!(sound.path, "breaks/amen.wav");
+    assert_eq!((sound.gain, sound.tune), (0.0, 0), "they're in its edit");
+    assert_eq!(sound.choke, Some(3));
+    let edit = sound.edit.clone().unwrap();
+    assert_eq!(edit.timeline.segments[0].source.path, "breaks/amen.wav");
+    assert_eq!(edit.points, entry.edit.points);
+
+    let file = KitFile {
+        format_version: KIT_FORMAT,
+        sounds: vec![sound],
+        ..KitFile::default()
+    };
+    save_kit(&path, &file).unwrap();
+    let loaded = load_kit(&path).unwrap();
+    let read = &loaded.sounds[0];
+    assert_eq!(read.label, "AM");
+    assert_eq!(read.name, "Amen");
+    assert_eq!(read.path, folder.join("breaks/amen.wav"));
+    assert_eq!(read.play(), entry.edit.play);
+    let read_edit = read.edit.as_ref().unwrap();
+    assert_eq!(
+        read_edit.timeline.segments[0].source.path,
+        folder.join("breaks/amen.wav").display().to_string(),
+        "found from the kit's folder"
+    );
+    assert_eq!(
+        read_edit.points, entry.edit.points,
+        "slices, marks and loop"
+    );
+    assert_eq!(read_edit.play, entry.edit.play);
+}
+
+#[test]
+fn an_entry_with_only_a_gain_and_tune_is_saved_as_a_plain_sound() {
+    let path = kit("()");
+    let folder = path.parent().unwrap();
+    let mut entry = BankEntry::of_file("/elsewhere/kick.wav", ContentHash(9));
+    entry.edit.play.gain_db = 2.0;
+    entry.edit.play.tune = -5;
+    let sound = sound_of_entry(&entry, |path: &str| PathBuf::from(path), folder, None);
+    assert_eq!(sound.edit, None);
+    assert_eq!((sound.gain, sound.tune), (2.0, -5));
+    assert_eq!(
+        sound.path, "/elsewhere/kick.wav",
+        "outside the kit's folder"
+    );
+    assert_eq!(sound.name, "", "its file's name");
+}
+
+#[test]
+fn a_sounds_gain_or_tune_beside_its_edit_is_refused() {
+    let edit = ron::to_string(&sliced_entry(Path::new("")).edit).unwrap();
+    let path = kit(&format!(
+        "(format_version: 1, sounds: [(label: \"AM\", path: \"amen.wav\", gain: 2.0, edit: Some({edit}))])"
+    ));
+    let error = load_kit(&path).unwrap_err().to_string();
+    assert!(
+        error.contains("AM: its gain and tune go in its edit"),
+        "{error}"
+    );
+}
 
 fn kit(text: &str) -> PathBuf {
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -23,6 +136,7 @@ fn kit(text: &str) -> PathBuf {
 #[test]
 fn a_kit_says_where_it_came_from_and_what_each_sound_is() {
     let path = kit(r#"(
+        format_version: 1,
         name: "808 Core Kit",
         source: "Ableton Core Library",
         category: "Drum Machines",
@@ -63,7 +177,9 @@ fn a_kit_says_where_it_came_from_and_what_each_sound_is() {
 
 #[test]
 fn a_label_and_a_path_are_enough() {
-    let path = kit(r#"(sounds: [(label: "BD", path: "kick.wav"), (path: "fx/zap.wav")])"#);
+    let path = kit(
+        r#"(format_version: 1, sounds: [(label: "BD", path: "kick.wav"), (path: "fx/zap.wav")])"#,
+    );
     let kit = load_kit(&path).unwrap();
     assert_eq!(kit.name, "808 Core", "the file's name");
     assert_eq!((kit.source.as_str(), kit.category.as_str()), ("", ""));
@@ -93,18 +209,19 @@ fn a_sound_out_of_range_is_refused_by_its_label_or_path() {
         (r#"(label: "B", path: "a.wav")"#, "\"B\" can't be a name"),
         (r#"(label: "BD", path: "a.wav", pitch: 2)"#, "pitch"),
     ] {
-        let path = kit(&format!("(sounds: [{sound}])"));
+        let path = kit(&format!("(format_version: 1, sounds: [{sound}])"));
         let error = load_kit(&path).unwrap_err().to_string();
         assert!(error.contains(expected), "{sound}: {error}");
         assert!(error.contains("808 Core.ron"), "{error}");
     }
-    let path = kit(r#"(sounds: [(path: "a.wav", choke: Some(16), tune: 48)])"#);
+    let path = kit(r#"(format_version: 1, sounds: [(path: "a.wav", choke: Some(16), tune: 48)])"#);
     assert!(load_kit(&path).is_ok(), "the ends are allowed");
 }
 
 #[test]
 fn a_kit_file_writes_only_what_it_says_and_reads_back() {
     let file = KitFile {
+        format_version: 1,
         name: "909".into(),
         source: "Ableton Core Library".into(),
         category: String::new(),
@@ -134,7 +251,7 @@ fn a_kit_file_writes_only_what_it_says_and_reads_back() {
 
 #[test]
 fn a_sounds_gain_and_tune_are_read_as_written_and_default_to_zero() {
-    let path = kit(r#"(sounds: [
+    let path = kit(r#"(format_version: 1, sounds: [
         (path: "a.wav"),
         (path: "b.wav", gain: -6.0, tune: 3),
         (path: "c.wav", gain: 20.0, tune: -48),

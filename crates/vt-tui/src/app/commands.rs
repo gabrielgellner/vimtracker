@@ -91,6 +91,8 @@ impl App {
             Line::BankClean => self.clean_bank(),
             Line::Normalize(level) => self.services.normalize_sample(level),
             Line::Trim => self.services.trim_sample(),
+            Line::SampleDefault => self.services.save_sample_default(),
+            Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),
             Line::Record { what, quantise } => self.record_command(what, quantise),
             Line::RecordStop => self.stop_sampling(),
             Line::RecordCancel => self.cancel_sampling(),

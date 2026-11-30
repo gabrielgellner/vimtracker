@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use flate2::read::GzDecoder;
 use roxmltree::{Document, Node};
 use thiserror::Error;
-use vt_model::kit::{CHOKE_GROUPS, KitFile, MAX_TUNE, SoundFile};
+use vt_model::kit::{CHOKE_GROUPS, KIT_FORMAT, KitFile, MAX_TUNE, SoundFile};
 use vt_model::ron_file;
 
 /// Where Live keeps its racks, inside its library.
@@ -334,6 +334,7 @@ pub fn read_rack(
         })
         .collect();
     let kit = KitFile {
+        format_version: KIT_FORMAT,
         name: name.to_owned(),
         source: SOURCE.to_owned(),
         category: category.to_owned(),
@@ -572,6 +573,7 @@ fn read_pad(pad: Node, library: &Path, missing: &mut Vec<String>) -> Option<(i32
         choke,
         gain: ((gain * 10.0).round() / 10.0) as f32,
         tune,
+        edit: None,
     };
     Some((note, sound))
 }

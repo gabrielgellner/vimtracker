@@ -798,6 +798,37 @@ after that is the project's. A chunk or an `.ot` that can't be read is skipped, 
 status line says so, and the audio still loads. Nothing is ever written to or beside
 your files.
 
+### A file's default
+
+Once a break is sliced, named and set up the way you like, `:sample default` keeps
+the current track's sample's edit, its slices and marks, each slice's own gain, pan,
+tune, reverse and fades, its start, end and loop, and how it plays, as that file's
+default, as Ableton's Save Default Clip does. When the same file joins another
+project's bank, it comes in that way, even if it's been moved or renamed, as a default
+is found by what's in the file rather than where it is.
+
+| Command | Does |
+|---|---|
+| `:sample default` | Keep this track's sample's edit as its file's default |
+
+Defaults are kept in their own folder, `~/Music/vimtracker/defaults`, one small file
+for each, never beside your files (see **Kit and sample folders**). A sample played as
+its file is, with nothing set, takes its file's default away. A sample cut from
+several files has no one file to be the default of, so it's kept with `:kit save`
+instead.
+
+When a file joins the bank, it's set up once, from the first of these it has:
+
+1. the kit's own edit of it, if it came from a kit that carries one, as part of the
+   kit's sound;
+2. its default;
+3. its markers or an `.ot` beside it, as **Points from the file** says;
+4. nothing: the whole file, as it is.
+
+A default or the file's points come in as an undo step of their own, so `u` leaves
+them out. After that, the project's copy is the one that counts: saving a default
+changes no project that already plays the file.
+
 
 
 ## Normalising and trimming
@@ -927,6 +958,7 @@ A kit fills tracks in one go. It is a file in a kit folder, such as
 
 ```
 (
+    format_version: 1,
     name: "909",
     source: "Ableton Core Library",
     category: "Drum Machines",
@@ -948,9 +980,11 @@ sounds first, by label and name, under the kit's name. Choosing one puts it in t
 and on this track, and its label becomes the track's name.
 Paths are relative to the kit file, or absolute, or start with `~/`.
 
-Only `sounds`, and each sound's `path`, are needed. A kit's `name` is its file's
-name if it doesn't say, and a sound's is its file's. `source` and `category` say
-where it came from and what kind it is. For each sound:
+Only `format_version`, `sounds`, and each sound's `path`, are needed. A kit's `name`
+is its file's name if it doesn't say, and a sound's is its file's. `source` and
+`category` say where it came from and what kind it is. `format_version` is `1`: a kit
+without it, from before kits carried edits, or of another format, is refused, saying
+so, and is made again with `:kit save` or the Ableton import. For each sound:
 
 | Field | Is |
 |---|---|
@@ -960,6 +994,7 @@ where it came from and what kind it is. For each sound:
 | `choke` | A choke group, `Some(1)` to `Some(16)`, as open and closed hats share |
 | `gain` | In dB |
 | `tune` | In semitones, up to 48 either way |
+| `edit` | Its whole edit, as `:kit save` writes it, gain and tune in it |
 
 A sound joins the bank with its label, its name, its gain and its tune, which
 it keeps on whatever track plays it, and its track takes its choke group,
@@ -975,6 +1010,16 @@ there; otherwise they don't yet change what you hear.
 | `:kit 909` | Choose sounds from that kit |
 | `:kit path/drums.ron` | Choose sounds from a kit file anywhere |
 | `:kit 909 all` | Put every sound on tracks from the first, in order |
+| `:kit save breaks` | Save the bank as a kit, `breaks.ron` |
+| `:kit! save breaks` | The same, writing over a kit of that name |
+
+`:kit save` keeps every sample in the bank, in order, with its label, its name and
+the choke group of the first track playing it. A sample with more than a gain and a
+tune, sliced, marked, looped or trimmed, keeps its whole edit, so a sliced break saved
+as a kit comes in sliced in any project, with its marks and each slice's own settings.
+Its files' paths are relative to the kit where they're inside its folder, and absolute
+otherwise. A kit's own edit of a sound comes before the file's default or its markers
+(see **A file's default**).
 
 `all` puts each sound in the bank, keeps a track's other settings, leaves later
 tracks alone, and adds tracks if it has more sounds than you have. If it replaces a different sample, the
@@ -1024,7 +1069,7 @@ its own, and `S` on its notes changes it.
 
 ## Kit and sample folders
 
-Where kits, samples and presets are found is set for this machine in
+Where kits, samples, presets and files' defaults are found is set for this machine in
 `~/.config/vimtracker/settings.ron`, made the first time the program runs:
 
 ```
@@ -1032,15 +1077,17 @@ Where kits, samples and presets are found is set for this machine in
     kits: ["~/Music/vimtracker/kits"],
     samples: ["~/Music/vimtracker/samples"],
     presets: "~/Music/vimtracker/presets",
+    defaults: "~/Music/vimtracker/defaults",
     describe: false,
 )
 ```
 
 `kits` and `samples` are lists of folders, looked through in order, and a folder
-that isn't there is passed over. `:kit 909` opens the first `909.ron` found.
-`presets` is one folder, made the first time a preset is saved (see **Presets** in
-**Gen, the Macros page and presets**). A file from before presets keeps the
-default. Changes are read the next time the program starts. `describe` is whether
+that isn't there is passed over. `:kit 909` opens the first `909.ron` found, and
+`:kit save` saves in the first folder. `presets` is one folder, made the first time a
+preset is saved (see **Presets** in **Gen, the Macros page and presets**), and
+`defaults` is another, made the first time `:sample default` keeps one (see **A
+file's default**). A file without either keeps its default. Changes are read the next time the program starts. `describe` is whether
 `Space d`'s line shows, which `Space d` and the Audio page's `Describe` row write back
 here, changing that one line and leaving the rest as you wrote it.
 
