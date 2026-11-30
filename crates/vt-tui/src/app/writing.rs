@@ -50,10 +50,13 @@ impl App {
 
     /// The file a recording is being written to, which nothing refers to until it's done.
     fn recording_file(&self) -> Vec<PathBuf> {
+        // A Looper's passes being written are files about to be (#289).
+        let passes = self.looping.taken.iter().map(|taken| taken.file.clone());
         self.sampling
             .live
             .iter()
             .map(|live| live.file.clone())
+            .chain(passes)
             .collect()
     }
 

@@ -9,6 +9,7 @@ pub(crate) mod dsp;
 pub mod engine;
 pub mod gens;
 pub mod link;
+pub mod looper;
 pub mod mixer;
 pub mod parts;
 pub mod pictures;

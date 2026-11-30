@@ -20,6 +20,7 @@ pub(crate) mod folding;
 pub(crate) mod generators;
 pub(crate) mod heard;
 pub(crate) mod loading;
+pub mod looping;
 pub mod meter;
 pub mod rendering;
 pub mod sampling;
@@ -194,6 +195,8 @@ pub struct Reported {
     pub jam: Vec<JamState>,
     /// What the cursor's track is playing with right now, and the track the engine reports.
     pub live: Option<LiveValues>,
+    /// What the cursor's track's Looper is doing, while the engine reports that track (#289).
+    pub looper: Option<vt_engine::looper::LooperShown>,
     /// What each mod slot moved each row's note by on `Pitch` the last time it was heard, and
     /// what the row's own `RND`s moved it by, by track, phrase and row, in semitones, for
     /// `Space g A`.
@@ -233,6 +236,7 @@ impl Default for Reported {
             realigning_tracks: [false; MAX_TRACKS],
             jam: vec![JamState::default(); MAX_TRACKS],
             live: None,
+            looper: None,
             heard_pitches: HashMap::new(),
             heard_passes: HashMap::new(),
             heard_rows: HashMap::new(),

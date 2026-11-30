@@ -126,6 +126,8 @@ pub enum Control {
     Speed,
     /// How many of the song's steps its chain plays before starting again, or off.
     Reset,
+    /// How many of the song's steps a Looper's new loop records, or `Free` (#289).
+    LoopLength,
     /// How long a tie glides into the next note, in ms, or off.
     Glide,
     /// Whether a synth's oscillators run on from note to note or start again on each.
@@ -217,6 +219,7 @@ impl Control {
             Self::GateLength => "Gate",
             Self::Speed => "Speed",
             Self::Reset => "Reset",
+            Self::LoopLength => "Length",
             Self::Glide => "Glide",
             Self::Phase => "Phase",
             Self::VoiceMode => "Mode",
@@ -462,6 +465,7 @@ impl Control {
             | Self::Accumulator(_)
             | Self::Arpeggio(_)
             | Self::Lane(..) => track.is_sound(),
+            Self::LoopLength => track.is_sound() && track.machine == Machine::Looper,
             Self::Base(TrackControl::Pan) | Self::Mute | Self::Solo => {
                 track.kind != TrackKind::Master
             }

@@ -23,6 +23,7 @@ use vt_model::insert::Insert;
 use vt_model::kit::CHOKE_GROUPS;
 use vt_model::lane::{LANE_RATES, LaneMove, RATE_AS_WRITTEN, length_rows};
 use vt_model::listed::Listed;
+use vt_model::looper::{MOST_LOOP_STEPS, length_name};
 use vt_model::modulation::{MOD_SLOTS, ModField, ModKind, default_mod, note_shape_slot};
 use vt_model::order::{CHAIN_ORDER_NAMES, ORDER_AS_WRITTEN, Order};
 use vt_model::param::{Descriptor, HEX_JUMP, NUMBER, PERCENT, Reading, kept};
@@ -504,6 +505,21 @@ pub fn view(control: Control, track: &Track, song: &Song, scale: bool) -> Option
                     "Reset is a number of steps from 1 to {MAX_TRACK_RESET}, of bars like 2bar, or off"
                 ),
             ),
+        Control::LoopLength => of
+            .whole(
+                i32::from(track.loop_length.unwrap_or(0)),
+                (0, i32::from(MOST_LOOP_STEPS)),
+                0,
+                length_name(track.loop_length),
+            )
+            .paced(Pace::Bars)
+            .text(loop_length_shown(track.loop_length))
+            .reads(
+                Reads::LoopLength,
+                format!(
+                    "Length is a number of steps from 1 to {MOST_LOOP_STEPS}, of bars like 2bar, or free"
+                ),
+            ),
         Control::Glide => {
             let shown = SettingId::GLIDE
                 .entry()
@@ -615,6 +631,7 @@ fn meaning(control: Control, track: &Track) -> &'static str {
         Control::Choke => own::CHOKE,
         Control::Group => own::GROUP,
         Control::Reset => own::RESET,
+        Control::LoopLength => own::LOOP_LENGTH,
         Control::Limiter => own::LIMITER,
         Control::Insert(_) => own::EFFECT,
         Control::NewGenerator(_) => own::NEW_GENERATOR,
@@ -686,6 +703,7 @@ fn at_default(control: Control, track: &Track) -> bool {
         || control == Control::Speed && track.speed == Speed::Sixteenth
         || matches!(control, Control::PhraseSpeed(phrase) if track.phrases.get(&phrase).is_none_or(|phrase| phrase.speed().is_none()))
         || control == Control::Reset && track.reset.is_none()
+        || control == Control::LoopLength && track.loop_length.is_none()
         || control == Control::Glide && track.glide == 0
         // `Free`, and on a voice whose sound has no phase, where it does nothing.
         || control == Control::Phase
@@ -1380,6 +1398,10 @@ pub fn set(
             track: at,
             reset: (value > 0).then_some(value as u16),
         },
+        Control::LoopLength => Action::SetLoopLength {
+            track: at,
+            length: (value > 0).then_some(value as u16),
+        },
         Control::Glide => Action::SetTrackGlide {
             track: at,
             glide: byte,
@@ -1494,6 +1516,20 @@ fn reset_shown(reset: Option<u16>) -> String {
         _ => format!("{bars} bars"),
     };
     format!("its chain starts again every {length} of the song")
+}
+
+/// What a Looper's `Length` does, as it's set.
+fn loop_length_shown(length: Option<u16>) -> String {
+    let Some(steps) = length else {
+        return "Free: a new loop lasts from one press to the next, in whole steps".to_owned();
+    };
+    let bars = usize::from(steps) / BAR_STEPS;
+    let length = match bars {
+        _ if !usize::from(steps).is_multiple_of(BAR_STEPS) => format!("{steps} steps"),
+        1 => "a bar".to_owned(),
+        _ => format!("{bars} bars"),
+    };
+    format!("a new loop records {length}, starting and stopping on the grid")
 }
 
 /// What the filter's `Safe` does, as it's set, on its type.

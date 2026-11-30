@@ -822,7 +822,8 @@ impl Engine {
                 | FxCommand::Arp
                 | FxCommand::Rnd
                 | FxCommand::Sld
-                | FxCommand::Rec,
+                | FxCommand::Rec
+                | FxCommand::Lpr,
             ) => row && decided.fx,
             _ if lane_steps[number].is_some() => pending.part.runs_lanes(),
             _ => row && decided.fx,
@@ -836,6 +837,8 @@ impl Engine {
         // A `REC` starts or stops a recording where the row's note lands, after its locks, so an
         // `SMP` beside it chooses the entry it records into.
         let mut recording = None;
+        // An `LPR` tells a Looper what to do where the row lands, as a `REC` does (#289).
+        let mut looping = None;
         for (number, slot) in fx.fx.into_iter().enumerate() {
             let Some(command) = slot.command.filter(|_| runs(number, &slot)) else {
                 continue;
@@ -847,13 +850,15 @@ impl Engine {
                 FxCommand::Acu | FxCommand::Arp => fx.pitch(command, slot.coarse()),
                 // Decided before any of them run, read above, or, an `SED`, before the row plays.
                 FxCommand::Rec if first => recording = Some(slot.coarse()),
+                FxCommand::Lpr if first => looping = Some(slot.coarse()),
                 // A `REC` on a row's later pulse doesn't start another.
                 FxCommand::Cha
                 | FxCommand::Cnd
                 | FxCommand::Rnd
                 | FxCommand::Sed
                 | FxCommand::Sld
-                | FxCommand::Rec => {}
+                | FxCommand::Rec
+                | FxCommand::Lpr => {}
                 FxCommand::Set(_) if slides && slot.mark == Mark::Lock && command.glides() => {
                     self.slide(index, slot, phrase, read, pending.ticks);
                 }
@@ -908,6 +913,9 @@ impl Engine {
             && SettingId::SAMPLE.exists_on(owner)
         {
             self.recorder_trig(index, steps, start_frames);
+        }
+        if let Some(value) = looping {
+            self.looper_trig(index, value, start_frames);
         }
         if first {
             self.tracks[index].tied =

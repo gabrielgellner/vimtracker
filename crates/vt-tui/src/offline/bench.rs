@@ -461,6 +461,7 @@ fn print_parts(song: &Song, parts: &PartTimes, audio: f64, timed_average: f64) {
         } else {
             match track.machine {
                 Machine::Sampler => "Sampler".to_owned(),
+                Machine::Looper => "Looper".to_owned(),
                 Machine::Plaits(voice) => voice.name().to_owned(),
             }
         };

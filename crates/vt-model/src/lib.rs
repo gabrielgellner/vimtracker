@@ -26,6 +26,7 @@ pub mod label;
 pub mod lane;
 pub mod lfo;
 pub mod listed;
+pub mod looper;
 pub mod machine;
 pub mod macros;
 pub mod modulation;

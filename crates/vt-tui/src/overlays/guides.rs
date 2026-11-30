@@ -256,6 +256,9 @@ const SOUNDS: Guide = Guide {
 const SAMPLE_EDITOR: Guide = Guide {
     source: include_str!("../../guides/sample-editor.md"),
 };
+const LOOPER: Guide = Guide {
+    source: include_str!("../../guides/looper.md"),
+};
 const TRACK_SOUND: Guide = Guide {
     source: include_str!("../../guides/track-sound.md"),
 };
@@ -279,7 +282,7 @@ const METER: Guide = Guide {
 };
 
 /// Every guide, in the order to learn them.
-pub(crate) const GUIDES: [Guide; 16] = [
+pub(crate) const GUIDES: [Guide; 17] = [
     FIRST_LOOP,
     NAVIGATION,
     NOTE_ENTRY,
@@ -289,6 +292,7 @@ pub(crate) const GUIDES: [Guide; 16] = [
     CHAINS,
     SOUNDS,
     SAMPLE_EDITOR,
+    LOOPER,
     TRACK_SOUND,
     TRACK_MOD,
     TRACK_FX,

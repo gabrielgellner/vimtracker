@@ -96,6 +96,15 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
             }
             track_mut(next, *track)?.reset = *reset;
         }
+        Action::SetLoopLength { track, length } => {
+            if length.is_some_and(|steps| !(1..=crate::looper::MOST_LOOP_STEPS).contains(&steps)) {
+                return Err(EditError::LoopLength);
+            }
+            track_mut(next, *track)?.loop_length = *length;
+        }
+        Action::SetLoop { track, looped } => {
+            track_mut(next, *track)?.looped = looped.clone();
+        }
         Action::SetTrackGlide { track, glide } => {
             next.tracks
                 .get_mut(*track)

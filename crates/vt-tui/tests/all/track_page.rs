@@ -203,7 +203,8 @@ fn k_on_machine_chooses_a_voice_and_shows_its_settings() {
     );
     let depth = app.services.history.undo_depth();
     press(&mut app, "K");
-    // The sampler at the top, on its own, and every voice folded under its kind.
+    // The sampler and the Looper at the top, on their own, and every voice folded under its
+    // kind.
     let picker = app.overlays.picker.as_ref().unwrap();
     let top: Vec<_> = picker.shown().map(|item| item.pick.clone()).collect();
     let sampler = vt_tui::overlays::picker::Pick::Param {
@@ -211,7 +212,12 @@ fn k_on_machine_chooses_a_voice_and_shows_its_settings() {
         control: vt_tui::controls::Control::Machine,
         value: 0,
     };
-    assert_eq!(top, [sampler]);
+    let looper = vt_tui::overlays::picker::Pick::Param {
+        track: 0,
+        control: vt_tui::controls::Control::Machine,
+        value: 1,
+    };
+    assert_eq!(top, [sampler, looper]);
     for (at, (kind, voices)) in SynthVoice::KINDS.iter().enumerate() {
         assert_eq!(picker.category(at), (*kind, voices.len(), false));
     }
@@ -270,10 +276,10 @@ fn k_on_machine_chooses_a_voice_and_shows_its_settings() {
     press(&mut app, "ggh-");
     assert_eq!(
         app.song().tracks[0].machine,
-        Machine::Sampler,
-        "VA comes after Sample"
+        Machine::Looper,
+        "VA comes after Looper"
     );
-    assert!(title_line(&app, "Machine").contains("Sampler"));
+    assert!(title_line(&app, "Machine").contains("Looper"));
     press(&mut app, "=x");
     assert_eq!(app.song().tracks[0].machine, Machine::Sampler);
 }

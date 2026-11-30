@@ -81,6 +81,7 @@ pub fn key(control: Control, track: &Track) -> &'static str {
         Control::GateLength => "gate",
         Control::Speed => "speed",
         Control::Reset => "reset",
+        Control::LoopLength => "looplength",
         Control::Glide => "glide",
         Control::Phase => "phase",
         Control::VoiceMode => "voicemode",

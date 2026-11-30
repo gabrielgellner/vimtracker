@@ -109,6 +109,7 @@ impl App {
             Line::Record { what, quantise } => self.record_command(what, quantise),
             Line::RecordStop => self.stop_sampling(),
             Line::RecordCancel => self.cancel_sampling(),
+            Line::Looper(line) => self.looper_line(line),
             Line::KitTracks(name) => self.load_kit(&self.services.kit_path(&name)),
             Line::Kit(None) => self.open_kit_explorer(),
             Line::Name(name) => self.name_track(name),

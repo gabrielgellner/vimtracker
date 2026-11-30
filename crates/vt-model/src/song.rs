@@ -325,6 +325,14 @@ pub struct Track {
     /// bar while the others drift. From 1 to [`MAX_TRACK_RESET`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset: Option<u16>,
+    /// A Looper's `Length`: how many of the song's steps its loop records, from 1 to
+    /// [`MOST_LOOP_STEPS`](crate::looper::MOST_LOOP_STEPS), or `None` for `Free`, from one press
+    /// to the next (#289).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_length: Option<u16>,
+    /// A Looper's loop, once it has recorded one: its length and its layers' files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looped: Option<crate::looper::Loop>,
     /// How long a tie glides into the next note, and where held `GLD` starts, on the `00` to `FF`
     /// scale of [`glide_ms`](crate::settings::glide_ms): `00`, unless changed, jumps, or on `Acid`
     /// slides by its own `Slide`.
@@ -990,6 +998,8 @@ impl Default for Track {
             gate_length: None,
             speed: Speed::Sixteenth,
             reset: None,
+            loop_length: None,
+            looped: None,
             glide: 0,
             glide_mode: GlideMode::Ties,
             phase: Phase::Free,

@@ -897,6 +897,7 @@ impl App {
             }
             Cmd::ToggleRecord => self.toggle_recording(),
             Cmd::ToggleSampling => self.toggle_sampling(),
+            Cmd::Looper => self.looper_line(crate::services::looping::LooperLine::Next),
             Cmd::Undo => {
                 let before = self.loop_place();
                 if self.services.history.undo().is_some() {

@@ -17,6 +17,10 @@ pub(crate) const FILE_QUEUE: usize = 4;
 pub(crate) const TAKE_QUEUE: usize = 4;
 /// The recorder's starts and ends on their way back, each end with its recording to be freed.
 pub(crate) const RECORDER_QUEUE: usize = 16;
+/// Buffers on their way to the Loopers, each with its track (#289).
+pub(crate) const BLANK_QUEUE: usize = 16;
+/// What the Loopers say on their way back, with their buffers to be freed.
+pub(crate) const LOOPER_QUEUE: usize = 64;
 /// The audio input's samples on their way to the callback, interleaved stereo: about a sixth of a
 /// second at 48 kHz, as the input's callback and the output's take turns.
 pub const INPUT_QUEUE: usize = 16_384;

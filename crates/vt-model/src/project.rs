@@ -183,17 +183,25 @@ pub fn save_as(from: Option<&Path>, to: &Path, song: &Song) -> Result<Song, Proj
     fs::create_dir_all(to).map_err(io_at(to))?;
     let mut saved = song.clone();
     let mut copied: HashMap<ContentHash, String> = HashMap::new();
+    let mut copy = |source: &mut crate::bank::Source| -> Result<(), ProjectError> {
+        if let Some(stored) = copied.get(&source.hash) {
+            source.path = stored.clone();
+            return Ok(());
+        }
+        source.path = import_sample(to, &resolve_sample(from, &source.path))?;
+        if source.hash.is_known() {
+            copied.insert(source.hash, source.path.clone());
+        }
+        Ok(())
+    };
     for (_, entry) in saved.bank.iter_mut() {
         for source in entry.sources_mut() {
-            if let Some(stored) = copied.get(&source.hash) {
-                source.path = stored.clone();
-                continue;
-            }
-            source.path = import_sample(to, &resolve_sample(from, &source.path))?;
-            if source.hash.is_known() {
-                copied.insert(source.hash, source.path.clone());
-            }
+            copy(source)?;
         }
+    }
+    // A Looper's layers are the song's too, kept or not (#289).
+    for source in crate::looper::loop_sources_mut(&mut saved) {
+        copy(source)?;
     }
     save_song(to, &saved)?;
     Ok(saved)
@@ -264,7 +272,13 @@ pub fn load_samples(
     pool: &mut SamplePool,
 ) -> Vec<SampleError> {
     let mut errors = Vec::new();
-    for source in song.bank.iter().flat_map(|(_, entry)| entry.sources()) {
+    let layers = crate::looper::loop_sources(song);
+    for source in song
+        .bank
+        .iter()
+        .flat_map(|(_, entry)| entry.sources())
+        .chain(layers)
+    {
         if pool.id_of(&source.path).is_some() {
             continue;
         }

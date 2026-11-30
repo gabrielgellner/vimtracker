@@ -262,6 +262,8 @@ impl Engine {
                 )
             }
             Machine::Plaits(voice) => (0, None, 0, None, Cut::default(), Some(voice)),
+            // A Looper's notes play nothing: its rows carry its `LPR`s.
+            Machine::Looper => return None,
         };
         let accent = velocity >= ACCENT_VELOCITY;
         let gain = match synth {

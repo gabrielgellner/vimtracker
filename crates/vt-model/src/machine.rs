@@ -29,6 +29,9 @@ pub enum Machine {
     /// Plays one of the bank's samples, once, at the note's speed.
     #[default]
     Sampler,
+    /// Records the audio input into a loop, in layers, after the Octatrack's pickup machines
+    /// (#289). Its loop is the track's `looped`.
+    Looper,
     /// One of the synth voices, after Mutable Instruments' Plaits, each with its own settings.
     Plaits(SynthVoice),
 }
@@ -37,16 +40,18 @@ impl Machine {
     /// How much of its last pulse a note lasts until a track sets its own `Gate`.
     pub(crate) fn gate_length(self) -> u8 {
         match self {
-            Self::Sampler => FULL_GATE,
+            Self::Sampler | Self::Looper => FULL_GATE,
             Self::Plaits(voice) => voice.spec().gate,
         }
     }
 
     /// Every machine, in the order the machine list, its `-` and `=` and the Roto's knob go
-    /// through them: `Sampler` first, as the most used, then the voices kind by kind.
-    pub const ALL: [Self; 1 + SynthVoice::ALL.len()] = {
-        let mut all = [Self::Sampler; 1 + SynthVoice::ALL.len()];
-        let mut at = 1;
+    /// through them: `Sampler` first, as the most used, then `Looper`, then the voices kind by
+    /// kind.
+    pub const ALL: [Self; 2 + SynthVoice::ALL.len()] = {
+        let mut all = [Self::Sampler; 2 + SynthVoice::ALL.len()];
+        all[1] = Self::Looper;
+        let mut at = 2;
         let mut kind = 0;
         while kind < SynthVoice::KINDS.len() {
             let voices = SynthVoice::KINDS[kind].1;
@@ -66,6 +71,7 @@ impl Machine {
     pub fn name(self) -> &'static str {
         match self {
             Self::Sampler => "Sampler",
+            Self::Looper => "Looper",
             Self::Plaits(voice) => voice.name(),
         }
     }
@@ -74,15 +80,16 @@ impl Machine {
     pub fn meaning(self) -> &'static str {
         match self {
             Self::Sampler => "A sample from the bank, at the speed of its note",
+            Self::Looper => "The input recorded into a loop, overdubbed in layers",
             Self::Plaits(voice) => voice.meaning(),
         }
     }
 
-    /// The category a list shows it under, or none for the top of the list: `Sampler` is at the
-    /// top, and each voice is under its kind.
+    /// The category a list shows it under, or none for the top of the list: `Sampler` and
+    /// `Looper` are at the top, and each voice is under its kind.
     pub fn category(self) -> &'static str {
         match self {
-            Self::Sampler => "",
+            Self::Sampler | Self::Looper => "",
             Self::Plaits(voice) => voice.kind(),
         }
     }
@@ -91,10 +98,13 @@ impl Machine {
     pub fn settings(self) -> impl Iterator<Item = SettingId> {
         let count = match self {
             Self::Sampler => SAMPLER_SETTINGS,
+            // Its `Length` is the track's own, as `Reset` is, not a setting a step locks.
+            Self::Looper => 0,
             Self::Plaits(voice) => voice_entries(voice).len(),
         };
         (0..count).filter_map(move |at| match self {
             Self::Sampler => SettingId::sampler(at),
+            Self::Looper => None,
             Self::Plaits(voice) => SettingId::voice(voice, at),
         })
     }
@@ -110,6 +120,7 @@ impl Machine {
     pub fn type_param(self) -> Option<usize> {
         let key = match self {
             Self::Sampler => "sample",
+            Self::Looper => return None,
             Self::Plaits(voice) => voice.spec().type_key?,
         };
         self.setting_at(key)
@@ -123,6 +134,7 @@ impl Machine {
     pub fn grid(self) -> Grid {
         let placed: &[&[&str]] = match self {
             Self::Sampler => &[&["slice", "play", "reverse"], &["start", "length"]],
+            Self::Looper => &[],
             Self::Plaits(voice) => match voice.spec().grid {
                 Some(placed) => placed,
                 None => {
@@ -170,7 +182,7 @@ impl Machine {
     /// be anything, so the sampler says nothing.
     pub fn role(self) -> Role {
         match self {
-            Self::Sampler => Role::None,
+            Self::Sampler | Self::Looper => Role::None,
             Self::Plaits(voice) => voice.spec().role,
         }
     }
@@ -1378,7 +1390,7 @@ mod tests {
             assert_eq!(listed.count(), 1, "{voice:?}");
         }
         // Each kind's voices are next to each other, in the kinds' order, as the picker wants.
-        let categories: Vec<&str> = Machine::ALL[1..].iter().map(|m| m.category()).collect();
+        let categories: Vec<&str> = Machine::ALL[2..].iter().map(|m| m.category()).collect();
         let headings: Vec<&str> = categories
             .chunk_by(|a, b| a == b)
             .map(|run| run[0])

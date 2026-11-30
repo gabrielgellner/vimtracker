@@ -90,6 +90,10 @@ pub enum FxCommand {
     /// `SMP` names, lasting its value in steps, or with `00` stops the one going on, as the
     /// Octatrack's recorder trigs do (#735).
     Rec,
+    /// Tells a Looper what to do where its row lands: `00` stop, `01` record a new loop, `02`
+    /// overdub and `03` play from the loop's top, as the Octatrack's pickup machines and the
+    /// OP-1's tape take their keys (#289).
+    Lpr,
     /// Sets a setting, by its id, so it belongs to its owner: the track, a voice, or an effect in
     /// a slot.
     Set(SettingId),
@@ -102,7 +106,7 @@ impl FxCommand {
     pub(crate) const RES: Self = Self::Set(SettingId::RES);
 
     /// Every event, in the order a list shows them.
-    pub const EVENTS: [Self; 12] = [
+    pub const EVENTS: [Self; 13] = [
         Self::Del,
         Self::Kil,
         Self::Off,
@@ -115,6 +119,7 @@ impl FxCommand {
         Self::Sed,
         Self::Sld,
         Self::Rec,
+        Self::Lpr,
     ];
 
     /// What it does, for a list to show.
@@ -132,6 +137,7 @@ impl FxCommand {
             Self::Sed => "Reseed the track's dice with xx from this row".to_owned(),
             Self::Sld => "Slide the row's locks to the next note's values".to_owned(),
             Self::Rec => "Record into the track's sample for xx steps; 00 stops".to_owned(),
+            Self::Lpr => "Looper: 00 stop, 01 record, 02 overdub, 03 play".to_owned(),
             Self::Set(id) => format!("{}: {}", id.group(), id.name()),
         }
     }
@@ -141,6 +147,7 @@ impl FxCommand {
         match self {
             Self::Set(id) => id.entry().kind.top(),
             Self::Sld => 0x01,
+            Self::Lpr => crate::looper::LoopAction::ALL.len() as u8 - 1,
             _ => 0xFF,
         }
     }
@@ -160,6 +167,7 @@ impl FxCommand {
             Self::Sed => "SED".to_owned(),
             Self::Sld => "SLD".to_owned(),
             Self::Rec => "REC".to_owned(),
+            Self::Lpr => "LPR".to_owned(),
             Self::Set(id) => id.label().unwrap_or_else(|| id.key()),
         }
     }
@@ -201,7 +209,9 @@ impl FxCommand {
         match self {
             Self::Set(id) => matches!(id.entry().kind, Kind::Continuous { .. }),
             Self::Del | Self::Kil | Self::Off | Self::Cha | Self::Acu | Self::Rec => true,
-            Self::Cnd | Self::Ret | Self::Arp | Self::Rnd | Self::Sed | Self::Sld => false,
+            Self::Cnd | Self::Ret | Self::Arp | Self::Rnd | Self::Sed | Self::Sld | Self::Lpr => {
+                false
+            }
         }
     }
 

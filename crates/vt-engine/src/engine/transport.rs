@@ -660,6 +660,7 @@ impl Engine {
             track.count_cycles_from_the_top();
         }
         self.update_lfos();
+        self.loopers_started();
     }
 
     /// Pause in place, or resume from the stored position.
@@ -668,6 +669,7 @@ impl Engine {
             self.halt(Transport::Paused);
         } else {
             self.transport = Transport::Playing;
+            self.loopers_started();
         }
     }
 
@@ -719,6 +721,7 @@ impl Engine {
     pub fn let_ring(&mut self) {
         self.transport = Transport::Stopped;
         self.recorder.transport_stopped();
+        self.loopers_stopped();
         for track in self.tracks.iter_mut() {
             track.voice.release_if_held();
         }
@@ -732,6 +735,7 @@ impl Engine {
         self.transport = to;
         // A recording waiting to stop on the grid stops now, as no line is coming round.
         self.recorder.transport_stopped();
+        self.loopers_stopped();
         self.realign_waiting = false;
         // A loop waiting for the grid is the loop from now, as there's no line coming round.
         if let Some(sections) = self.loop_cued.take() {

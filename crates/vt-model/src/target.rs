@@ -408,6 +408,8 @@ impl FxCommand {
             Self::Set(id) => id.exists_on(track),
             // A recording goes into the sample the track plays, so only a sampler has one.
             Self::Rec => SettingId::SAMPLE.exists_on(track),
+            // Only a Looper has a loop to tell what to do.
+            Self::Lpr => track.is_sound() && track.machine == Machine::Looper,
             _ => track.is_sound(),
         }
     }

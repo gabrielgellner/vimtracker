@@ -72,11 +72,12 @@ fn without(song: &Song, number: u8) -> Song {
 
 /// Whether a song saved in a folder plays a file.
 fn plays_file(song: &Song, folder: &Path, file: &Path) -> bool {
-    song.bank.iter().any(|(_, entry)| {
-        entry
-            .sources()
-            .any(|source| project::resolve_sample(Some(folder), &source.path) == file)
-    })
+    let layers = vt_model::looper::loop_sources(song);
+    song.bank
+        .iter()
+        .flat_map(|(_, entry)| entry.sources())
+        .chain(layers)
+        .any(|source| project::resolve_sample(Some(folder), &source.path) == file)
 }
 
 impl App {
@@ -210,7 +211,7 @@ impl App {
 
     /// A file for a new recording, named afresh: its name, the file, the path its entry plays,
     /// and the project it's recorded in, if the song is saved, or the system's temporary folder.
-    fn fresh_file(&mut self) -> (String, PathBuf, String, Option<PathBuf>) {
+    pub(super) fn fresh_file(&mut self) -> (String, PathBuf, String, Option<PathBuf>) {
         let (folder, files) = match &self.services.folder {
             Some(folder) => (Some(folder.clone()), folder.join("samples")),
             None => (None, std::env::temp_dir().join("vimtracker-recordings")),

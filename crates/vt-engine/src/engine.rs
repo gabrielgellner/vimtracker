@@ -21,6 +21,7 @@ use crate::track_state::{LaneRead, MasterRest, RunContext, SongTime, TrackState}
 
 mod block;
 mod controls;
+mod looping;
 mod modulation;
 mod previews;
 mod recording;

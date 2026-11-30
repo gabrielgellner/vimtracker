@@ -91,7 +91,7 @@ impl Services {
     /// Write a sound into a new file in the project's `samples/`, at the program's rate in 32-bit
     /// float so it loads back to the same frames, with cue chunks for these points, and load it:
     /// the source an entry plays it by, and whether it was written rather than found there.
-    fn write_sample(
+    pub(crate) fn write_sample(
         &mut self,
         name: &str,
         frames: &[[f32; 2]],
@@ -420,9 +420,13 @@ impl Services {
         let saved = [project::load_song(folder), project::load_autosave(folder)];
         let saved: Vec<_> = saved.into_iter().flatten().collect();
         let held = self.history.versions().map(AsRef::as_ref);
-        let sources = held
-            .chain(&saved)
-            .flat_map(|song| song.bank.iter().flat_map(|(_, entry)| entry.sources()));
+        // A Looper's layers are the song's files too, kept as a bank entry or not (#289).
+        let sources = held.chain(&saved).flat_map(|song| {
+            song.bank
+                .iter()
+                .flat_map(|(_, entry)| entry.sources())
+                .chain(vt_model::looper::loop_sources(song))
+        });
         Ok(unused_samples(folder, sources, keep))
     }
 

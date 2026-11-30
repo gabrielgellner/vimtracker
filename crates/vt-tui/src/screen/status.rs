@@ -406,6 +406,35 @@ pub(crate) fn transport_spans(app: &App) -> Vec<Span<'static>> {
         }
         None => {}
     }
+    // The cursor's track's Looper: red while it records or overdubs, waiting while an action
+    // waits for the grid or the song, and its layers while it plays (#289).
+    let cursor = app.services.cursor.track;
+    let looper = app.services.reported.looper.filter(|_| {
+        app.song().tracks.get(cursor).is_some_and(|track| {
+            track.is_sound() && track.machine == vt_model::song::Machine::Looper
+        })
+    });
+    if let Some(looper) = looper {
+        spans.push(Span::raw(" "));
+        let recording = matches!(
+            looper.mode,
+            vt_engine::looper::LoopMode::Recording | vt_engine::looper::LoopMode::Overdubbing
+        );
+        if looper.waiting.is_some() {
+            spans.push(Span::styled(glyphs::WAITING.to_string(), theme::dim()));
+            spans.push(Span::raw(" "));
+        } else if recording {
+            spans.push(Span::styled(
+                glyphs::RECORD.to_string(),
+                Style::new().fg(theme::RED),
+            ));
+            spans.push(Span::raw(" "));
+        }
+        spans.push(Span::raw(crate::services::looping::shown(
+            &looper,
+            app.services.rate,
+        )));
+    }
     if app.services.live.fill {
         spans.push(Span::raw(" FILL"));
     }
