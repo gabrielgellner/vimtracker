@@ -9,9 +9,7 @@ use std::time::Instant;
 
 use ratatui::crossterm::event::KeyCode;
 
-use vt_model::accumulator::amount;
 use vt_model::action::{Action, FieldValue};
-use vt_model::condition::Condition;
 use vt_model::modulation::{MAX_DEPTH, ModKind, ModSlot};
 use vt_model::preset::PresetKind;
 use vt_model::scale::Scale;
@@ -70,8 +68,8 @@ impl App {
 
     /// Put a chosen command in a slot. A slot with a value keeps it. An empty one waits for its value
     /// to be typed, as a command with no value yet doesn't take effect, and a `CND` lists its
-    /// conditions to choose from, an `ACU` its amounts and a list setting its choices, unless the
-    /// slot's value already is one.
+    /// conditions to choose from, an `ACU` its amounts and a list setting its choices, whatever
+    /// value the slot held under another command: only the same command chosen again keeps it.
     fn pick_fx_command(&mut self, slot: usize, command: Option<FxCommand>) {
         let Some(command) = command else {
             self.set_field(FieldValue::Slot(slot, FxSlot::default()));
@@ -80,37 +78,28 @@ impl App {
         };
         self.services.cursor.field = Field::FxValue(slot);
         let current = self.services.current_slot(slot);
-        let has_condition = current
-            .filter(|s| s.command.is_some())
-            .is_some_and(|s| Condition::from_value(s.coarse()).is_some());
-        if command == FxCommand::Cnd && !has_condition {
-            self.show_picker(PhraseView::condition_picker(&self.services, slot));
-            return;
-        }
-        let has_amount = current
-            .filter(|s| s.command.is_some())
-            .is_some_and(|s| amount(s.coarse()).is_some_and(|amount| amount != 0));
-        if command == FxCommand::Acu && !has_amount {
-            self.show_picker(PhraseView::amount_picker(&self.services, slot));
-            return;
-        }
-        let has_value = current.is_some_and(|s| s.command.is_some());
-        if command == FxCommand::Set(SettingId::SAMPLE) && !has_value {
-            self.open_picker(PhraseView::sample_lock_picker(&self.services, slot));
-            return;
-        }
-        if command == FxCommand::Set(SettingId::SLICE) && !has_value {
-            self.open_picker(PhraseView::slice_lock_picker(&self.services, slot));
-            return;
-        }
-        // Any other list setting lists its choices by name, unless the slot's value already is
-        // one of them.
-        if let FxCommand::Set(id) = command {
-            let choices = id.entry().choices().len();
-            let has_choice = current
-                .filter(|s| s.command.is_some())
-                .is_some_and(|s| usize::from(s.coarse()) < choices);
-            if choices > 0 && !has_choice {
+        let same = current.is_some_and(|s| s.command == Some(command));
+        if !same {
+            if command == FxCommand::Cnd {
+                self.show_picker(PhraseView::condition_picker(&self.services, slot));
+                return;
+            }
+            if command == FxCommand::Acu {
+                self.show_picker(PhraseView::amount_picker(&self.services, slot));
+                return;
+            }
+            if command == FxCommand::Set(SettingId::SAMPLE) {
+                self.open_picker(PhraseView::sample_lock_picker(&self.services, slot));
+                return;
+            }
+            if command == FxCommand::Set(SettingId::SLICE) {
+                self.open_picker(PhraseView::slice_lock_picker(&self.services, slot));
+                return;
+            }
+            // Any other list setting lists its choices by name.
+            if let FxCommand::Set(id) = command
+                && !id.entry().choices().is_empty()
+            {
                 self.show_picker(PhraseView::lock_choice_picker(&self.services, slot, id));
                 return;
             }
