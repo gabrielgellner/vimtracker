@@ -1801,13 +1801,34 @@ fn esc_in_a_list_settings_choices_leaves_the_slot_as_it_was() {
 }
 
 #[test]
-fn a_list_setting_chosen_over_a_value_that_is_one_of_its_choices_keeps_it() {
+fn a_list_chosen_over_another_command_lists_its_choices_even_where_the_value_is_one() {
     use vt_model::selection::Field;
-    // As a `CND` chosen over a value that is a condition keeps it.
-    let (mut app, _realtime) = app_with(&["C-3 -- cut:01 --- ---"]);
+    // `01` is a place in `THIN`'s list and a condition, but it was `CUT`'s value: the list shows,
+    // and the slot is unchanged until a choice is taken. The same command chosen again keeps it.
+    for (command, list) in [("thin", "Thin"), ("cnd", "Condition")] {
+        let (mut app, _realtime) = app_with(&["C-3 -- cut:01 --- ---"]);
+        app.services.cursor.field = Field::FxCommand(0);
+        press(&mut app, &format!("K{command}"));
+        special(&mut app, KeyCode::Enter);
+        let picker = app
+            .overlays
+            .picker
+            .as_ref()
+            .expect("the choices are listed");
+        assert!(
+            picker.title.contains(list),
+            "{command}: {} lists the choices",
+            picker.title
+        );
+        assert_eq!(steps(&app)[0], "C-3 -- cut:01 --- ---", "{command}");
+    }
+    let (mut app, _realtime) = app_with(&["C-3 -- thin:01 --- ---"]);
     app.services.cursor.field = Field::FxCommand(0);
     press(&mut app, "Kthin");
     special(&mut app, KeyCode::Enter);
-    assert!(app.overlays.picker.is_none());
+    assert!(
+        app.overlays.picker.is_none(),
+        "the same command keeps its value"
+    );
     assert_eq!(steps(&app)[0], "C-3 -- thin:01 --- ---");
 }

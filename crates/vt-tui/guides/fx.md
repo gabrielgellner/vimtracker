@@ -19,9 +19,9 @@ A list's value is its choice's place in hex, so choosing a list, as a `THIN`, a 
 or a filter's `FTYP`, on an empty slot goes on to its choices by name, each with its
 two digits and what it does where the setting says, and `Enter` writes the command
 and the choice as one change. `Esc` there leaves the slot as it was. Chosen over
-another command, the slot keeps its value where it is one of the choices, and lists
-them otherwise. `K` on a list's value lists its choices again. The status line names
-the choice the value is.
+another command, it lists them too, whatever value the slot held; only the same
+command chosen again keeps its value. `K` on a list's value lists its choices again.
+The status line names the choice the value is.
 
 To type one instead, press `i` on the slot, type its label, such as `CUT` or
 `2FDBK`, and press `Enter`, then type the value, such as `40`. A label that isn't
