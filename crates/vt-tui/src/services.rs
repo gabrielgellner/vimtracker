@@ -44,6 +44,7 @@ use vt_model::samples::SamplePool;
 use vt_model::scale::Scale;
 use vt_model::selection::{Extent, Field};
 use vt_model::song::{ChainEntry, Launch, Phrase, Section, Song, Track};
+use vt_model::timeline::compose_bank;
 
 use crate::input::mode::View;
 use crate::services::analysing::Analyst;
@@ -407,8 +408,12 @@ impl Services {
     }
 
     /// Send the current version to the audio thread. Only the bank entries that changed are
-    /// worked out again.
+    /// worked out again, and a timeline cutting and pasting have changed is composed first, here
+    /// on the edit thread, if it isn't in the pool already.
     pub fn publish(&mut self) {
+        if let Some(pool) = compose_bank(&self.song().bank, &self.samples, self.rate) {
+            self.samples = Arc::new(pool);
+        }
         let version = Arc::new(Published::after(
             Arc::clone(self.song()),
             Arc::clone(&self.samples),

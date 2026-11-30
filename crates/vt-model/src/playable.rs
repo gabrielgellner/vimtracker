@@ -115,7 +115,7 @@ impl Playable {
     /// become the pool's, and any past the end are brought back to it. A recording still being
     /// written is as long as it can grow, and a voice playing it stops at the last frame written.
     pub fn of(entry: &BankEntry, samples: &SamplePool) -> Option<Self> {
-        let source = entry.source()?;
+        let source = entry.played()?;
         let sample = samples.id_of(&source.path)?;
         let sound = samples.sound(sample)?.clone();
         let rates = samples.rates(sample);
@@ -288,14 +288,14 @@ pub fn onset_analysis<'a>(
     if entry.edit.play.warp != Warp::Beats || !entry.edit.points.slices.is_empty() {
         return None;
     }
-    samples.analysis(entry.source()?.hash)
+    samples.analysis(entry.played()?.hash)
 }
 
 /// The peak normalising an entry works from, if it asks to be normalised and its file's analysis
 /// is in. A [`Playable`] worked out before its analysis came in is out of date once it has.
 pub fn normalize_peak(entry: &BankEntry, samples: &SamplePool) -> Option<f32> {
     entry.edit.play.normalize?;
-    let source = entry.source()?;
+    let source = entry.played()?;
     samples.analysis(source.hash).map(|analysis| analysis.peak)
 }
 

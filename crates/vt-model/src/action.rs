@@ -518,6 +518,15 @@ pub enum Action {
         number: u8,
         starts: Vec<u64>,
     },
+    /// Put a bank entry whose timeline was cut, pasted or turned round in place, and have the
+    /// steps that chose a slice of it by number choose the one `renumbered` says the slice they
+    /// played is now, as [`Points::cut`](crate::bank::Points::cut) and
+    /// [`Points::open`](crate::bank::Points::open) give it, as one change.
+    SetTimeline {
+        number: u8,
+        entry: Box<BankEntry>,
+        renumbered: Option<Vec<u8>>,
+    },
     /// Split the slice of a bank entry holding a frame of its file in two there, as
     /// [`Points::split_starts`](crate::bank::Points::split_starts) does. The part before keeps the
     /// slice's id and marks, and the steps' `SLI` locks follow their sound as a re-slice's do.
@@ -936,6 +945,7 @@ pub fn edit(song: &Arc<Song>, action: &Action) -> Result<Arc<Song>, EditError> {
         Action::SetTrackSample { .. }
         | Action::SetBankEntry { .. }
         | Action::SetSlices { .. }
+        | Action::SetTimeline { .. }
         | Action::SplitSlice { .. }
         | Action::JoinSlices { .. }
         | Action::LoadKit(_) => bank::edit(&mut next, action)?,

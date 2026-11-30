@@ -18,6 +18,7 @@
 //! stays on the same sound whatever rate the program plays at.
 
 pub(crate) mod auditioning;
+pub mod cutting;
 pub mod draw;
 pub(crate) mod marking;
 pub(crate) mod placing;
@@ -43,7 +44,7 @@ use vt_model::song::Song;
 
 use crate::graphics::plot::Shade;
 use crate::graphics::{PanelIds, PanelKey, PanelWant, Shape};
-use crate::input::bindings::Cmd;
+use crate::input::bindings::{Cmd, Op};
 use crate::input::mode::{Mode, View};
 use crate::pages::sample::draw::{WAVE_ROWS, WaveOnScreen, page_size, wave_columns};
 use crate::pages::sample::placing::{Edge, Nudge};
@@ -125,8 +126,11 @@ pub enum SampleKey {
     /// `>` and `<`: the slice's gain up or down a dB.
     GainUp,
     GainDown,
-    /// `~`: the slice played the other way.
+    /// `~`: the slice played the other way, or over a selection, its frames turned round in the
+    /// timeline.
     Reverse,
+    /// `P`: paste before the cursor, or before the slice, as `p` pastes after.
+    PasteBefore,
 }
 
 /// The sample page as a component: where it is, kept while other views are shown, and started
@@ -175,6 +179,19 @@ pub struct SamplePage {
     pub anchor: Option<u64>,
     /// The first and last frame of the last selection, for `'<`, `'>` and `gv`.
     pub(crate) last_selection: Option<(u64, u64)>,
+    /// Where each slice starts and the last one ends, while `V` selects whole slices, so the
+    /// selection reaches to the edges of the slices its ends are in.
+    pub(crate) slice_edges: Option<Vec<u64>>,
+    /// Whether the last selection was `V`'s, for `gv`.
+    pub(crate) last_linewise: bool,
+    /// `d` or `y` waiting for what it acts on, with its count.
+    pub(crate) operator: Option<(cutting::SampleOp, usize)>,
+    /// The register `"` named for the next cut, copy or paste.
+    pub(crate) register: Option<char>,
+    /// What the registers hold on this page: pieces of files, never audio.
+    pub clips: std::collections::BTreeMap<char, cutting::Clip>,
+    /// The last change to a timeline, for `.`.
+    pub(crate) last_change: Option<cutting::TimelineChange>,
     /// The setting the settings rows have the focus on, if they have it rather than the waveform.
     pub setting: Option<SampleSetting>,
     /// The ids of the pictures of the waveform and its overview, for the drawing to put
@@ -213,6 +230,12 @@ impl Default for SamplePage {
             pads_from: 0,
             anchor: None,
             last_selection: None,
+            slice_edges: None,
+            last_linewise: false,
+            operator: None,
+            register: None,
+            clips: std::collections::BTreeMap::new(),
+            last_change: None,
             setting: None,
             images: PanelIds::default(),
         }
@@ -233,8 +256,9 @@ pub struct Shown {
 impl Shown {
     /// A bank entry by its number, with its analysis and frames as the pool holds them, or why it
     /// can't be shown: it has no file, or its file is still being analysed or can't be found.
+    /// An entry whose timeline cutting and pasting have changed shows that timeline composed.
     pub fn of(samples: &SamplePool, number: u8, entry: &BankEntry) -> Result<Self, String> {
-        let Some(source) = entry.source() else {
+        let Some(source) = entry.played() else {
             return Err(format!("Sample {number:02X} has no file"));
         };
         let Some(analysis) = samples.analysis(source.hash) else {
@@ -254,6 +278,13 @@ impl Shown {
             analysis: Arc::clone(analysis),
             frames,
         })
+    }
+
+    /// What the page knows it by, so it keeps its place as its timeline is cut and pasted: its
+    /// number, and the content of the first file it plays.
+    pub fn key(&self) -> (u8, ContentHash) {
+        let first = self.entry.source().map(|source| source.hash);
+        (self.number, first.unwrap_or(self.analysis.hash))
     }
 
     /// The file's length in frames.
@@ -298,6 +329,14 @@ impl Shown {
             .get(number + 1)
             .map_or(self.end(), |next| next.start.min(self.length()));
         start..end.max(start)
+    }
+
+    /// Where each slice starts, and where the last one ends, in order, for `V` to select by.
+    pub fn slice_edges(&self) -> Vec<u64> {
+        let count = self.slice_count();
+        let mut edges: Vec<u64> = (0..count).map(|number| self.slice(number).start).collect();
+        edges.push(self.slice(count - 1).end);
+        edges
     }
 
     /// Every point, in order: the start, the end, the loop's, and where each slice starts.
@@ -433,28 +472,51 @@ impl SamplePage {
         (column < self.columns as u64).then_some(column as usize)
     }
 
-    /// The frames selected, the anchor's and the cursor's included, while `v` is selecting.
+    /// The frames selected, the anchor's and the cursor's included, while `v` is selecting, or
+    /// while `V` is, the whole slices they're in.
     pub fn selection(&self) -> Option<std::ops::Range<u64>> {
         let anchor = self.anchor?;
-        Some(anchor.min(self.cursor)..anchor.max(self.cursor) + 1)
+        let (first, last) = (anchor.min(self.cursor), anchor.max(self.cursor));
+        let Some(edges) = self.slice_edges.as_deref().filter(|edges| edges.len() > 1) else {
+            return Some(first..last + 1);
+        };
+        let starts = &edges[..edges.len() - 1];
+        let slice = |frame: u64| {
+            starts
+                .iter()
+                .rposition(|start| *start <= frame)
+                .unwrap_or(0)
+        };
+        let from = edges[slice(first)].min(first);
+        let to = edges[slice(last) + 1].max(last + 1);
+        Some(from..to)
+    }
+
+    /// Whether `V` is selecting whole slices.
+    pub fn linewise(&self) -> bool {
+        self.anchor.is_some() && self.slice_edges.is_some()
     }
 
     /// End a selection, keeping its ends for `'<`, `'>` and `gv`.
     pub(crate) fn end_selection(&mut self) {
         if let Some(selected) = self.selection() {
             self.last_selection = Some((selected.start, selected.end - 1));
+            self.last_linewise = self.slice_edges.is_some();
         }
         self.anchor = None;
+        self.slice_edges = None;
     }
 
     /// Start afresh on a sample: the whole of it in view, and the cursor on its start.
     fn start_on(&mut self, shown: &Shown) {
-        self.shown = Some((shown.number, shown.analysis.hash));
+        self.shown = Some(shown.key());
         self.zoom = self.fit(shown.length());
         self.column = 0;
         self.pads_from = 0;
         self.anchor = None;
         self.last_selection = None;
+        self.slice_edges = None;
+        self.operator = None;
         self.setting = None;
         self.cursor = shown
             .entry
@@ -669,6 +731,8 @@ impl SamplePage {
         }
         if mode == Mode::Keys {
             Some("PADS")
+        } else if self.linewise() {
+            Some("V-SLICE")
         } else if self.anchor.is_some() {
             Some(Mode::VisualField.label())
         } else if self.setting.is_some() {
@@ -680,8 +744,11 @@ impl SamplePage {
 
     /// Bring the page up to date with what it shows, starting afresh if it's another sample.
     pub(crate) fn settle_on(&mut self, shown: &Shown) {
-        if self.shown != Some((shown.number, shown.analysis.hash)) {
+        if self.shown != Some(shown.key()) {
             self.start_on(shown);
+        }
+        if self.slice_edges.is_some() {
+            self.slice_edges = Some(shown.slice_edges());
         }
         self.settle(shown.length());
         self.settled = Some(shown.length());
@@ -784,6 +851,10 @@ impl SamplePage {
                 _ => {}
             }
         }
+        // Cutting, copying and pasting, and what follows `d` or `y`.
+        if let Some(outcome) = self.timeline_key(cmd, times, shown, services) {
+            return outcome;
+        }
         let zoom = self.zoom;
         let columns = self.columns as u64;
         // Any other key ends a held `h` or `l`'s run.
@@ -876,6 +947,8 @@ impl SamplePage {
                 self.nudge_point(shown, by, later, times, services);
             }
             Cmd::ClearField => self.remove_point(shown, services),
+            // `v` while `V` selects goes on selecting frames, as in Vim.
+            Cmd::VisualField if self.linewise() => self.slice_edges = None,
             Cmd::VisualField => {
                 if self.anchor.is_some() {
                     self.end_selection();
@@ -886,24 +959,19 @@ impl SamplePage {
             Cmd::Reselect => match self.last_selection {
                 Some((first, last)) => {
                     self.anchor = Some(first);
+                    self.slice_edges = self.last_linewise.then(|| shown.slice_edges());
                     self.go(last, length);
                 }
                 None => return Outcome::Refused("No selection yet: v starts one"),
             },
-            Cmd::VisualStep | Cmd::Operator(_) => {
-                return Outcome::Refused(
-                    "Whole slices and the operators come later: v selects frames to hear",
-                );
-            }
             Cmd::Replace
             | Cmd::Substitute
             | Cmd::IncreaseChromatic
             | Cmd::DecreaseChromatic
             | Cmd::CycleMark
-            | Cmd::Paste
             | Cmd::PasteAfter
             | Cmd::PasteMerge
-            | Cmd::Repeat => return Outcome::Refused("That doesn't work on the sample page yet"),
+            | Cmd::Operator(_) => return Outcome::Refused("That doesn't work on the sample page"),
             // `;`, `Space c`, `i` and `K` are the program's, as they play, start the pads or open
             // the picker, and the rest mean what they do on every page.
             _ => return Outcome::Passed,
@@ -1045,6 +1113,8 @@ impl SamplePage {
                 self.change_setting(shown, SampleSetting::Gain, up, false, times, services);
             }
             SampleKey::Reverse => self.reverse_here(shown, services),
+            // `P` is a paste, which `timeline_key` takes before it comes here.
+            SampleKey::PasteBefore => {}
             SampleKey::CursorMiddle => {
                 self.middle_on_cursor();
                 self.clamp_view(length);
@@ -1298,7 +1368,37 @@ impl Page for SamplePage {
             "Then a letter: name the slice here with it",
         ),
         ("v", Cmd::VisualField, "Select frames, or end the selection"),
+        (
+            "V",
+            Cmd::VisualStep,
+            "Select whole slices, or end the selection",
+        ),
         ("g v", Cmd::Reselect, "Select the last selection again"),
+        (
+            "d",
+            Cmd::Operator(Op::Clear),
+            "Cut the selection, or then a motion: dd the slice, d'a up to a's",
+        ),
+        (
+            "y",
+            Cmd::Operator(Op::Copy),
+            "Copy the selection, or then a motion: yy the slice, y'a up to a's",
+        ),
+        (
+            "p",
+            Cmd::Paste,
+            "Paste after the cursor or slice, or over the selection",
+        ),
+        (
+            "P",
+            Cmd::Sample(SampleKey::PasteBefore),
+            "Paste before the cursor or slice, or over the selection",
+        ),
+        (
+            ".",
+            Cmd::Repeat,
+            "Do the last cut, paste or reverse again here",
+        ),
         (
             "o",
             Cmd::Sample(SampleKey::OtherEnd),
@@ -1314,7 +1414,11 @@ impl Page for SamplePage {
             Cmd::Sample(SampleKey::GainDown),
             "The slice's gain down a dB",
         ),
-        ("~", Cmd::Sample(SampleKey::Reverse), "Reverse the slice"),
+        (
+            "~",
+            Cmd::Sample(SampleKey::Reverse),
+            "Reverse the slice, or turn the selection round",
+        ),
         (
             "R",
             Cmd::ToggleSampling,
@@ -1387,9 +1491,22 @@ impl Page for SamplePage {
             let shown = ctx.sample_shown(self).ok()?;
             return Some(self.pads_hint(&shown));
         }
+        if let Some(op) = self.operator_pending() {
+            let key = if op == cutting::SampleOp::Cut {
+                'd'
+            } else {
+                'y'
+            };
+            return Some(format!(
+                "{key}: {key} again for the slice, a motion to where it goes, ' and a letter up to \
+                 that slice; Esc cancels"
+            ));
+        }
         if self.anchor.is_some() {
             return Some(
-                "; plays the selection, o goes to its other end; v or Esc ends it".to_owned(),
+                "; plays the selection, d cuts it, y copies it, p pastes over it, ~ turns it \
+                 round, o goes to its other end; v or Esc ends it"
+                    .to_owned(),
             );
         }
         let setting = self.setting?;

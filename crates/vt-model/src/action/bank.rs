@@ -1,6 +1,6 @@
 //! Edits to the sample bank, and the samples tracks play from it.
 
-use crate::bank::Points;
+use crate::bank::{BankEntry, Points};
 use crate::constants::MAX_SOUND_TRACKS;
 use crate::settings::SettingId;
 use crate::song::{Machine, Song};
@@ -23,6 +23,17 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
         }
         Action::SetBankEntry { number, entry } => {
             next.bank.set(*number, entry.clone());
+        }
+        Action::SetTimeline {
+            number,
+            entry,
+            renumbered,
+        } => {
+            next.bank.get(*number).ok_or(EditError::NoSample(*number))?;
+            next.bank.set(*number, Some(BankEntry::clone(entry)));
+            if let Some(renumbered) = renumbered {
+                next.renumber_slices(*number, renumbered);
+            }
         }
         Action::SetSlices { number, starts } => {
             reslice(next, *number, |_| Ok(starts.clone()))?;

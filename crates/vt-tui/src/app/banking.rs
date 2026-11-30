@@ -595,6 +595,45 @@ impl App {
         self.services.status = format!("Removed {count} {noun} nothing plays: u to undo");
     }
 
+    /// `:bank dup`: a second entry over the same files as the one the sample page or the current
+    /// track plays, at the bank's first free number, with its points, settings and timeline, and
+    /// the track playing it, as one undo step, so it can be cut and pasted on its own while the
+    /// first plays as it did. Nothing is copied but the entry.
+    pub(crate) fn dup_bank(&mut self) {
+        let number = self
+            .sample_page
+            .marked_entry(self.modes.view, &self.services);
+        let Some(entry) = self.song().bank.get(number).cloned() else {
+            self.services.status = format!(
+                "Track {:02} plays no sample to copy: K on Sample chooses one",
+                self.services.cursor.track + 1
+            );
+            return;
+        };
+        let Some(free) = self.song().bank.free() else {
+            self.services.status = "The bank is full: :bank clean makes room".to_owned();
+            return;
+        };
+        let track = self.services.cursor.track;
+        let copied = sample_text(self.song(), number);
+        self.services.apply(&Action::Batch(vec![
+            Action::SetBankEntry {
+                number: free,
+                entry: Some(entry),
+            },
+            Action::SetTrackSample {
+                track,
+                sample: free,
+            },
+        ]));
+        self.sample_page.pinned = None;
+        self.services.status = format!(
+            "Sample {free:02X} is a copy of {copied}, over the same files, and track {:02} \
+             plays it: u to undo",
+            track + 1
+        );
+    }
+
     /// Choose what the current track's sampler plays, from the bank. With nothing in the bank yet,
     /// the explorer opens to add a file.
     pub(crate) fn open_bank_picker(&mut self) {

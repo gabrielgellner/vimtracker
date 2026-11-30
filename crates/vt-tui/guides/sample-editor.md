@@ -133,13 +133,48 @@ it was made at is the one nearest `1.000x`.
 
 ## Selecting
 
-`v` starts selecting frames from the cursor, and `;` plays them. `o` goes to the
+`v` starts selecting frames from the cursor, and `;` plays them. `V` selects
+whole slices instead, from the one the cursor is in, and `v` and `V` switch
+between the two. `o` goes to the
 other end, and `v` or `Esc` ends it. While selecting, `is` selects the sound
 the cursor is in, from its start to where it decays, and `ip` the slice, as
 Vim's `iw` and `ip` select a word and a paragraph; with a count, so many.
 `:` while selecting starts the line with `'<,'>`, so `:'<,'>slice transients`
 slices only what's selected. `gv` selects it again, and `'<` and `'>`
 go to its first and last frame. `''` goes back to where the last jump left.
+
+## Cutting, copying and pasting
+
+Cut, copy and paste rearrange what the sample plays without writing any audio:
+the sample becomes a list of pieces of its file, played one after another, with
+a crossfade of 64 frames, about a millisecond, at each join so it doesn't click.
+The file itself never changes, and `u` takes each edit back.
+
+| Keys | Does |
+|---|---|
+| `d` | Cut the selection, closing the gap |
+| `y` | Copy the selection |
+| `p` `P` | Paste after or before, or over the selection |
+| `dd` `yy` | Cut or copy the slice here; with a count, so many |
+| `d'a` `y'a` | Cut or copy from here up to the slice `a` names |
+| `dw` `d$` `dj` | From the cursor to where the motion lands |
+| `~` | With a selection, turn it round |
+| `.` | Do the last cut, paste or turn again at the cursor |
+
+What's cut or copied from whole slices, with `V`, `dd` or `d'a`, pastes after or
+before the slice the cursor is in, as Vim pastes lines, and brings its slices
+with it. Each paste puts a slice point at both its ends, so `dd` on slice `00`
+then `p` swaps the first two slices. Points move with the sound as Vim's marks
+move with the text: a cut moves later points back and takes away slices wholly
+inside it, and their marks, and a paste moves later points on. A step's `SLI`
+keeps playing the same sound.
+
+`"a` before `d`, `y` or `p` uses register `a`, as in Vim. The registers keep
+which piece of which file was copied, never the audio, so pasting into another
+track's sample stitches the two files into one sample. `:bank dup` makes a copy
+of the track's sample, over the same file, and the track plays the copy, to cut
+up while the first stays as it was. A sample stitched from several files has no
+`:sample default`; `:kit save` keeps it instead.
 
 ## Recording
 
@@ -197,6 +232,7 @@ under it says what the keys do there until something else is said.
 | `PADS` | `i`'s pads: `h` `j` `k` play slices, not move | `Esc` |
 | `SETTINGS` | `K`'s focus: `h` `l` go along the settings | `Esc` |
 | `VISUAL` | `v`'s selection | `v` or `Esc` |
+| `V-SLICE` | `V`'s selection of whole slices | `V` or `Esc` |
 
 With the focus on the settings, the cursor's line is set back, as it isn't
 what `h` and `l` move.

@@ -387,6 +387,8 @@ impl App {
                 }
                 self.sample_page.end_selection();
                 self.sample_page.setting = None;
+                self.sample_page.operator = None;
+                self.sample_page.register = None;
             }
             return;
         }

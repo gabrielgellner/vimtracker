@@ -242,7 +242,7 @@ fn decode_other(path: &Path, extension: &str) -> Result<Decoded, SampleError> {
 
 /// Convert interleaved stereo in one go, trimming the filter's delay so transients stay on
 /// their sample.
-fn resample(input: &[f32], from: u32, to: u32) -> Result<Vec<f32>, String> {
+pub(crate) fn resample(input: &[f32], from: u32, to: u32) -> Result<Vec<f32>, String> {
     let text = |error: &dyn std::fmt::Display| error.to_string();
     let frames = input.len() / 2;
     let mut resampler = Fft::<f32>::new(from as usize, to as usize, CHUNK, 2, FixedSync::Input)

@@ -344,7 +344,7 @@ impl TrackPage {
 /// What a sampler track plays, as its thumbnail shows it, once its file has been analysed.
 fn thumbnail(ctx: &Ctx, track: &Track) -> Option<Thumbnail> {
     let entry = ctx.song().bank.get(track.sample())?;
-    let source = entry.source()?;
+    let source = entry.played()?;
     let samples = ctx.samples();
     let analysis = Arc::clone(samples.analysis(source.hash)?);
     let frames = samples.id_of(&source.path).and_then(|id| {

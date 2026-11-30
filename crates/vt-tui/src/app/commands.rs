@@ -89,6 +89,7 @@ impl App {
             Line::Kit(Some(name)) => self.use_kit(&self.services.kit_path(&name)),
             Line::Bank => self.open_bank_picker(),
             Line::BankClean => self.clean_bank(),
+            Line::BankDup => self.dup_bank(),
             Line::Normalize(level) => self.services.normalize_sample(level),
             Line::Trim => self.services.trim_sample(),
             Line::SampleDefault => self.services.save_sample_default(),
