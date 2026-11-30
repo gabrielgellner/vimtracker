@@ -89,6 +89,7 @@ mod walks;
 mod weights;
 mod wheel;
 mod world_rhythms;
+mod writing;
 
 /// Every file here has its `mod` line, as one without isn't built, and so has every file of
 /// `common/` in its `mod.rs`; and none sits beside this folder, where it would link a binary of

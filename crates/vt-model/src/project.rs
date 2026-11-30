@@ -18,7 +18,8 @@ use crate::song::Song;
 
 const SONG_FILE: &str = "song.ron";
 const AUTOSAVE_FILE: &str = "song.autosave.ron";
-const SAMPLES_DIR: &str = "samples";
+/// The folder in a project its samples are kept in, imported, recorded, resampled and baked.
+pub const SAMPLES_DIR: &str = "samples";
 
 /// Why a project could not be read or written.
 #[derive(Debug, Error)]
