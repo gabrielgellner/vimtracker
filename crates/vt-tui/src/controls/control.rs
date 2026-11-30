@@ -164,6 +164,9 @@ pub enum Control {
     Macro(usize),
     /// One of an FX column's lane's settings, by the column's place, on the Gen page.
     Lane(usize, LaneField),
+    /// A phrase's own speed, which replaces its track's, or `--` to follow it, on the Gen page's
+    /// `Phrase` device (decision 486).
+    PhraseSpeed(u32),
 }
 
 pub(crate) const fn base(control: TrackControl) -> Control {
@@ -252,6 +255,7 @@ impl Control {
             }
             Self::Gen { param, .. } => param.name(),
             Self::NewGenerator(_) => "Empty",
+            Self::PhraseSpeed(_) => "Speed",
             Self::Lane(_, LaneField::Length) => "Length",
             Self::Lane(_, LaneField::Rate) => "Rate",
             Self::Lane(_, LaneField::Start) => "Start",
@@ -288,6 +292,8 @@ impl Control {
             // The sample's, which the status line says, as the track's `Pitch` is another.
             Self::Tune => "Sample tune",
             Self::Cents => "Sample cents",
+            // The phrase's own, as the track's is `Speed` too.
+            Self::PhraseSpeed(_) => "Phrase speed",
             // The phrase's, as a lane's are `Length` and `Start` too.
             Self::Base(TrackControl::PhraseLength) => "Phrase length",
             Self::Base(TrackControl::PhraseStart) => "Phrase start",
@@ -534,6 +540,7 @@ impl Control {
                 | Self::FilterMode
                 | Self::Groove
                 | Self::Speed
+                | Self::PhraseSpeed(_)
                 | Self::Role
                 | Self::Mod(
                     _,

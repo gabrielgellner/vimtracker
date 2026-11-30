@@ -10,6 +10,7 @@ use crate::order::{Deal, Order, Round, WalkMove};
 use crate::scale::Scale;
 use crate::selection::{Extent, StepRange};
 use crate::shape::{Shape, ShapeColumn, Source};
+use crate::speed::Speed;
 use crate::step::{FxCommand, FxSlot, Note, Step};
 
 /// One track's sequence of steps, reusable by ID.
@@ -26,6 +27,7 @@ pub struct Phrase {
     length: usize,
     lanes: [Option<Lane>; FX_SLOTS],
     order: Order,
+    speed: Option<Speed>,
     generators: Vec<Generator>,
 }
 
@@ -40,6 +42,8 @@ struct PhraseFile {
     lanes: [Option<Lane>; FX_SLOTS],
     #[serde(default, skip_serializing_if = "Order::is_forward")]
     order: Order,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speed: Option<Speed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     generators: Vec<GeneratorFile>,
 }
@@ -73,6 +77,7 @@ impl From<PhraseFile> for Phrase {
             start,
             length,
             order: file.order,
+            speed: file.speed,
             generators,
         }
     }
@@ -86,6 +91,7 @@ impl From<Phrase> for PhraseFile {
             length: Some(phrase.length),
             lanes: phrase.lanes,
             order: phrase.order,
+            speed: phrase.speed,
             generators: phrase.generators.iter().map(GeneratorFile::of).collect(),
         }
     }
@@ -101,6 +107,7 @@ impl Phrase {
             length,
             lanes: [None; FX_SLOTS],
             order: Order::Forward,
+            speed: None,
             generators: Vec::new(),
         }
     }
@@ -114,6 +121,7 @@ impl Phrase {
             length,
             lanes: [None; FX_SLOTS],
             order: Order::Forward,
+            speed: None,
             generators: Vec::new(),
         }
     }
@@ -136,6 +144,17 @@ impl Phrase {
     /// Play its loop's rows in another order.
     pub fn set_order(&mut self, order: Order) {
         self.order = order;
+    }
+
+    /// How long each of its steps is, if it has a speed of its own, which replaces its track's
+    /// `Speed` on whatever track it's chained (decision 486); `None` follows the track's.
+    pub fn speed(&self) -> Option<Speed> {
+        self.speed
+    }
+
+    /// Give it a speed of its own, or `None` to follow its track's.
+    pub fn set_speed(&mut self, speed: Option<Speed>) {
+        self.speed = speed;
     }
 
     /// The order its loop's rows play in on a track whose settings move its walk this way
@@ -689,6 +708,7 @@ pub(crate) mod tests {
             start: 0,
             length: Some(2),
             order: Order::Forward,
+            speed: None,
             generators: Vec::new(),
             lanes: [
                 Some(Lane {
@@ -930,6 +950,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_phrase_saves_its_speed_only_when_it_has_one() {
+        let mut phrase = Phrase::new(2);
+        assert_eq!(phrase.speed(), None);
+        assert!(!ron::to_string(&phrase).unwrap().contains("speed"));
+        phrase.set_speed(Some(Speed::Eighth));
+        let saved = ron::to_string(&phrase).unwrap();
+        assert!(saved.contains("speed:Some(Eighth)"), "{saved}");
+        let loaded: Phrase = ron::from_str(&saved).unwrap();
+        assert_eq!(loaded.speed(), Some(Speed::Eighth));
+        assert_eq!(loaded, phrase);
+    }
+
+    #[test]
     fn a_phrase_saves_a_snake_by_name_and_cartesian_with_its_numbers() {
         use crate::order::{Cartesian, Snake};
         let mut phrase = Phrase::new(16);
@@ -999,6 +1032,7 @@ pub(crate) mod tests {
             lanes: [None; FX_SLOTS],
             length: None,
             order: Order::Forward,
+            speed: None,
             generators: Vec::new(),
         };
         let phrase = Phrase::from(file);
@@ -1013,6 +1047,7 @@ pub(crate) mod tests {
             lanes: [None; FX_SLOTS],
             length: Some(9),
             order: Order::Forward,
+            speed: None,
             generators: Vec::new(),
         };
         let phrase = Phrase::from(file);

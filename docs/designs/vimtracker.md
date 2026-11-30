@@ -1280,7 +1280,8 @@ with `include_str!` and opened with `Space ?`; the manual includes the same file
 differ.
 
 **The phrase view's timeline** (`pages/phrase/timeline.rs`). The phrase view draws lines, not rows: a row of the
-loop takes a line for each of its pulses, a line being one step of the track's `Speed`, unless `z a`
+loop takes a line for each of its pulses, a line being one step of the phrase's own speed or else the
+track's `Speed`, unless `z a`
 has collapsed it to a line a row (`PhraseView::rows_collapsed`). `timeline::lines` lays the rows
 out, each line with its row, its pulse and when it starts, and `pages/phrase/draw.rs` draws a row's own
 line, its dim continuation lines and the lines past the phrase from that, the beat rules from each

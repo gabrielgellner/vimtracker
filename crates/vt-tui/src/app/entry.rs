@@ -758,11 +758,15 @@ impl Services {
         phrase.steps().get(self.cursor.step)?.fx.get(slot).copied()
     }
 
-    /// The furthest the cursor's track's nudges go at its speed.
+    /// The furthest the cursor's phrase's nudges go at its speed, its own or its track's.
     pub(crate) fn most_nudge_here(&self) -> i8 {
-        self.track_here()
-            .map_or(Speed::Sixteenth, |track| track.speed)
-            .most_nudge()
+        let track = self.track_here();
+        match (track, self.phrase_id()) {
+            (Some(track), Some(phrase)) => track.phrase_speed(phrase),
+            (Some(track), None) => track.speed,
+            (None, _) => Speed::Sixteenth,
+        }
+        .most_nudge()
     }
 
     /// How far the row under the cursor is nudged, in 24ths of a sixteenth.

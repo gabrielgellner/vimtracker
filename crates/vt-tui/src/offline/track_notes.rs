@@ -3,7 +3,7 @@
 //! every side. A song's line is read from the song itself, so no line has to be copied into the
 //! repository to be compared.
 //!
-//! The notes are timed as the sequencer plays them: each row's pulses at the track's speed, a
+//! The notes are timed as the sequencer plays them: each row's pulses at its phrase's speed, a
 //! `Single` held its gate's share of the way through its last pulse, a `Multi` sounding on each
 //! pulse, a `Hold` tied into a note on the next row as a slide, and a `Rest` or an `OFF` ending
 //! what sounds. A track whose rows do more than that, with FX, nudges or a groove other than
@@ -188,7 +188,8 @@ pub fn line(song: &Song, choice: &Choice) -> Result<Line, NotesError> {
     }
     // At the tempo of the section it's read from, its own or the song's.
     let bpm = f64::from(song.section_millibpm(section)) / 1000.0;
-    let step_seconds = track.speed.ticks() as f64 * 60.0 / (TICKS_PER_QUARTER as f64 * bpm);
+    // Each step at its phrase's own speed where it has one (decision 486), or the track's.
+    let tick_seconds = 60.0 / (TICKS_PER_QUARTER as f64 * bpm);
     let held_share = gate_share(f32::from(track.gate_length()));
     let dealer = Dealer::new(song.seed, index);
     let steps = track.chain_steps(chain);
@@ -231,7 +232,8 @@ pub fn line(song: &Song, choice: &Choice) -> Result<Line, NotesError> {
             (note, _) if first => note,
             _ => Note::Empty,
         };
-        let time = at as f64 * step_seconds;
+        let time = track.chain_ticks(chain, at) as f64 * tick_seconds;
+        let step_seconds = track.phrase_speed(position.phrase).ticks() as f64 * tick_seconds;
         let tie = first && tied && matches!(event, Note::On(_));
         if first {
             tied = gate == GateKind::Hold && matches!(event, Note::On(_));
@@ -278,7 +280,7 @@ pub fn line(song: &Song, choice: &Choice) -> Result<Line, NotesError> {
             }
         }
     }
-    let seconds = steps as f64 * step_seconds;
+    let seconds = track.chain_ticks(chain, steps) as f64 * tick_seconds;
     let notes = notes
         .into_iter()
         .map(|mut sounding| {

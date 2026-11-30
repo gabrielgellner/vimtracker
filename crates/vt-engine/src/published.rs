@@ -47,7 +47,8 @@ pub struct Published {
     pub nudges: bool,
     /// Whether any step has a `GRV`, without which a step's groove needn't be looked for on it.
     pub groove_steps: bool,
-    /// Whether any step has a `RATE`, without which a step's speed needn't be looked for on it.
+    /// Whether any step has a `RATE`, or any phrase a speed of its own (decision 486), without
+    /// which a step's speed needn't be looked for on its row.
     pub speed_steps: bool,
     /// Whether any track can play at another speed than a sixteenth, so a fast track's steps can
     /// be worked out before the one before has landed.
@@ -277,11 +278,15 @@ impl TrackRows {
     }
 }
 
-/// The longest step a track can play, in ticks, its own speed's or one a `RATE` on its rows
-/// chooses, and whether any of its rows has one.
+/// The longest step a track can play, in ticks, its own speed's, a phrase's own or one a `RATE`
+/// on its rows chooses, and whether any of its rows or phrases has one.
 fn track_longest(track: &Track) -> (u64, bool) {
     let mut longest = track.speed.ticks();
     let mut speed_steps = false;
+    for speed in track.phrases.values().filter_map(|phrase| phrase.speed()) {
+        speed_steps = true;
+        longest = longest.max(speed.ticks());
+    }
     let slots = track
         .phrases
         .values()

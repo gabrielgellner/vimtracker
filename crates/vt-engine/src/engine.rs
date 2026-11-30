@@ -409,17 +409,11 @@ impl Engine {
             debug_assert!(false, "no track {index} to hear");
             return TrackPlace::default();
         };
-        let ticks = self.speed_ticks(index);
-        let speed = self
-            .current
-            .song
-            .tracks
-            .get(index)
-            .map_or(Speed::Sixteenth, |track| track.speed);
+        let speed = self.waiting_speed(index);
         let waiting = TrackPlace {
             count: state.clock.count,
             progress: 0.0,
-            ticks: ticks as u32,
+            ticks: speed.ticks() as u32,
             speed,
             skipped: false,
             accumulated: None,
@@ -444,6 +438,23 @@ impl Engine {
             jumped: worked.jumped,
             walk: worked.walk,
         })
+    }
+
+    /// The speed a track's next step plays at before it's worked out: its phrase's own, if it has
+    /// one (decision 486), or the track's.
+    fn waiting_speed(&self, index: usize) -> Speed {
+        let Some(owner) = self.current.song.tracks.get(index) else {
+            return Speed::Sixteenth;
+        };
+        if !owner.has_phrase_speeds() {
+            return owner.speed;
+        }
+        let count = self.tracks[index].clock.count;
+        self.track_place(index, count)
+            .and_then(|(chain, place)| {
+                owner.chain_position(chain, place, self.dealer(index), self.walk(index))
+            })
+            .map_or(owner.speed, |position| owner.phrase_speed(position.phrase))
     }
 
     /// Whether the last step worked out has its place on the grid still to come, or just here

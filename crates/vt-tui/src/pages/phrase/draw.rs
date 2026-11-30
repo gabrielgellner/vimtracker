@@ -133,11 +133,17 @@ fn step_text(step: &Step, track: Option<&Track>) -> String {
     let length = step
         .length()
         .map_or_else(|| LENGTH_EMPTY.to_owned(), |length| format!("{length:02X}"));
-    // A sign and the 24ths in as many hex digits as the track's nudges need, and nothing on the
-    // grid, so only a nudged row's catches the eye.
-    let most = track
-        .map_or(Speed::Sixteenth, |track| track.speed)
-        .most_nudge();
+    // A sign and the 24ths in as many hex digits as the track's nudges need, at its own speed or
+    // the slowest of its phrases' (decision 486), and nothing on the grid, so only a nudged row's
+    // catches the eye.
+    let most = track.map_or(Speed::Sixteenth.most_nudge(), |track| {
+        track
+            .phrases
+            .values()
+            .filter_map(|phrase| phrase.speed())
+            .fold(track.speed, Speed::max)
+            .most_nudge()
+    });
     let nudge = format!("{:<NUDGE_WIDTH$}", nudge_text(step.nudge, most));
     let mut text = format!("{} {velocity} {nudge} {gate} {length}", step.note);
     for slot in &step.fx {
@@ -508,7 +514,7 @@ fn column<'a>(ctx: &Ctx<'a>, track: usize) -> Option<Column<'a>> {
         playing: moving.map(|_| (position.step, position.pulse)),
         heard,
         starts: timeline::starts(steps),
-        ticks: owner.speed.ticks(),
+        ticks: owner.phrase_speed(position.phrase).ticks(),
         lit,
     })
 }
@@ -958,14 +964,18 @@ fn lane_details(
     spans
 }
 
-/// What the title says about the phrase after the chain: an order other than forward, or the one
-/// the track's `Phrase` settings play it in with its own after it in brackets, and its lanes'
-/// lengths, its live columns, and how many phrases follow it.
+/// What the title says about the phrase after the chain: its own speed, if it has one, an order
+/// other than forward, or the one the track's `Phrase` settings play it in with its own after it
+/// in brackets, and its lanes' lengths, its live columns, and how many phrases follow it.
 fn title_details(ctx: &Ctx, phrase: &Phrase) -> Vec<Span<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     // What's said about the phrase after the chain, each a group of its own, dim as a device
     // title's second words are: an order other than forward, and its lanes' lengths.
     let mut details = vec![];
+    // Its own speed, which replaces its track's, where it has one (decision 486).
+    if let Some(speed) = phrase.speed() {
+        details.push(speed.name().to_owned());
+    }
     match walked_order(phrase, ctx.walk(ctx.cursor().track)) {
         Some(heard) => details.push(format!("{heard} ({})", phrase.order())),
         None if !phrase.order().is_forward() => details.push(phrase.order().to_string()),
@@ -1128,10 +1138,12 @@ impl<'a> Grid<'a> {
             )
         };
         let columns: Vec<_> = others.iter().map(|track| column(ctx, *track)).collect();
-        // How long a line is, in ticks: one of this track's steps.
+        // How long a line is, in ticks: one of this phrase's steps, at its own speed or its
+        // track's (decision 486).
         let ticks = ctx
             .track_here()
-            .map_or(TICKS_PER_STEP, |track| track.speed.ticks());
+            .zip(ctx.phrase_id())
+            .map_or(TICKS_PER_STEP, |(track, id)| track.phrase_speed(id).ticks());
         let rows = rows_shown(phrase, &columns, timeline_on, ticks);
         // Every line, each a row's own or one of its continuations, with when it starts, so a beat
         // line is one that starts on a beat even when rows before it last several pulses.

@@ -132,7 +132,11 @@ steps, so the chain keeps time; a step's `PLEN` and `PSTA` lock them. Beside
 them, `Cue` is a switch, `Off` as it starts: on, a turn of `Length` or `Start`
 waits for the pass to end, and a turn of a lane's `Length`, `Rate` or `Start`
 for the lane to come round to its first row, as Kria's division cueing does.
-The order's four still move at once. `CUE` on a step locks it. At the foot,
+The order's four still move at once. `CUE` on a step locks it. Beside `Cue`,
+`Speed` is the phrase's own rather than the track's: `--` follows the track's
+`Speed`, and anything else replaces it wherever the phrase is chained, edited
+as the track's `Speed` is, `=` `-` through the list, `K` and `i` to choose, and
+`x` back to `--` (see **A phrase's own speed** in the FX guide). At the foot,
 `Chain` and the `Jump` beside it, `Chain jump` in lists, walk the chain's
 phrases as the rest walk a phrase's rows: `Chain` is an order from the same
 list, `Forward` as written, and `Jump` the chance each of the chain's rows plays any of its phrases instead. They

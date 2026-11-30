@@ -15,6 +15,7 @@ use vt_model::lane::MOST_DIVISION;
 use vt_model::order::Order;
 use vt_model::shape::MAX_MUTATION;
 use vt_model::song::{LAUNCH_WORDS, Launch};
+use vt_model::speed::Speed;
 
 use crate::services::sampling::RecordWhat;
 
@@ -158,6 +159,9 @@ pub enum Line {
     Lane(LaneLine),
     /// Play this phrase's rows in an order, or choose one from a list.
     Order(Option<Order>),
+    /// Give this phrase a speed of its own, `Some(None)` to follow its track's again, or with
+    /// nothing choose one from a list (decision 486).
+    Speed(Option<Option<Speed>>),
     /// Grow branches from this phrase, after Qu-Bit's Bloom, with as many branches, as much
     /// mutation and the path given, or with none given choose a path from a list.
     Bloom {
@@ -566,6 +570,10 @@ pub enum LineError {
     )]
     Patch,
     #[error(
+        ":speed takes a note division, 1/32 to 1/1 with the triplets and dotted ones, -- or off to follow the track's Speed, or nothing to choose"
+    )]
+    Speed,
+    #[error(
         ":order takes forward, reverse, up-down, up-down-inc, down-up, down-up-inc, odd-even, hopscotch, converge, diverge, growing, shrinking, pedal, brownian, shuffle, quasi-random, random, jump and how many rows on 2 to 16, arp and how many rows a run takes 2 to 16 and how far on each starts 1 to 16, snake and a snake or its number 1 to 8, or cartesian and its X and Y rates 1 to 16 with X and Y lengths 1 to 8, the numbers if you like, or nothing to choose"
     )]
     Order,
@@ -845,6 +853,12 @@ pub enum Takes {
     Patch,
 }
 
+/// The words `:speed` takes: `off`, for the track's speed, and each speed's name.
+const SPEED_WORDS: [&str; 13] = [
+    "off", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/4D", "1/2",
+    "1/1",
+];
+
 /// The words `:record` takes, beside a track's number.
 const RECORD_WORDS: &[&str] = &[
     "master", "track", "input", "now", "beat", "bar", "stop", "cancel",
@@ -990,7 +1004,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 49] = [
+pub(crate) const COMMANDS: [Command; 50] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1289,6 +1303,18 @@ pub(crate) const COMMANDS: [Command; 49] = [
             _ => Order::named(argument)
                 .map(|order| Line::Order(Some(order)))
                 .ok_or(LineError::Order),
+        },
+    },
+    Command {
+        name: "speed",
+        meaning: "This phrase's own speed, in place of its track's",
+        takes: Takes::Words(&SPEED_WORDS),
+        parse: |argument| match argument {
+            "" => Ok(Line::Speed(None)),
+            "--" | "off" => Ok(Line::Speed(Some(None))),
+            _ => Speed::named(argument)
+                .map(|speed| Line::Speed(Some(Some(speed))))
+                .ok_or(LineError::Speed),
         },
     },
     Command {
@@ -1953,5 +1979,22 @@ mod tests {
         );
         assert_eq!(parse("order sideways"), Err(LineError::Order));
         assert_eq!(parse("nope"), Err(LineError::Unknown("nope".into())));
+    }
+
+    #[test]
+    fn speed_takes_a_division_or_off() {
+        assert_eq!(parse("speed"), Ok(Line::Speed(None)));
+        assert_eq!(
+            parse("speed 1/8"),
+            Ok(Line::Speed(Some(Some(Speed::Eighth))))
+        );
+        assert_eq!(
+            parse("speed 1/8t"),
+            Ok(Line::Speed(Some(Some(Speed::EighthTriplet))))
+        );
+        assert_eq!(parse("speed off"), Ok(Line::Speed(Some(None))));
+        assert_eq!(parse("speed --"), Ok(Line::Speed(Some(None))));
+        assert_eq!(parse("speed 1/12"), Err(LineError::Speed));
+        assert_eq!(SPEED_WORDS[1..], vt_model::speed::SPEED_NAMES);
     }
 }

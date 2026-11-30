@@ -39,6 +39,7 @@ use vt_model::song::{
 };
 use vt_model::speed::Speed;
 
+use crate::pages::phrase::PHRASE_SPEED_OFF;
 use crate::services::banking::{sample_shown, sample_text};
 use crate::services::generators::with_live;
 
@@ -559,6 +560,7 @@ pub fn view(control: Control, track: &Track, song: &Song, scale: bool) -> Option
         Control::Accumulator(field) => accumulator_view(of, track.accumulation, field, scale),
         Control::Arpeggio(field) => arpeggio_view(of, track.arpeggio, field),
         Control::Lane(slot, field) => lane_view(of, *track.lanes.get(slot)?, slot, field),
+        Control::PhraseSpeed(phrase) => phrase_speed_view(of, track, phrase)?,
         Control::Gen {
             phrase,
             generator,
@@ -682,6 +684,7 @@ fn at_default(control: Control, track: &Track) -> bool {
     control == Control::Groove && track.groove.is_none()
         || control == Control::GateLength && track.gate_length.is_none()
         || control == Control::Speed && track.speed == Speed::Sixteenth
+        || matches!(control, Control::PhraseSpeed(phrase) if track.phrases.get(&phrase).is_none_or(|phrase| phrase.speed().is_none()))
         || control == Control::Reset && track.reset.is_none()
         || control == Control::Glide && track.glide == 0
         // `Free`, and on a voice whose sound has no phase, where it does nothing.
@@ -1076,6 +1079,24 @@ fn lane_view(of: ParamView, moved: LaneMove, slot: usize, field: LaneField) -> P
     view.text(lane_shown(slot, field, moved))
 }
 
+/// A phrase's own speed: `--` to follow its track's, then each speed, as the track's `Speed`
+/// lists them (decision 486).
+fn phrase_speed_view(of: ParamView, track: &Track, phrase: u32) -> Option<ParamView> {
+    let own = track.phrases.get(&phrase)?.speed();
+    let follow = Choice::named(PHRASE_SPEED_OFF)
+        .meaning(format!("Follows the track's Speed, now {}", track.speed));
+    let speeds = Speed::ALL.map(|speed| Choice::named(speed.name()).meaning(speed.meaning()));
+    let at = own.map_or(0, |speed| usize::from(speed.index()) + 1);
+    let text = match own {
+        Some(speed) => format!("This phrase plays at {speed} on any track"),
+        None => format!("This phrase follows its track's Speed, {}", track.speed),
+    };
+    Some(
+        of.listed(std::iter::once(follow).chain(speeds), at, 0, false)
+            .text(text),
+    )
+}
+
 /// What one of an FX column's lane's settings does, as it's set.
 fn lane_shown(slot: usize, field: LaneField, moved: LaneMove) -> String {
     let column = format!("FX{}", slot + 1);
@@ -1404,6 +1425,11 @@ pub fn set(
                 accumulation,
             }
         }
+        Control::PhraseSpeed(phrase) => Action::SetPhraseSpeed {
+            track: at,
+            phrase,
+            speed: index.checked_sub(1).map(Speed::from_index),
+        },
         Control::Lane(slot, field) => {
             let mut moved = *track.lanes.get(slot)?;
             match field {

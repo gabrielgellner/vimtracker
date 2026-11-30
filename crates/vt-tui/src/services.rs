@@ -619,15 +619,27 @@ impl Services {
     }
 
     /// The step of its own that one track is at when another is at this one of its own, at their
-    /// own speeds: the step playing then.
+    /// own speeds, or their phrases' own along their chains in the section (decision 486): the
+    /// step playing then.
     pub(crate) fn step_on(&self, track: usize, from: usize, step: usize) -> usize {
+        let song = self.song();
+        let chain = |index: usize| {
+            self.section_here()
+                .and_then(|section| section.chains.get(index).copied().flatten())
+        };
         let ticks = |index: usize| {
-            self.song()
-                .tracks
+            song.tracks
                 .get(index)
                 .map_or(TICKS_PER_STEP, |track| track.speed.ticks())
         };
-        (step as u64 * ticks(from) / ticks(track)) as usize
+        let tick = match (song.tracks.get(from), chain(from)) {
+            (Some(owner), Some(chain)) => owner.chain_ticks(chain, step),
+            _ => step as u64 * ticks(from),
+        };
+        match (song.tracks.get(track), chain(track)) {
+            (Some(owner), Some(chain)) => owner.chain_step_at(chain, tick),
+            _ => (tick / ticks(track)) as usize,
+        }
     }
 
     /// The track under the cursor.

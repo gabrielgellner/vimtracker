@@ -95,7 +95,7 @@ pub(super) fn devices(track: &Track, phrase: Option<u32>) -> Vec<DeviceSpec> {
         placed.insert(at, (column, DeviceSpec::lane(slot)));
     }
     let mut devices: Vec<DeviceSpec> = placed.into_iter().map(|(_, device)| device).collect();
-    devices.push(DeviceSpec::phrase());
+    devices.push(DeviceSpec::phrase(id));
     let mut title = [None; TITLE_PLACES];
     title[0] = Some(Control::NewGenerator(id));
     devices.push(DeviceSpec {
@@ -221,9 +221,9 @@ impl DeviceSpec {
 
     /// The track's settings that move the walk of its phrases' rows, `Order`, `Reverse`,
     /// `Order X` and `Order Y`, with the window's `Length` and `Start` and its `Cue` under them,
-    /// and the chain's `Order` and `Jump` at the foot, as a device of their own, `Phrase`
-    /// (decisions 400 to 402, 423 and 424).
-    pub(crate) fn phrase() -> Self {
+    /// and the phrase's own `Speed` beside them, and the chain's `Order` and `Jump` at the foot,
+    /// as a device of their own, `Phrase` (decisions 400 to 402, 423, 424 and 486).
+    pub(crate) fn phrase(id: u32) -> Self {
         let mut grid = [[None; DEVICE_COLUMNS]; GRID_ROWS];
         for (column, control) in WALK_CONTROLS.into_iter().enumerate() {
             grid[0][column] = Some(Control::Base(control));
@@ -233,6 +233,8 @@ impl DeviceSpec {
         grid[1][1] = Some(Control::Base(TrackControl::PhraseStart));
         // Whether a turn of the window, or of a lane's, waits for its loop (decision 402).
         grid[1][2] = Some(Control::Base(TrackControl::Cue));
+        // The phrase's own speed, which replaces the track's wherever it's chained (decision 486).
+        grid[1][3] = Some(Control::PhraseSpeed(id));
         // The walk of the chain's phrases under the walk of their rows (decisions 423 and 424).
         grid[2][0] = Some(Control::Base(TrackControl::ChainOrder));
         grid[2][1] = Some(Control::Base(TrackControl::ChainJump));

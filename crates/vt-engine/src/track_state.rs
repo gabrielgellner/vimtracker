@@ -73,6 +73,9 @@ pub(crate) struct TrackState {
     /// The step of its own running count its chain began at. A cursor partway through a chain can
     /// put it below 0.
     pub started: i64,
+    /// Whether a `RATE` held with `h` is still on the note it was held on, which a phrase's own
+    /// speed gives way to until that note ends, as to a lock (decision 486).
+    pub held_rate_note: bool,
     /// What the row playing's `CHA` and `CND` decided, once for all its pulses.
     pub row: Decided,
     /// Whether the last condition decided on this track passed, `CHA` included, which `PRE`
@@ -367,6 +370,7 @@ impl TrackState {
             cued: None,
             playing: None,
             started: 0,
+            held_rate_note: false,
             lane_offsets: [0; FX_SLOTS],
             lane_runs: [LaneRun::default(); FX_SLOTS],
             lane_held: [lanes_at_rest(); FX_SLOTS],
@@ -916,12 +920,20 @@ impl TrackState {
     /// scale: a lock over the held value, or the held value alone once a new note has ended the
     /// locks.
     pub(crate) fn held_choice(&self, id: SettingId, locks_end: bool) -> u8 {
+        self.held_choice_over(id, locks_end, None)
+    }
+
+    /// What the track holds of a list setting, as [`TrackState::held_choice`], with `own` in
+    /// place of what it holds under any lock: a phrase's own speed (decision 486).
+    pub(crate) fn held_choice_over(&self, id: SettingId, locks_end: bool, own: Option<u8>) -> u8 {
         let layers = &self.values[id.index()];
-        let value = match layers.lock {
-            Some(lock) if !locks_end => lock,
-            _ => layers.base,
-        };
-        (value >> 8) as u8
+        let base = (layers.base >> 8) as u8;
+        match layers.lock {
+            Some(lock) if !locks_end => (lock >> 8) as u8,
+            // A held `RATE` lasts its own note over the phrase's, as a lock does.
+            _ if self.held_rate_note && !locks_end && id == SettingId::SPEED => base,
+            _ => own.unwrap_or(base),
+        }
     }
 
     /// The bank entry a sampler's note starting now plays, by number: the held `SMP`, or a lock

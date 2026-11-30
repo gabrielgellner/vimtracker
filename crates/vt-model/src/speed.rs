@@ -32,7 +32,7 @@ pub enum Speed {
 }
 
 /// What each speed is called, in order, as `RATE` lists them.
-pub(crate) const SPEED_NAMES: [&str; 12] = [
+pub const SPEED_NAMES: [&str; 12] = [
     "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/4D", "1/2", "1/1",
 ];
 
@@ -91,8 +91,7 @@ impl Speed {
     }
 
     /// The speed a name such as `1/8T` gives, ignoring case.
-    #[cfg(test)]
-    pub(crate) fn named(name: &str) -> Option<Self> {
+    pub fn named(name: &str) -> Option<Self> {
         let name = name.trim();
         Self::ALL
             .into_iter()
@@ -105,7 +104,7 @@ impl Speed {
     }
 
     /// What it plays at, against the song's sixteenths.
-    pub(crate) const fn meaning(self) -> &'static str {
+    pub const fn meaning(self) -> &'static str {
         match self {
             Self::ThirtySecond => "Twice as fast as the song's sixteenths",
             Self::SixteenthTriplet => "Three steps in two sixteenths",

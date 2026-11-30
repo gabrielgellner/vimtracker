@@ -243,6 +243,10 @@ impl App {
             Line::Order(None) => {
                 self.settled(PhraseView::order_picker(&self.services), true);
             }
+            Line::Speed(Some(speed)) => self.services.set_phrase_speed(speed),
+            Line::Speed(None) => {
+                self.settled(PhraseView::speed_picker(&self.services), true);
+            }
             Line::Bloom {
                 branches: None,
                 mutation: None,

@@ -665,6 +665,119 @@ impl Track {
         }
     }
 
+    /// The speed a phrase of the track's plays at: its own, or else the track's (decision 486).
+    pub fn phrase_speed(&self, phrase: u32) -> Speed {
+        self.phrases
+            .get(&phrase)
+            .and_then(|phrase| phrase.speed())
+            .unwrap_or(self.speed)
+    }
+
+    /// Whether any phrase of the track's has a speed of its own.
+    pub fn has_phrase_speeds(&self) -> bool {
+        self.phrases.values().any(|phrase| phrase.speed().is_some())
+    }
+
+    /// A chain's turns as runs of steps of one speed: each turn's phrase's steps, at its speed,
+    /// or `None` where every turn plays at the track's own, as nothing then needs walking.
+    fn chain_runs(&self, chain: u32) -> Option<impl Iterator<Item = (usize, u64)> + Clone + '_> {
+        let chain = self.chains.get(&chain)?;
+        // Walked as it's needed rather than collected, as the engine asks while it plays.
+        let runs = chain
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let phrase = self.phrases.get(&entry.phrase)?;
+                Some((phrase.time(), phrase.speed().unwrap_or(self.speed).ticks()))
+            })
+            .filter(|(steps, _)| *steps > 0);
+        let own = self.speed.ticks();
+        runs.clone().any(|(_, ticks)| ticks != own).then_some(runs)
+    }
+
+    /// Where a chain's step starts, in ticks from where the chain started, played at each of its
+    /// phrases' speeds and looping as the chain does. Each step lasts until the next of its own
+    /// speed's steps counted from the chain's start, as the engine's clock keeps a track on its
+    /// speed's grid (decision 82), so a phrase at `1/8` after three sixteenths starts with a step
+    /// cut short. A chain whose phrases all play at the track's speed is its steps at that speed.
+    pub fn chain_ticks(&self, chain: u32, steps: usize) -> u64 {
+        let Some(runs) = self.chain_runs(chain) else {
+            return steps as u64 * self.speed.ticks();
+        };
+        let mut beat = 0;
+        let mut left = steps;
+        for (count, ticks) in runs.cycle() {
+            if left == 0 {
+                break;
+            }
+            let taken = count.min(left);
+            beat = (beat / ticks + taken as u64) * ticks;
+            left -= taken;
+        }
+        beat
+    }
+
+    /// The first of a chain's steps that starts at or after this many ticks from the chain's
+    /// start, and where it starts, as [`Track::chain_ticks`] places them.
+    pub fn chain_step_from(&self, chain: u32, at: u64) -> (usize, u64) {
+        let Some(runs) = self.chain_runs(chain) else {
+            let ticks = self.speed.ticks();
+            let steps = at.div_ceil(ticks);
+            return (steps as usize, steps * ticks);
+        };
+        let (mut beat, mut steps) = (0, 0);
+        for (count, ticks) in runs.cycle() {
+            if beat >= at {
+                break;
+            }
+            // Where the run ends, and the first of its steps at or after the place if it's in it.
+            let end = (beat / ticks + count as u64) * ticks;
+            if end > at {
+                let first = (beat / ticks + 1) * ticks;
+                let more = if at <= beat {
+                    0
+                } else if at <= first {
+                    1
+                } else {
+                    1 + (at - first).div_ceil(ticks) as usize
+                };
+                return (
+                    steps + more,
+                    if more == 0 {
+                        beat
+                    } else {
+                        first + (more as u64 - 1) * ticks
+                    },
+                );
+            }
+            beat = end;
+            steps += count;
+        }
+        (steps, beat)
+    }
+
+    /// The chain's step sounding this many ticks from the chain's start: the last to start at or
+    /// before it.
+    pub fn chain_step_at(&self, chain: u32, at: u64) -> usize {
+        match self.chain_step_from(chain, at) {
+            (steps, start) if start > at => steps.saturating_sub(1),
+            (steps, _) => steps,
+        }
+    }
+
+    /// How long a chain lasts once through, in the song's steps, at each of its phrases' speeds,
+    /// rounded up, as a triplet chain doesn't always end on one.
+    pub fn chain_song_steps(&self, chain: u32) -> usize {
+        let steps = self.chain_steps(chain);
+        match self.chain_runs(chain) {
+            Some(_) => {
+                let ticks = self.chain_ticks(chain, steps);
+                ticks.div_ceil(crate::constants::TICKS_PER_STEP) as usize
+            }
+            None => self.speed.song_steps(steps),
+        }
+    }
+
     /// The total steps a chain lasts: the pulses of every row in its phrases' loops. A missing or
     /// empty chain has none, and so does one whose rows are all skipped.
     pub fn chain_steps(&self, chain: u32) -> usize {
@@ -1592,14 +1705,12 @@ impl Song {
     }
 
     /// A section's length: its longest chain, in the song's steps, so a chain at half speed lasts
-    /// twice its rows. A triplet chain that doesn't end on one of the song's steps is rounded up.
+    /// twice its rows, each phrase at its own speed where it has one. A triplet chain that doesn't end on one of the song's steps is rounded up.
     pub fn section_steps(&self, section: &Section) -> usize {
         self.tracks
             .iter()
             .zip(&section.chains)
-            .filter_map(|(track, chain)| {
-                chain.map(|chain| track.speed.song_steps(track.chain_steps(chain)))
-            })
+            .filter_map(|(track, chain)| chain.map(|chain| track.chain_song_steps(chain)))
             .max()
             .unwrap_or(0)
     }
@@ -2180,6 +2291,58 @@ mod tests {
         assert_eq!(found(0, 1, 4), None, "past its loop");
         assert_eq!(found(0, 2, 0), None, "no third slot");
         assert_eq!(found(9, 0, 0), None, "no such chain");
+    }
+
+    /// A track at `speed` whose chain 0 plays phrases of these lengths at these speeds.
+    fn chained(speed: Speed, phrases: &[(usize, Option<Speed>)]) -> Track {
+        let mut track = Track {
+            speed,
+            ..Track::default()
+        };
+        let mut entries = Vec::new();
+        for (id, (length, own)) in phrases.iter().enumerate() {
+            let mut phrase = Phrase::new(*length);
+            phrase.set_speed(*own);
+            track.phrases.insert(id as u32, Arc::new(phrase));
+            entries.push(ChainEntry {
+                phrase: id as u32,
+                transpose: 0,
+            });
+        }
+        track.chains.insert(
+            0,
+            Arc::new(Chain {
+                entries,
+                label: String::new(),
+            }),
+        );
+        track
+    }
+
+    #[test]
+    fn a_chain_counts_each_phrase_at_its_own_speed() {
+        let track = chained(Speed::Sixteenth, &[(4, None), (4, Some(Speed::Eighth))]);
+        assert_eq!(track.phrase_speed(0), Speed::Sixteenth);
+        assert_eq!(track.phrase_speed(1), Speed::Eighth);
+        let starts: Vec<u64> = (0..=9).map(|step| track.chain_ticks(0, step)).collect();
+        assert_eq!(
+            starts,
+            [0, 240, 480, 720, 960, 1440, 1920, 2400, 2880, 3120]
+        );
+        assert_eq!(track.chain_song_steps(0), 12);
+        assert_eq!(track.chain_step_from(0, 1000), (5, 1440));
+        assert_eq!(track.chain_step_from(0, 1440), (5, 1440));
+        assert_eq!(track.chain_step_at(0, 1000), 4);
+        assert_eq!(track.chain_step_at(0, 3000), 8, "round the chain again");
+        // After three sixteenths, the first eighth is cut short to the eighths' grid.
+        let odd = chained(Speed::Sixteenth, &[(3, None), (4, Some(Speed::Eighth))]);
+        assert_eq!(odd.chain_ticks(0, 4), 960);
+        assert_eq!(odd.chain_song_steps(0), 10);
+        // With every phrase at the track's speed, it's the track's steps.
+        let plain = chained(Speed::Eighth, &[(4, None), (4, Some(Speed::Eighth))]);
+        assert_eq!(plain.chain_ticks(0, 8), 8 * 480);
+        assert_eq!(plain.chain_step_at(0, 1000), 2);
+        assert_eq!(plain.chain_song_steps(0), 16);
     }
 
     #[test]

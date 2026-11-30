@@ -469,6 +469,13 @@ pub enum Action {
         phrase: u32,
         order: Order,
     },
+    /// Give a phrase a speed of its own, which replaces its track's wherever it's chained, or
+    /// `None` to follow the track's (decision 486).
+    SetPhraseSpeed {
+        track: usize,
+        phrase: u32,
+        speed: Option<Speed>,
+    },
     /// Give an FX column of a phrase a lane of its own, or none to follow the phrase's loop.
     SetLane {
         track: usize,
@@ -860,6 +867,7 @@ pub fn edit(song: &Arc<Song>, action: &Action) -> Result<Arc<Song>, EditError> {
         | Action::SetLength { .. }
         | Action::SlideLoop { .. }
         | Action::SetOrder { .. }
+        | Action::SetPhraseSpeed { .. }
         | Action::SetLane { .. }
         | Action::RotateLoop { .. } => phrases::edit(&mut next, action)?,
         Action::SetSkipSize(_)

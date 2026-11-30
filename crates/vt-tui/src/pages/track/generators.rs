@@ -322,14 +322,15 @@ impl TrackPage {
     ];
 
     /// Whether a key on the setting under the cursor, `control`, is the Gen page's own: the Gen
-    /// page is on screen, `view`, and the cursor isn't on `Phrase`'s settings or a lane's
-    /// `Length` and `Rate`, which turn as the track page's settings do.
+    /// page is on screen, `view`, and the cursor isn't on `Phrase`'s settings, the phrase's own
+    /// `Speed` among them, or a lane's `Length` and `Rate`, which turn as the track page's
+    /// settings do.
     pub(super) fn on_gen(&self, view: View, control: Control) -> bool {
         view == View::Gen
             && self.page == Page::Gen
             && !matches!(
                 control,
-                Control::Macro(_) | Control::Lane(..) | Control::Base(_)
+                Control::Macro(_) | Control::Lane(..) | Control::Base(_) | Control::PhraseSpeed(_)
             )
     }
 

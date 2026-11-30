@@ -1504,6 +1504,15 @@ into the note before it, whichever row that was. Jumps are rolled from the
 `:seed` and the pass, so a render repeats, and the playhead shows the row
 jumped to.
 
+## Speed
+
+A phrase plays at its track's `Speed` unless it has one of its own, which
+replaces the track's wherever the phrase is chained. `:speed 1/8` sets it,
+`:speed` lists them, opened on the one it plays at, and `:speed off` or
+`:speed --` follows the track's again. The title names a speed of its own,
+like `1/8`, and undo puts it back. It's `Speed` on the Gen page's `Phrase`
+device too. See **A phrase's own speed** in the FX guide.
+
 ## Lanes
 
 An FX column can loop on its own, apart from the notes: a lane. It keeps

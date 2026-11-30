@@ -278,11 +278,18 @@ impl Engine {
         if self.transport == Transport::Playing {
             return;
         }
-        let tick = step as u64 * track.map_or(TICKS_PER_STEP, |track| self.speed_ticks(track));
         let current = Arc::clone(&self.current);
         let song = &current.song;
         let Some(section) = song.sections.get(section) else {
             return;
+        };
+        // A track's own step starts where its chain's phrases' speeds put it (decision 486).
+        let tick = match track {
+            Some(track) => match (song.tracks.get(track), section.chains.get(track)) {
+                (Some(owner), Some(Some(chain))) => owner.chain_ticks(*chain, step),
+                _ => step as u64 * self.speed_ticks(track),
+            },
+            None => step as u64 * TICKS_PER_STEP,
         };
         self.auditioned = [false; MAX_TRACKS];
         for index in 0..song.tracks.len().min(self.tracks.len()) {
@@ -298,7 +305,8 @@ impl Engine {
             let tick = owner.reset.map_or(tick, |steps| {
                 tick % (u64::from(steps.max(1)) * TICKS_PER_STEP)
             });
-            let place = (tick / owner.speed.ticks()) as usize;
+            // The step sounding then, at each of its chain's phrases' speeds.
+            let place = owner.chain_step_at(*chain, tick);
             let Some(position) =
                 owner.chain_position(*chain, place, self.dealer(index), self.walk(index))
             else {

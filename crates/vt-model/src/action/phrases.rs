@@ -90,6 +90,13 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
         } => {
             phrase_mut(next, *track, *phrase)?.set_order(*order);
         }
+        Action::SetPhraseSpeed {
+            track,
+            phrase,
+            speed,
+        } => {
+            phrase_mut(next, *track, *phrase)?.set_speed(*speed);
+        }
         Action::SetLane {
             track,
             phrase,

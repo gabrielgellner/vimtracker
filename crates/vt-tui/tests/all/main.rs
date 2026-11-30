@@ -50,6 +50,7 @@ mod patches;
 mod pattern_entry;
 mod phrase;
 mod phrase_order;
+mod phrase_speed;
 mod phrase_view;
 mod pickers;
 mod presets;

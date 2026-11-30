@@ -1,5 +1,6 @@
 //! `K` on a phrase cell: the lists of what its gate, its length and its FX columns can hold, and
-//! the orders the phrase's rows can play in, which `:order` lists. Each is built from the
+//! the orders the phrase's rows can play in, which `:order` lists, and the speeds it can play at,
+//! which `:speed` lists. Each is built from the
 //! [`Services`] and given back to be shown; what a choice does is the picker's, in `picking.rs`.
 
 use vt_model::accumulator::{MOST_DEGREES, amount, amount_text, amount_value};
@@ -9,6 +10,7 @@ use vt_model::order::Order;
 use vt_model::selection::Field;
 use vt_model::settings::{SettingId, gate_percent};
 use vt_model::song::FULL_GATE;
+use vt_model::speed::Speed;
 use vt_model::step::{FxCommand, GateKind};
 
 use vt_model::param::Choice;
@@ -220,6 +222,30 @@ impl PhraseView {
         ))
     }
 
+    /// `:speed`: the speeds the cursor's phrase can play at, its track's first, on the one it
+    /// plays at (decision 486).
+    pub(crate) fn speed_picker(services: &Services) -> Outcome {
+        let (Some(phrase), Some(track)) = (services.phrase_here(), services.track_here()) else {
+            return Outcome::Refused("This track has no phrase here");
+        };
+        let own = phrase.speed();
+        let follow = Item::new(
+            crate::pages::phrase::PHRASE_SPEED_OFF.to_owned(),
+            Pick::Line(Line::Speed(Some(None))),
+        )
+        .meaning(format!("The track's Speed, {}", track.speed));
+        let items = std::iter::once(follow)
+            .chain(Speed::ALL.map(|speed| {
+                Item::new(speed.name(), Pick::Line(Line::Speed(Some(Some(speed)))))
+                    .meaning(speed.meaning())
+            }))
+            .collect();
+        let at = own.map_or(0, |speed| usize::from(speed.index()) + 1);
+        Outcome::Open(Box::new(
+            Picker::new("This phrase's speed", items).opened_on(Some(at)),
+        ))
+    }
+
     /// `K`: choose the field under the cursor from a list, in the columns that are one.
     pub(crate) fn field_picker(services: &Services) -> Outcome {
         let command = |slot| services.current_slot(slot).and_then(|s| s.command);
@@ -391,6 +417,38 @@ impl Services {
             );
         }
     }
+
+    /// Give the cursor's phrase a speed of its own, or `None` to follow its track's (decision
+    /// 486).
+    pub(crate) fn set_phrase_speed(&mut self, speed: Option<Speed>) {
+        let Some(phrase) = self.phrase_id() else {
+            self.status = "This track has no phrase here".to_owned();
+            return;
+        };
+        self.apply(&Action::SetPhraseSpeed {
+            track: self.cursor.track,
+            phrase,
+            speed,
+        });
+        let track = self
+            .track_here()
+            .map_or(Speed::Sixteenth, |track| track.speed);
+        self.status = match speed {
+            Some(speed) => format!(
+                "This phrase plays at {speed} on any track: {}",
+                lowercase_first(speed.meaning())
+            ),
+            None => format!("This phrase follows its track's Speed, {track}"),
+        };
+    }
+}
+
+/// Text with its first letter small, for a meaning in the middle of a sentence.
+fn lowercase_first(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_lowercase().chain(letters).collect()
+    })
 }
 
 /// Text with its first letter a capital, as a list's meanings start.

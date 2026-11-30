@@ -144,7 +144,7 @@ impl App {
             .song()
             .tracks
             .get(track)
-            .map_or(Speed::Sixteenth, |owner| owner.speed)
+            .map_or(Speed::Sixteenth, |owner| owner.phrase_speed(row.phrase))
             .most_nudge();
         let Some(recording) = self.recording.as_mut() else {
             return;
