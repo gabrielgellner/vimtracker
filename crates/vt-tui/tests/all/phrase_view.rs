@@ -421,11 +421,11 @@ fn the_title_shows_the_chain_with_this_phrase_in_the_cursors_colour_cut_to_its_r
     let title = drawn_lines(&buffer)[0].clone();
     assert!(title.contains("Chain 00  00 01 02 03"), "{title}");
     assert!(
-        title.trim_end().ends_with('\u{2026}'),
-        "cut, with a sign: {title}"
+        title.contains("\u{2026}  Order Forward  Speed --"),
+        "cut, with a sign, before the header's stops: {title}"
     );
     assert!(
-        !title.trim_end().contains("\u{2026} "),
+        !title.contains("Chain 00  \u{2026}"),
         "not cut before the start: {title}"
     );
     let at = title.find("Chain 00  ").unwrap();
@@ -448,7 +448,7 @@ fn the_title_shows_the_chain_with_this_phrase_in_the_cursors_colour_cut_to_its_r
     }
     let title = drawn_lines(&screen_wide(&app))[0].clone();
     assert!(title.contains("Chain 00  \u{2026} "), "{title}");
-    assert!(title.trim_end().ends_with("27"), "{title}");
+    assert!(title.contains(" 27  Order Forward"), "{title}");
 }
 
 /// A song of some tracks whose first plays a row with a note, a gate and a cutoff held.

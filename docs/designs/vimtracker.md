@@ -1368,6 +1368,9 @@ it passes back stays `impl App`: the grammar's operators, the motion after one, 
 that change the mode, the edits, registers and `.`, Insert's typing, the tree's keys, the loop's,
 recording and the pickers, which read the selection from it. The cursor it moves is the program's,
 in `Services`, which keeps it on what exists with `Services::clamp_cursor`.
+Up in the header, `PhraseView::header` names the stop the cursor is on, the phrase's `Order` or
+`Speed`, and `pages/phrase/header.rs` has the keys first, a list's on a stop, and refuses those
+that edit the rows (decision 487).
 
 **Decisions:** 49 to 53, 73 to 75, 100 to 104, 108, 122, 126, 128, 139, 140, 144, 145, 148, 149 and
 151 to 155, with #320 and #330.

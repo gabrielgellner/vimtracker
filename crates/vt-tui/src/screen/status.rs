@@ -89,6 +89,9 @@ pub fn value_shown(app: &App) -> Option<String> {
         app.overlays.macro_panel.control()
     } else {
         if app.modes.view == View::Phrase {
+            if let Some(stop) = app.phrase_view.header {
+                return crate::pages::phrase::PhraseView::header_value(stop, &app.services);
+            }
             return heard_shown(app, app.services.cursor.field)
                 .or_else(|| phrase_value(&app.services, app.services.cursor.field));
         }

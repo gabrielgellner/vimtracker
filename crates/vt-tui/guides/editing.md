@@ -1357,8 +1357,9 @@ place its own.
 
 A phrase's rows play top to bottom unless it's given another order, as the
 Metropolix's ORDER does. `:order` lists them, opened on the one it plays, and
-`:order up-down` sets one by name. The title names an order other than
-forward, like `Up-down`, and undo puts it back.
+`:order up-down` sets one by name. The header, at the end of the title, shows
+it, `Order Up-down`, and it's a cursor stop there with the keys of a list (see
+**Speed** below), and undo puts it back.
 
 An order is a walk the track keeps taking. A pass of the phrase stays its
 length in steps, so the chain and the section keep theirs, and the walk carries
@@ -1421,7 +1422,7 @@ round again. Each rate is 1 to 16 rows. Two more numbers set how far each
 counts, 1 to 8, so `:order cartesian 1 3 4 2` keeps X to 4 cells and Y to the
 top two lines; without them X counts the grid's width and Y its height, up to
 8 lines. Equal rates move both together, on the diagonal; Y's rate at the
-width plays the grid forward. `:order cartesian` alone is `1 3`. The title
+width plays the grid forward. `:order cartesian` alone is `1 3`. The header
 shows the order as it's typed, `Snake spiral` or `Cartesian 1 3`, and `:order`
 lists each snake and Cartesian, with the phrase's own numbers if it has them.
 
@@ -1461,8 +1462,8 @@ that walks to that row, a lane of it reaches the steps it's at, and a macro, a
 mod slot or an LFO can turn them. The walk is still worked out from the place
 in the pass, so a pass keeps its length, the order changes on the next step, and
 a render repeats; `shuffle` and `random` are still dealt each pass. While
-they move it, the title names the order heard with the phrase's own after it,
-`Hopscotch reversed (Jump 3)`, and the playhead follows the row playing.
+they move it, the header names the order heard after the phrase's own,
+`Order Jump 3 (plays Hopscotch reversed)`, and the playhead follows the row playing.
 `Order` and `Reverse` choose the walk and `Jump` then scrambles it.
 
 `Phrase` also has the window of rows the order walks, as Kria's loop and the
@@ -1473,8 +1474,8 @@ rows on from the first, going round the loop. A pass still lasts the loop's
 steps, so the chain and the section keep time, and the walk carries on from one
 pass to the next, as it does for `up-down`: 6 rows walked in passes of 8 play `1
 2 3 4 5 6 1 2`, then `3 4 5 6 1 2 3 4`. `Reverse` turns the window the other way
-up. `PLEN` and `PSTA` on a row move the step that walks to it, and the title
-names the window, `Forward, 4 rows from 3 (Forward)`.
+up. `PLEN` and `PSTA` on a row move the step that walks to it, and the header
+names the window, `Order Forward (plays Forward, 4 rows from 3)`.
 
 **Cue**, beside them, makes a new window wait for the next pass, as Kria's
 division cueing makes a new division wait for its loop to restart. It's `Off` as
@@ -1509,9 +1510,27 @@ jumped to.
 A phrase plays at its track's `Speed` unless it has one of its own, which
 replaces the track's wherever the phrase is chained. `:speed 1/8` sets it,
 `:speed` lists them, opened on the one it plays at, and `:speed off` or
-`:speed --` follows the track's again. The title names a speed of its own,
-like `1/8`, and undo puts it back. It's `Speed` on the Gen page's `Phrase`
-device too. See **A phrase's own speed** in the FX guide.
+`:speed --` follows the track's again, and undo puts it back. It's `Speed` on
+the Gen page's `Phrase` device too. See **A phrase's own speed** in the FX guide.
+
+The phrase view's header, at the end of its title after the chain, always shows
+the phrase's own order and speed, `Order Forward  Speed --` as a phrase starts,
+dim while they're as they start. Each is a cursor stop, as a setting in a
+device's title is on the track page:
+
+| Keys | Does, on the header |
+|---|---|
+| `k` on row `00` | Up onto the header, on the stop last left |
+| `h` `l`, `0` `$`, the arrows | Between `Order` and `Speed` |
+| `j` | Back down to row `00`; `3j` to row `02` |
+| `=` `-` | The next or previous choice, stopping at either end |
+| `+` `_` | Sixteen choices on or back |
+| `K` `i` | List the choices, as `:order` and `:speed` do |
+| `x` | Back to `Forward`, or to `--` to follow the track's `Speed` |
+
+The status line names the stop and says what it plays, as on a track page
+setting. Keys that edit the rows, such as `d`, `p`, `r` and `v`, are refused up
+there, and `G`, `gg` and the view's moves go back down to the rows.
 
 ## Lanes
 

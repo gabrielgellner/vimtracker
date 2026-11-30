@@ -9,6 +9,7 @@
 <rect x="153" y="0" width="90" height="19" fill="#292c3c"/>
 <text x="153" y="14" fill="#949cbb" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> C-3 ─ C-4</text>
 <rect x="243" y="0" width="81" height="19" fill="#292c3c"/>
+<text x="324" y="14" fill="#949cbb" textLength="225" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Order Forward  Speed --</text>
 <text x="1125" y="14" fill="#949cbb" textLength="225" lengthAdjust="spacingAndGlyphs" xml:space="preserve">CPU  0%  late 0  xruns 0 </text>
 <text x="72" y="33" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╭</text>
 <text x="81" y="33" fill="#949cbb" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Not</text>

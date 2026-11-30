@@ -136,7 +136,8 @@ The order's four still move at once. `CUE` on a step locks it. Beside `Cue`,
 `Speed` is the phrase's own rather than the track's: `--` follows the track's
 `Speed`, and anything else replaces it wherever the phrase is chained, edited
 as the track's `Speed` is, `=` `-` through the list, `K` and `i` to choose, and
-`x` back to `--` (see **A phrase's own speed** in the FX guide). At the foot,
+`x` back to `--`, as it is in the phrase view's header (see **A phrase's own
+speed** in the FX guide). At the foot,
 `Chain` and the `Jump` beside it, `Chain jump` in lists, walk the chain's
 phrases as the rest walk a phrase's rows: `Chain` is an order from the same
 list, `Forward` as written, and `Jump` the chance each of the chain's rows plays any of its phrases instead. They

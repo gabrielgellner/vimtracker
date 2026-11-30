@@ -1088,8 +1088,8 @@ fn phrase_speed_view(of: ParamView, track: &Track, phrase: u32) -> Option<ParamV
     let speeds = Speed::ALL.map(|speed| Choice::named(speed.name()).meaning(speed.meaning()));
     let at = own.map_or(0, |speed| usize::from(speed.index()) + 1);
     let text = match own {
-        Some(speed) => format!("This phrase plays at {speed} on any track"),
-        None => format!("This phrase follows its track's Speed, {}", track.speed),
+        Some(speed) => format!("this phrase plays at {speed} on any track"),
+        None => format!("this phrase follows its track's Speed, {}", track.speed),
     };
     Some(
         of.listed(std::iter::once(follow).chain(speeds), at, 0, false)

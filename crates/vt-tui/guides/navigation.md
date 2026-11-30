@@ -94,7 +94,10 @@ The phrase view's title names its two pages after the track, `Track 01  Grid  Ge
 grid's bold, as the track page's names its four, then shows the chain the phrase is in, `Chain 02  00 03 03 07`,
 its phrases in order with this one in the cursor's colour, so `]p` and `[p` are
 seen moving along it. A phrase that plays in more than one place has a link after
-its number, and a chain too long for the title is cut with `…`.
+its number, and a chain too long for the title is cut with `…`. After the chain
+comes the phrase's own header, `Order Forward  Speed --`: `k` on row `00` goes
+up onto it, as `k` goes up into a device's title on the track page, `h` and `l`
+go between the two, and `j` comes back down (see **Speed** in the editing guide).
 
 `Space i` shows the row inspector right of the other tracks' columns: the
 cursor's row spelled out, its note's MIDI number, its velocity as a bar, what

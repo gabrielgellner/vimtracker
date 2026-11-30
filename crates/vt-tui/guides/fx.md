@@ -817,7 +817,9 @@ on a `1/16` track and on a `1/4` one alike, and a `RATE` held with `h` gives
 way to it too once its note ends. `:speed 1/8` sets it, `:speed` alone lists them, `:speed off`
 follows the track's again, and on the Gen page it's `Speed` on the `Phrase`
 device, edited as the track's is: `=` and `-` through the list, `K` and `i` to
-choose, `x` back to `--`. The grid's title shows it beside the phrase's order.
+choose, `x` back to `--`. The phrase view's header shows it after the phrase's
+order, `Speed --` while it follows the track's, and it's a cursor stop there with
+the same keys: `k` on row `00` goes up onto it.
 
 `RATE` on a step goes over it from that step for the rest of its note, as over
 a track's speed, and a lock lasts its note into the next phrase too, until a

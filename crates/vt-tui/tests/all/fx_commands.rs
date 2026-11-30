@@ -28,7 +28,6 @@ fn a_step_locks_the_gate_by_its_label() {
     special(&mut app, KeyCode::Enter);
     press(&mut app, "40");
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "k");
     let step = app.services.phrase_here().unwrap().steps()[0].to_string();
     assert!(step.contains("gate:40"), "{step}");
     assert_eq!(column_name(&app), "Machine: Gate");
@@ -61,7 +60,7 @@ fn a_chosen_command_shows_in_its_cell_while_its_value_is_typed() {
     );
     // Typing the name works the same way, over a value already there.
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "khiRES");
+    press(&mut app, "hiRES");
     assert!(row(&app).contains("RES_"), "{}", row(&app));
     special(&mut app, KeyCode::Enter);
     assert!(row(&app).contains("RES   40"), "{}", row(&app));
@@ -706,7 +705,6 @@ fn an_lfos_depth_is_locked_by_its_label_and_reads_in_its_units() {
     special(&mut app, KeyCode::Enter);
     press(&mut app, "9F");
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "k");
     let step = app.services.phrase_here().unwrap().steps()[0].to_string();
     assert!(step.contains("mod4.depth:9F"), "{step}");
     assert_eq!(column_name(&app), "Mod 4: Depth");
@@ -722,7 +720,6 @@ fn an_lfos_depth_is_locked_by_its_label_and_reads_in_its_units() {
     special(&mut app, KeyCode::Enter);
     press(&mut app, "87");
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "k");
     assert_eq!(value_shown(&app).as_deref(), Some("+7 st"));
 }
 
@@ -735,7 +732,6 @@ fn a_step_locks_the_speed_by_its_label() {
     special(&mut app, KeyCode::Enter);
     press(&mut app, "05");
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "k");
     let step = app.services.phrase_here().unwrap().steps()[0].to_string();
     assert!(step.contains("speed:05"), "{step}");
     assert_eq!(column_name(&app), "Machine: Speed");
@@ -1346,7 +1342,10 @@ fn order_plays_the_phrases_rows_in_an_order_from_a_word_or_a_list() {
         let buffer = screen(app);
         (0..80).map(|x| buffer[(x, 0)].symbol()).collect()
     };
-    assert!(!heading(&app).contains("Forward"), "forward isn't named");
+    assert!(
+        heading(&app).contains("Order Forward"),
+        "the header names it"
+    );
     command(&mut app, "order up-down");
     assert_eq!(order(&app), Order::UpDown);
     assert!(
@@ -1576,7 +1575,6 @@ fn a_step_locks_the_glide_by_its_label() {
     special(&mut app, KeyCode::Enter);
     press(&mut app, "80");
     special(&mut app, KeyCode::Esc);
-    press(&mut app, "k");
     let step = app.services.phrase_here().unwrap().steps()[0].to_string();
     assert!(step.contains("glide:80"), "{step}");
     assert_eq!(column_name(&app), "Machine: Glide");
