@@ -231,3 +231,80 @@ fn an_lfo_on_sample_moves_which_entry_a_note_starts_with() {
         "a whole entry either way of 02: {heard}, against {quiet} for 01"
     );
 }
+
+/// Entry `04`, the ramp, frozen through an empty chain with this tail.
+fn frozen(song: &mut Song, tail_ms: u32) -> vt_model::recipe::RenderKey {
+    let mut entry = song.bank.get(4).unwrap().clone();
+    entry.edit.recipe.steps = vec![vt_model::recipe::Step::Freeze {
+        chain: vec![vt_model::insert::Insert::Empty],
+        range: None,
+        tail_ms,
+    }];
+    song.bank.set(4, Some(entry.clone()));
+    vt_engine::published::render_key(song, 4, &entry).unwrap()
+}
+
+#[test]
+fn a_pending_render_plays_the_previous_render_and_then_the_dry_sound() {
+    use vt_model::samples::Rates;
+    let mut song = song(4, &["C-3 -- --- --- ---"]);
+    let first = frozen(&mut song, 10);
+    let mut pool = SamplePool::clone(&pool());
+    let render = Arc::new(SampleData {
+        frames: vec![[0.9, 0.9]; LENGTH],
+    });
+    let id = pool.insert_render(first, render, Rates::SAME);
+    let pool = Arc::new(pool);
+    let dry = pool.id_of("ramp").unwrap();
+    let rendered = Published::new(Arc::new(song.clone()), Arc::clone(&pool));
+    let playing = rendered.bank[4].as_ref().unwrap();
+    assert_eq!(
+        (playing.sample, playing.render, playing.pending),
+        (id, Some(first), false)
+    );
+    // A new recipe whose render isn't in yet: the previous render plays, pending.
+    let second = frozen(&mut song, 20);
+    assert_ne!(first, second);
+    let after = Published::after(Arc::new(song.clone()), Arc::clone(&pool), Some(&rendered));
+    let playing = after.bank[4].as_ref().unwrap();
+    assert_eq!(
+        (playing.sample, playing.render, playing.pending),
+        (id, Some(first), true)
+    );
+    let heard = render_frames(Arc::new(after), RATE, STEP);
+    assert!((heard[STEP] - 0.9).abs() < 0.01, "{}", heard[STEP]);
+    // With no render before it, the dry sound plays, pending.
+    let fresh = Published::new(Arc::new(song), Arc::clone(&pool));
+    let playing = fresh.bank[4].as_ref().unwrap();
+    assert_eq!(
+        (playing.sample, playing.render, playing.pending),
+        (dry, None, true)
+    );
+}
+
+#[test]
+fn a_render_let_go_of_leaves_its_id_empty_for_good() {
+    use vt_model::samples::Rates;
+    let mut song = song(4, &["C-3 -- --- --- ---"]);
+    let key = frozen(&mut song, 10);
+    let mut pool = SamplePool::clone(&pool());
+    let data = Arc::new(SampleData {
+        frames: vec![[0.5; 2]; 10],
+    });
+    let id = pool.insert_render(key, data, Rates::SAME);
+    let kept = Published::new(Arc::new(song.clone()), Arc::new(pool.clone()));
+    assert!(pool.drop_render(key));
+    assert!(pool.sound(id).is_none() && pool.render(key).is_none());
+    assert_eq!(
+        pool.insert("another", SampleData { frames: vec![] }),
+        id + 1
+    );
+    // The version before still holds it for any voice playing it.
+    assert!(kept.samples.sound(id).is_some());
+    let after = Published::after(Arc::new(song), Arc::new(pool), Some(&kept));
+    assert_eq!(
+        after.bank[4].as_ref().unwrap().render,
+        None,
+        "dry, until it's rendered again"
+    );
+}

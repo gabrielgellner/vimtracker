@@ -7,10 +7,14 @@
 //! engine never reads an edit: a new field there changes how a span is worked out here, and the
 //! engine plays the span as it always has. A slice's settings so cost the voice nothing, and its
 //! marks are each letter's slice number, so an `SLI 'a` is looked up rather than searched for.
+//!
+//! An entry with a recipe plays its render once it's in the pool. While it's on its way, it plays
+//! its previous render, or its dry sound if it has none, and says it's pending.
 
 use std::sync::Arc;
 
 use crate::bank::{BankEntry, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index};
+use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
 
 /// One entry, ready to play.
@@ -34,6 +38,10 @@ pub struct Playable {
     /// at its own time when its warp is `Beats`: its slices' starts, or the sounds its `Sens`
     /// finds once its analysis is in if it has no slices. Empty for any other warp.
     pub beats: Box<[u64]>,
+    /// The render it plays, if it plays one rather than its dry sound.
+    pub render: Option<RenderKey>,
+    /// Whether its recipe's render isn't in yet, so it plays its previous render or its dry sound.
+    pub pending: bool,
 }
 
 /// A stretch of a sample and how it plays, in the pool's frames, at the program's rate.
@@ -115,8 +123,29 @@ impl Playable {
     /// become the pool's, and any past the end are brought back to it. A recording still being
     /// written is as long as it can grow, and a voice playing it stops at the last frame written.
     pub fn of(entry: &BankEntry, samples: &SamplePool) -> Option<Self> {
+        Self::rendered(entry, samples, None, None)
+    }
+
+    /// The same for an entry whose recipe renders under `key`: its render if it's in the pool,
+    /// and if not, the render it played before, `previous`, if that's still there, or else its
+    /// dry sound, saying it's pending. Freeze keeps every point where it was, so they're found in
+    /// a render as in the file, and the render's tail plays on past the file's end.
+    pub fn rendered(
+        entry: &BankEntry,
+        samples: &SamplePool,
+        key: Option<RenderKey>,
+        previous: Option<RenderKey>,
+    ) -> Option<Self> {
         let source = entry.played()?;
-        let sample = samples.id_of(&source.path)?;
+        let found = |key: Option<RenderKey>| {
+            let key = key?;
+            samples.render(key).map(|id| (id, Some(key)))
+        };
+        let (sample, render) = match found(key).or_else(|| found(previous)) {
+            Some(found) => found,
+            None => (samples.id_of(&source.path)?, None),
+        };
+        let pending = key.is_some() && render != key;
         let sound = samples.sound(sample)?.clone();
         let rates = samples.rates(sample);
         let length = match &sound {
@@ -218,6 +247,8 @@ impl Playable {
             end,
             marks,
             beats,
+            render,
+            pending,
         })
     }
 

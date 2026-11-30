@@ -18,7 +18,7 @@ use crate::published::Span;
 use crate::voice::{Cut, NoteOn};
 
 use super::steps::Read;
-use super::{Engine, PLAYHEADS, Playhead, Transport};
+use super::{Engine, PLAYHEADS, Playhead, Sounding, Transport};
 
 impl Engine {
     /// Play a note on a preview voice for a short while. It never cuts a sequenced note, or is
@@ -181,6 +181,30 @@ impl Engine {
         for (slot, head) in found.iter_mut().zip(heads) {
             *slot = Some(head);
         }
+        found
+    }
+
+    /// Every sample a voice is playing, or a note waiting to sound or to sound again would play,
+    /// so the edit thread lets go of none of them: a render or a composition dropped from the
+    /// pool goes only once nothing here reads it.
+    pub fn sounding(&self) -> Sounding {
+        let mut found = Sounding::default();
+        for track in self.tracks.iter() {
+            for voice in [&track.voice, &track.tail] {
+                if voice.active() {
+                    found.add(voice.sample());
+                }
+            }
+            if (track.retrigger.is_some() || track.arp.is_some())
+                && let Some(note) = &track.last_note
+            {
+                found.add(note.sample);
+            }
+            if let Some(delayed) = &track.delayed {
+                found.add(delayed.note.sample);
+            }
+        }
+        self.previews.samples(|sample| found.add(sample));
         found
     }
 

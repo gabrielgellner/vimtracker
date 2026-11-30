@@ -35,6 +35,7 @@ fn drum_library(app: &mut App) -> PathBuf {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     library
 }
@@ -289,6 +290,7 @@ fn a_kits_sounds_have_their_labels_tags() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "kit");
     // The kit isn't open, so the search reads it. Its file names say nothing, so its labels do.

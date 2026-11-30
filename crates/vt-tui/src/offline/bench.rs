@@ -23,7 +23,7 @@ use vt_model::project;
 use vt_model::samples::SamplePool;
 use vt_model::song::{Machine, Song};
 
-use crate::run::{FRAME_MS, RunError, analyse_now};
+use crate::run::{FRAME_MS, RunError, analyse_now, render_now};
 use crate::services::audio::{
     AudioChoice, CallbackTime, Output, PowerState, measure_full_speed, thread_cpu_time,
 };
@@ -117,6 +117,7 @@ fn load(folder: &Path, rate: u32) -> Result<(Song, Arc<Published>), RunError> {
         return Err(RunError::MissingSample(first.to_string()));
     }
     analyse_now(Some(folder), &song, &mut pool);
+    render_now(&song, rate, &mut pool);
     let version = Arc::new(Published::new(Arc::new(song.clone()), Arc::new(pool)));
     Ok((song, version))
 }

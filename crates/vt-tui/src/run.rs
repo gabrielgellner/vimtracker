@@ -128,6 +128,31 @@ pub(crate) fn analyse_now(folder: Option<&Path>, song: &Song, pool: &mut SampleP
     }
 }
 
+/// Render the bank's recipes before playing, with no terminal, reading the renders folder first,
+/// so a render of the song never depends on what was rendered in the background. A recipe that
+/// can't be rendered is said on stderr, and its entry plays dry.
+pub(crate) fn render_now(song: &Song, rate: u32, pool: &mut SamplePool) {
+    // A song with no recipe reads neither the settings nor the renders folder.
+    if song
+        .bank
+        .iter()
+        .all(|(_, entry)| entry.edit.recipe.is_empty())
+    {
+        return;
+    }
+    let limit = Settings::path().map_or(
+        u64::from(crate::services::config::DEFAULT_RENDER_DISK_MB),
+        |path| u64::from(Settings::load(&path).0.render_disk_mb),
+    ) * 1024
+        * 1024;
+    let folder = vt_model::recipe::renders_folder();
+    for error in
+        crate::services::rendering::render_missing(song, pool, rate, folder.as_deref(), limit)
+    {
+        eprintln!("{error}");
+    }
+}
+
 /// Render a saved project to a file, with no terminal or sound device. A sample that won't load
 /// stops it, since a file that quietly lacks a part is worse than no file.
 pub fn render(request: &RenderRequest) -> Result<(), RunError> {
@@ -144,6 +169,7 @@ pub fn render(request: &RenderRequest) -> Result<(), RunError> {
         return Err(RunError::MissingSample(first.to_string()));
     }
     analyse_now(Some(&request.project), &song, &mut pool);
+    render_now(&song, request.rate, &mut pool);
     let version = Published::new(Arc::new(song), Arc::new(pool));
     let options = RenderOptions {
         rows: request.rows,
@@ -238,6 +264,9 @@ pub fn run(path: Option<PathBuf>) -> Result<(), RunError> {
             status = note;
         }
     }
+    // After the settings, whose disk limit it keeps to.
+    app.services
+        .use_render_cache(vt_model::recipe::renders_folder());
     if let Some(path) = CommandHistory::default_path() {
         let (history, note) = CommandHistory::load(&path);
         app.overlays.command.history = history;

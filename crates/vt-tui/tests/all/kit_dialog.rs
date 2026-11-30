@@ -38,6 +38,7 @@ fn kit_in_folder(app: &mut App) -> PathBuf {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     kit
 }

@@ -3,10 +3,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use vt_model::bank::BankEntry;
 use vt_model::constants::{MAX_GROUPS, MAX_SOUND_TRACKS, NUDGE_TICKS, TICKS_PER_STEP};
 use vt_model::groove::GrooveId;
 pub use vt_model::playable::Span;
 use vt_model::playable::{Playable, normalize_peak, onset_analysis};
+use vt_model::recipe::{RenderContext, RenderKey};
 use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
 use vt_model::shape::{FillKind, ShapeColumn};
@@ -173,7 +175,11 @@ impl Published {
     /// the rest are the very ones the last version had.
     pub fn after(song: Arc<Song>, samples: Arc<SamplePool>, last: Option<&Published>) -> Self {
         let bank = match last {
-            Some(last) if last.song.bank == song.bank && Arc::ptr_eq(&last.samples, &samples) => {
+            Some(last)
+                if last.song.bank == song.bank
+                    && Arc::ptr_eq(&last.samples, &samples)
+                    && (last.song.seed, last.song.millibpm) == (song.seed, song.millibpm) =>
+            {
                 Arc::clone(&last.bank)
             }
             _ => bank(&song, &samples, last),
@@ -221,10 +227,15 @@ impl Published {
 /// Work out the bank's entries, keeping the last version's for each one that's the same, plays the
 /// same sound, normalises from the same peak and starts its beats from the same sounds, so one
 /// whose analysis has come in since is worked out again at its new gain and with its sounds.
+///
+/// An entry with a recipe plays its render once it's in the pool. Until then it plays the render
+/// the last version's entry played, if that's still there, or its dry sound, and is worked out
+/// again each version until its render comes in.
 fn bank(song: &Song, samples: &SamplePool, last: Option<&Published>) -> Bank {
     let mut bank = vec![None; 256];
     for (number, entry) in song.bank.iter() {
         let at = usize::from(number);
+        let key = render_key(song, number, entry);
         let kept = last
             .filter(|last| last.song.bank.get(number) == Some(entry))
             .filter(|last| normalize_peak(entry, &last.samples) == normalize_peak(entry, samples))
@@ -233,17 +244,33 @@ fn bank(song: &Song, samples: &SamplePool, last: Option<&Published>) -> Bank {
                 was == onset_analysis(entry, samples).map(Arc::as_ptr)
             })
             .and_then(|last| last.bank[at].as_ref())
+            .filter(|playable| !playable.pending && playable.render == key)
             .filter(|playable| {
                 samples
                     .sound(playable.sample)
                     .is_some_and(|sound| sound.same(&playable.sound))
             });
+        let previous = last
+            .and_then(|last| last.bank[at].as_ref())
+            .and_then(|playable| playable.render);
         bank[at] = match kept {
             Some(playable) => Some(Arc::clone(playable)),
-            None => Playable::of(entry, samples).map(Arc::new),
+            None => Playable::rendered(entry, samples, key, previous).map(Arc::new),
         };
     }
     bank.into()
+}
+
+/// The key an entry's render is kept under, if it has a recipe.
+pub fn render_key(song: &Song, number: u8, entry: &BankEntry) -> Option<RenderKey> {
+    RenderKey::of(
+        &entry.edit,
+        RenderContext {
+            seed: song.seed,
+            millibpm: song.millibpm,
+            entry: number,
+        },
+    )
 }
 
 /// The longest step any track can play, in ticks: its own speed, or one a step's `RATE` chooses,

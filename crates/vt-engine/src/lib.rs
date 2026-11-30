@@ -16,6 +16,7 @@ mod preview;
 pub mod published;
 mod queues;
 pub(crate) mod reader;
+pub mod recipes;
 pub mod recorder;
 pub mod render;
 pub(crate) mod rng;

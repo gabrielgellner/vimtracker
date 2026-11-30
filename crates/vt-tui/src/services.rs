@@ -21,6 +21,7 @@ pub(crate) mod generators;
 pub(crate) mod heard;
 pub(crate) mod loading;
 pub mod meter;
+pub mod rendering;
 pub mod sampling;
 pub(crate) mod scope;
 
@@ -117,6 +118,8 @@ pub struct Services {
     pub samples: Arc<SamplePool>,
     /// Analyses the bank's files, off this thread, for normalising, `:trim` and the waveform.
     pub analyst: Analyst,
+    /// Renders the bank's recipes, off this thread, and keeps renders within their budgets.
+    pub renderer: rendering::Renderer,
     /// Where this machine keeps its kits and samples, and whether the description line shows.
     pub settings: Settings,
     /// Where they're kept, which the description line's switch is saved to, or nowhere, as in
@@ -208,6 +211,9 @@ pub struct Reported {
     /// Where each voice playing a sample through the cursor's track is in it, for the sample
     /// page's playheads.
     pub playheads: [Option<Playhead>; PLAYHEADS],
+    /// The samples the engine last said its voices are playing, and the version it said it of,
+    /// which the memory budget lets none of go.
+    pub(crate) sounding: Option<(u64, vt_engine::engine::Sounding)>,
 }
 
 impl Default for Reported {
@@ -231,6 +237,7 @@ impl Default for Reported {
             heard_rows: HashMap::new(),
             faders: [Faders::default(); MAX_TRACKS],
             playheads: [None; PLAYHEADS],
+            sounding: None,
         }
     }
 }
@@ -318,6 +325,7 @@ impl Services {
             status: String::new(),
             samples,
             analyst: Analyst::new(None),
+            renderer: rendering::Renderer::new(None, 0),
             settings: Settings::none(),
             settings_path: None,
             roto: crate::roto::Roto::default(),
@@ -426,6 +434,7 @@ impl Services {
         }
         self.handle.publish(version);
         self.analyse_bank();
+        self.render_bank();
     }
 
     /// Note which version a report is of: the versions before it are done with, as the callback

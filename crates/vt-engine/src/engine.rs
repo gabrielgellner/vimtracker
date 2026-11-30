@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use vt_model::constants::{FX_SLOTS, MAX_GROUPS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_STEP};
 use vt_model::order::WalkMove;
+use vt_model::samples::SampleId;
 use vt_model::scale::Scale;
 use vt_model::song::{Song, trim_gain};
 use vt_model::speed::Speed;
@@ -68,6 +69,51 @@ pub struct Playhead {
     pub entry: Option<u8>,
     /// The frame it's at, in the pool's frames, counted from the first whichever way it plays.
     pub frame: u64,
+}
+
+/// How many different samples [`Sounding`] names before it gives up and says it can't tell.
+pub const SOUNDING: usize = 32;
+
+/// The samples the engine's voices are playing, or its waiting notes would play, reported each
+/// block so the edit thread lets go of none of them from the pool. Past [`SOUNDING`] of them it
+/// says every sample might be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sounding {
+    ids: [SampleId; SOUNDING],
+    count: u8,
+    overflow: bool,
+}
+
+impl Default for Sounding {
+    fn default() -> Self {
+        Self {
+            ids: [0; SOUNDING],
+            count: 0,
+            overflow: false,
+        }
+    }
+}
+
+impl Sounding {
+    /// Note a sample.
+    pub fn add(&mut self, id: SampleId) {
+        let count = usize::from(self.count);
+        if self.ids[..count].contains(&id) {
+            return;
+        }
+        match self.ids.get_mut(count) {
+            Some(slot) => {
+                *slot = id;
+                self.count += 1;
+            }
+            None => self.overflow = true,
+        }
+    }
+
+    /// Whether a sample may be sounding.
+    pub fn may_play(&self, id: SampleId) -> bool {
+        self.overflow || self.ids[..usize::from(self.count)].contains(&id)
+    }
 }
 
 /// Sections kept playing in turn, `:loop`'s, rather than the song moving on: from the first to the

@@ -241,6 +241,7 @@ fn paths_and_kits_complete_from_the_disk() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     press(&mut app, ":kit ");
     keys(&mut app, "^n");

@@ -142,6 +142,19 @@ impl Sounding {
 }
 
 impl Previews {
+    /// Each sample a voice is playing or a held note would play again.
+    pub(crate) fn samples(&self, mut found: impl FnMut(SampleId)) {
+        for preview in self.voices.iter() {
+            if preview.voice.active() {
+                found(preview.voice.sample());
+            }
+            let notes = preview.playing.iter().chain(preview.under.iter().flatten());
+            for note in notes {
+                found(note.sample);
+            }
+        }
+    }
+
     /// Have each voice and each note held for one follow a change, as a voice playing a bank entry
     /// follows the entry's.
     pub(crate) fn follow(&mut self, voice: impl Fn(&mut Voice), note: impl Fn(&mut NoteOn)) {
