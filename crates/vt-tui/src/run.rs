@@ -218,8 +218,9 @@ pub fn run(path: Option<PathBuf>) -> Result<(), RunError> {
     if let Some(first) = project::find_sources(path.as_deref(), &mut song).first() {
         status = first.clone();
     }
+    // Each file's start now, so the song plays at once, and the rest in the background (#287).
     let mut pool = SamplePool::default();
-    let errors = project::load_samples(path.as_deref(), &song, rate, &mut pool);
+    let (pending, errors) = project::open_samples(path.as_deref(), &song, rate, &mut pool);
     if let Some(first) = errors.first() {
         status = first.to_string();
     }
@@ -236,6 +237,7 @@ pub fn run(path: Option<PathBuf>) -> Result<(), RunError> {
         input: heard.stream,
     });
     let mut app = App::new(song, path, samples, handle, rate);
+    app.services.song_loader.add(pending);
     app.services.use_analysis_cache(analysis::cache_folder());
     app.audio_page.audio = crate::pages::audio::AudioState {
         device,

@@ -261,6 +261,8 @@ impl App {
             gen_followed: None,
         };
         app.services.live_song = Some(Arc::clone(app.song()));
+        // A preview is speculative, so it waits while the song's files decode.
+        app.overlays.explorer.loader.gate = app.services.song_loader.gate();
         app.send_live();
         // A song whose generators were saved in another scale than its own takes its own.
         if app.services.follow_scale() {
@@ -280,10 +282,14 @@ impl App {
         // An analysis is of the file at its own rate, so it's the same at the new one.
         let mut samples = SamplePool::clone(&samples);
         samples.keep_analyses(&self.services.samples);
+        // What was decoding was at the old rate, and the new pool's IDs are its own.
+        self.services.fresh_pool();
+        self.services.song_loader.set_rate(rate);
         self.services.samples = Arc::new(samples);
         self.services.rate = rate;
         self.overlays.explorer.loader =
             Loader::new(rate, (PREVIEW_SAMPLE_WIDTH, PREVIEW_SAMPLE_HEIGHT));
+        self.overlays.explorer.loader.gate = self.services.song_loader.gate();
         self.overlays.explorer.file_playing = None;
         self.services.scope = crate::services::scope::Scope::new(rate);
         self.services.reported.transport = Transport::Stopped;
@@ -513,6 +519,7 @@ impl App {
             self.services.reported.jam[track] = state;
         }
         self.take_loaded();
+        self.services.take_loads();
         self.services.take_analyses();
         self.services.take_renders();
         self.services.trim_memory();
@@ -522,6 +529,7 @@ impl App {
         self.follow_sampling();
         self.follow_loopers();
         let working = self.overlays.explorer.loader.is_waiting()
+            || self.services.song_loader.is_waiting()
             || self.services.analyst.is_waiting()
             || self.services.renderer.is_waiting();
         self.work_since = working.then(|| self.work_since.unwrap_or(now));
@@ -537,7 +545,10 @@ impl App {
         if elapsed < glyphs::SPINNER_AFTER {
             return None;
         }
-        let work = if self.services.analyst.is_waiting() {
+        // The song's files come first, and the analyst waits for them.
+        let work = if self.services.song_loader.is_waiting() {
+            "Loading"
+        } else if self.services.analyst.is_waiting() {
             "Analysing"
         } else if self.services.renderer.is_waiting() {
             "Rendering"

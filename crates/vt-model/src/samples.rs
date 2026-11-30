@@ -7,10 +7,14 @@
 //! it's finished and its sound takes their place under the same ID, so a voice playing it carries
 //! on.
 //!
+//! A file opened lazily is in the pool from its start too, as chunks its decoder fills in the
+//! background, until it's whole and its sound takes their place under the same ID (#287).
+//!
 //! It also keeps each file's analysis, by content, once it's read or worked out, and the renders
-//! of bank entries' recipes, by their keys. A render is the one thing the pool lets go of, to keep
-//! within its memory budget: its place is emptied in the next pool and its ID never given again,
-//! while the versions before still hold its sound for any voice that was playing it.
+//! of bank entries' recipes, by their keys. To keep within its memory budget it lets go of what it
+//! can make again, renders, compositions and decoded files the song doesn't play: the place is
+//! emptied in the next pool and its ID never given again, while the versions before still hold the
+//! sound for any voice that was playing it.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -55,11 +59,13 @@ impl Rates {
     }
 }
 
-/// A sample's sound: loaded whole, or still being written.
+/// A sample's sound: loaded whole, still being written, or a file still being decoded, whose
+/// length is known before its frames are (#287).
 #[derive(Debug, Clone)]
 pub enum Sound {
     Loaded(Arc<SampleData>),
     Growing(Arc<Growing>),
+    Decoding(Arc<Growing>),
 }
 
 /// Loaded sounds are equal by their frames, and growing ones only if they're the same.
@@ -67,7 +73,8 @@ impl PartialEq for Sound {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Loaded(one), Self::Loaded(other)) => one == other,
-            (Self::Growing(one), Self::Growing(other)) => Arc::ptr_eq(one, other),
+            (Self::Growing(one), Self::Growing(other))
+            | (Self::Decoding(one), Self::Decoding(other)) => Arc::ptr_eq(one, other),
             _ => false,
         }
     }
@@ -78,7 +85,8 @@ impl Sound {
     pub fn same(&self, other: &Sound) -> bool {
         match (self, other) {
             (Self::Loaded(one), Self::Loaded(other)) => Arc::ptr_eq(one, other),
-            (Self::Growing(one), Self::Growing(other)) => Arc::ptr_eq(one, other),
+            (Self::Growing(one), Self::Growing(other))
+            | (Self::Decoding(one), Self::Decoding(other)) => Arc::ptr_eq(one, other),
             _ => false,
         }
     }
@@ -89,6 +97,7 @@ impl Sound {
         match self {
             Self::Loaded(data) => Frames::Loaded(&data.frames),
             Self::Growing(growing) => Frames::Growing(growing),
+            Self::Decoding(growing) => Frames::Decoding(growing),
         }
     }
 
@@ -96,16 +105,43 @@ impl Sound {
     pub fn loaded(&self) -> Option<&Arc<SampleData>> {
         match self {
             Self::Loaded(data) => Some(data),
-            Self::Growing(_) => None,
+            Self::Growing(_) | Self::Decoding(_) => None,
         }
+    }
+
+    /// How many frames it has: all of them loaded, as many as a recording can grow to, or as many
+    /// as a file still decoding will have.
+    pub fn length(&self) -> u64 {
+        match self {
+            Self::Loaded(data) => data.frames.len() as u64,
+            Self::Growing(growing) => growing.capacity(),
+            Self::Decoding(growing) => growing.length().unwrap_or(0),
+        }
+    }
+
+    /// Whether it's a file still being decoded.
+    pub fn is_decoding(&self) -> bool {
+        matches!(self, Self::Decoding(_))
+    }
+
+    /// How many bytes it takes in memory: a recording's as far as it's written, and a file still
+    /// decoding as it will once it's whole.
+    pub fn bytes(&self) -> u64 {
+        let frames = match self {
+            Self::Growing(growing) => growing.written(),
+            _ => self.length(),
+        };
+        frames * std::mem::size_of::<[f32; 2]>() as u64
     }
 }
 
-/// A sample's frames as a voice reads them, loaded or growing.
+/// A sample's frames as a voice reads them, loaded, growing or decoding.
 #[derive(Debug, Clone, Copy)]
 pub enum Frames<'a> {
     Loaded(&'a [[f32; 2]]),
     Growing(&'a Growing),
+    /// A file still being decoded, whose frames come in from its start.
+    Decoding(&'a Growing),
 }
 
 impl<'a> From<&'a SampleData> for Frames<'a> {
@@ -116,7 +152,8 @@ impl<'a> From<&'a SampleData> for Frames<'a> {
 
 impl Frames<'_> {
     /// A frame and the one after it, for interpolating between them, if the first is there: the
-    /// first again for the second at the end. A growing sample has only what's written.
+    /// first again for the second at the end. A growing sample has only what's written, and one
+    /// decoding only what's written with the frame after it.
     #[inline]
     pub fn pair(self, index: usize) -> Option<([f32; 2], [f32; 2])> {
         match self {
@@ -124,7 +161,17 @@ impl Frames<'_> {
                 let first = *frames.get(index)?;
                 Some((first, frames.get(index + 1).copied().unwrap_or(first)))
             }
-            Self::Growing(growing) => growing.pair(index),
+            Self::Growing(growing) | Self::Decoding(growing) => growing.pair(index),
+        }
+    }
+
+    /// For a file still decoding, how many frames it will have: a frame before that a voice can't
+    /// read yet is one it waits for, not the end.
+    #[inline]
+    pub fn decoding(self) -> Option<u64> {
+        match self {
+            Self::Decoding(growing) => growing.length(),
+            Self::Loaded(_) | Self::Growing(_) => None,
         }
     }
 }
@@ -250,6 +297,43 @@ impl SamplePool {
             *slot = None;
         }
         true
+    }
+
+    /// Add a file still being decoded, at the program's rate, converted from its own, or return
+    /// the ID of what's already loaded at this path.
+    pub fn insert_decoding(&mut self, path: &str, growing: Arc<Growing>, rates: Rates) -> SampleId {
+        self.insert_sound(path, Sound::Decoding(growing), rates)
+    }
+
+    /// Put a decoded file's whole sound in place of its chunks, under the same ID, so a voice
+    /// playing it carries on reading the very frames it was. Returns false if the ID isn't a file
+    /// decoding.
+    pub fn finish_decoding(&mut self, id: SampleId, data: SampleData) -> bool {
+        match self.samples.get_mut(id as usize) {
+            Some(Some(sound @ Sound::Decoding(_))) => {
+                *sound = Sound::Loaded(Arc::new(data));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Let go of a file's sound by its ID, as the memory budget does, to decode again when it's
+    /// wanted: its place is emptied, every path to it forgotten, and the ID never given again.
+    /// Whether it was held.
+    pub fn let_go_id(&mut self, id: SampleId) -> bool {
+        let held = matches!(self.samples.get(id as usize), Some(Some(_)));
+        self.by_path.retain(|_, own| *own != id);
+        self.renders.retain(|_, own| *own != id);
+        if let Some(slot) = self.samples.get_mut(id as usize) {
+            *slot = None;
+        }
+        held
+    }
+
+    /// Every path held and the ID it's under.
+    pub fn paths(&self) -> impl Iterator<Item = (&str, SampleId)> + '_ {
+        self.by_path.iter().map(|(path, id)| (path.as_str(), *id))
     }
 
     /// Put a growing sample's finished sound in its place, under the same ID, so a voice playing

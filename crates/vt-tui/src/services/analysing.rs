@@ -18,6 +18,7 @@ use vt_model::project;
 use vt_model::samples::SamplePool;
 
 use crate::services::Services;
+use crate::services::loading::Gate;
 
 /// The longest the bank's analyses are waited for, by a render or `:trim`.
 const WAIT: Duration = Duration::from_secs(30);
@@ -43,6 +44,9 @@ pub struct Analyst {
     /// How many were worked out, and how many read from the cache folder.
     pub built: usize,
     pub cached: usize,
+    /// What it waits at while the song's files are decoding, as pyramids and onsets are
+    /// speculative work, after the song's own (#287).
+    pub(crate) gate: Gate,
 }
 
 impl Analyst {
@@ -56,6 +60,7 @@ impl Analyst {
             failed: HashSet::new(),
             built: 0,
             cached: 0,
+            gate: Gate::default(),
         }
     }
 
@@ -70,12 +75,14 @@ impl Analyst {
             return;
         }
         let cache = self.cache.clone();
+        let gate = self.gate.clone();
         let requests = self.requests.get_or_insert_with(|| {
             let (requests, asked) = mpsc::channel::<(PathBuf, ContentHash)>();
             let (send, results) = mpsc::channel();
             self.results = Some(results);
             std::thread::spawn(move || {
                 while let Ok((path, hash)) = asked.recv() {
+                    gate.wait_idle();
                     let result = analyse(&path, hash, cache.as_deref())
                         .map(|(analysis, found)| (Arc::new(analysis), found))
                         .map_err(|error| error.to_string());
@@ -169,6 +176,8 @@ impl Services {
 
     /// Wait for every analysis asked for, then take them in, as a render must and as tests do.
     pub fn finish_analysis(&mut self) {
+        // The analyst waits for the song's files to decode, so they're finished first.
+        self.finish_loading();
         let done = self.analyst.wait(WAIT);
         self.keep_analyses(done);
     }
@@ -208,6 +217,7 @@ impl Services {
     /// needn't, and ask for those not in yet.
     pub fn use_analysis_cache(&mut self, folder: Option<PathBuf>) {
         self.analyst = Analyst::new(folder);
+        self.analyst.gate = self.song_loader.gate();
         self.analyse_bank();
     }
 

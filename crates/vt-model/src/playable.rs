@@ -148,10 +148,8 @@ impl Playable {
         let pending = key.is_some() && render != key;
         let sound = samples.sound(sample)?.clone();
         let rates = samples.rates(sample);
-        let length = match &sound {
-            Sound::Loaded(data) => data.frames.len() as u64,
-            Sound::Growing(growing) => growing.capacity(),
-        };
+        // A file still decoding is as long as it will be, so its points land where they will.
+        let length = sound.length();
         let at = |frame: u64| rates.loaded_frame(frame).min(length);
         let points = &entry.edit.points;
         let play = entry.edit.play;

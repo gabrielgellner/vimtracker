@@ -115,6 +115,11 @@ impl Sounding {
     pub fn may_play(&self, id: SampleId) -> bool {
         self.overflow || self.ids[..usize::from(self.count)].contains(&id)
     }
+
+    /// The samples noted, which, past [`SOUNDING`] of them, aren't all that are sounding.
+    pub fn ids(&self) -> &[SampleId] {
+        &self.ids[..usize::from(self.count)]
+    }
 }
 
 /// Sections kept playing in turn, `:loop`'s, rather than the song moving on: from the first to the

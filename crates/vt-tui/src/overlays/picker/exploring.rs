@@ -527,6 +527,8 @@ impl App {
     /// Wait for the file under the explorer's cursor to be read, then take it in, for tests and
     /// the screenshots.
     pub fn finish_loading(&mut self) {
+        // A preview waits for the song's files, so they're finished first.
+        self.services.finish_loading();
         let done = self
             .overlays
             .explorer

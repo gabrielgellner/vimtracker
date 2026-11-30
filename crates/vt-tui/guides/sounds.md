@@ -777,6 +777,23 @@ another entry for its note, so one track can play a whole kit.
 Each entry keeps how it plays, its start, end, loop, gain, tune, slices and marks,
 whatever track plays it.
 
+### Long samples and memory
+
+A project opens as soon as the first second of each of its samples is read, so a
+song of long samples plays at once, and the rest of each is read in the background
+while you play, the spinner on the status line saying `Loading`. The samples the
+song is playing are read first, then the start of any sample not started, then the
+rest. A note that reaches a part not read yet is silent until it is, and then comes
+in where it would be by then, as the Deluge's late notes do. `:render`, the stems and
+`vimtracker render` wait for every sample, so a render is always the same.
+
+Samples, renders and cut and pasted timelines are held in memory up to `memory_mb`
+in `settings.ron`, 2048 MB unless it says. What the song plays is always held. Past
+the limit, what's quickest to make again goes first: what nothing in the song or
+its undo history plays, then cut and pasted timelines, then samples, which are read
+again from their files, and renders last. Undo that brings a sample back reads it
+again.
+
 ### Points from the file
 
 A file can bring the points other tools left in it or beside it when it joins the
@@ -885,12 +902,12 @@ render or its own sound, and an hourglass marks it on the sample page, the
 Sound page's `File` row and the bank's list. `:render` and `vimtracker render`
 wait for every render, so a rendered song never depends on how far they got.
 
-Renders are kept in memory up to `render_memory_mb` in `settings.ron`, 512 MB
-unless it says, and on disk up to `render_disk_mb`, 4096 MB, in
-`~/Library/Caches/vimtracker/renders` (`$XDG_CACHE_HOME/vimtracker/renders` if
-that's set). The song's own are always kept in memory, and the least recently
-used of the rest go first, so undo, redo and opening the song again find them
-without rendering. They're never saved with the song.
+Renders are kept in memory within `memory_mb` in `settings.ron`, the one budget
+for every sample (see **Long samples and memory** below), and on disk up to
+`render_disk_mb`, 4096 MB, in `~/Library/Caches/vimtracker/renders`
+(`$XDG_CACHE_HOME/vimtracker/renders` if that's set). The song's own are always
+kept in memory, so undo, redo and opening the song again find them without
+rendering. They're never saved with the song.
 
 ## Resampling, baking and exporting
 
@@ -1162,6 +1179,8 @@ Where kits, samples, presets and files' defaults are found is set for this machi
     samples: ["~/Music/vimtracker/samples"],
     presets: "~/Music/vimtracker/presets",
     defaults: "~/Music/vimtracker/defaults",
+    memory_mb: 2048,
+    render_disk_mb: 4096,
     describe: false,
 )
 ```
@@ -1171,7 +1190,9 @@ that isn't there is passed over. `:kit 909` opens the first `909.ron` found, and
 `:kit save` saves in the first folder. `presets` is one folder, made the first time a
 preset is saved (see **Presets** in **Gen, the Macros page and presets**), and
 `defaults` is another, made the first time `:sample default` keeps one (see **A
-file's default**). A file without either keeps its default. Changes are read the next time the program starts. `describe` is whether
+file's default**). A file without either keeps its default. `memory_mb` is how much
+memory samples may take (see **Long samples and memory**), and `render_disk_mb` how
+much disk renders may (see **Freezing**). Changes are read the next time the program starts. `describe` is whether
 `Space d`'s line shows, which `Space d` and the Audio page's `Describe` row write back
 here, changing that one line and leaving the rest as you wrote it.
 

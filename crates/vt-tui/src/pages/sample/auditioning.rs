@@ -124,7 +124,12 @@ impl SamplePage {
     ) -> Option<Momentary> {
         let track = services.cursor.track;
         let Some(frames) = playable.sound.loaded().map(std::sync::Arc::clone) else {
-            services.status = format!("{} is still recording", shown.entry.title());
+            let doing = if playable.sound.is_decoding() {
+                "loading"
+            } else {
+                "recording"
+            };
+            services.status = format!("{} is still {doing}", shown.entry.title());
             return None;
         };
         if !services.handle.play_file(track, frames, Some(span)) {

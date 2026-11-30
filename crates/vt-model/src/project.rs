@@ -293,6 +293,37 @@ pub fn load_samples(
     errors
 }
 
+/// Open each of the bank's files that isn't already in the pool, as [`load_samples`] does, but
+/// lazily (#287): only the first [`START_SECONDS`](crate::decoding::START_SECONDS) of each is
+/// decoded here, so the song is ready to play at once, and the rest is left to the decoders given
+/// back, which fill each file's chunks in the pool while it plays. A timeline whose files are all
+/// whole is composed now, and the rest once they are. Files that can't be read are reported.
+pub fn open_samples(
+    folder: Option<&Path>,
+    song: &Song,
+    rate: u32,
+    pool: &mut SamplePool,
+) -> (Vec<crate::decoding::Pending>, Vec<SampleError>) {
+    let start = u64::from(crate::decoding::START_SECONDS) * u64::from(rate);
+    let mut pending = Vec::new();
+    let mut errors = Vec::new();
+    for source in song.bank.iter().flat_map(|(_, entry)| entry.sources()) {
+        if pool.id_of(&source.path).is_some() {
+            continue;
+        }
+        let file = resolve_sample(folder, &source.path);
+        match crate::decoding::open_lazily(pool, &source.path, &file, rate, start) {
+            Ok((_, Some(more))) => pending.push(more),
+            Ok((_, None)) => {}
+            Err(error) => errors.push(error),
+        }
+    }
+    if let Some(composed) = crate::timeline::compose_bank(&song.bank, pool, rate) {
+        *pool = composed;
+    }
+    (pending, errors)
+}
+
 /// Read or work out the analysis of each of the bank's files whose content is known and whose
 /// analysis isn't in the pool yet, keeping it in a cache folder if there is one. It waits for
 /// each, as rendering a song must, so a render never depends on how far work in the background

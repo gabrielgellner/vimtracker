@@ -40,6 +40,9 @@ pub struct Growing {
     ready: AtomicUsize,
     /// How many frames are written: every one before it can be read.
     written: AtomicU64,
+    /// How many frames it will have once it's whole, for a file being decoded, whose length is
+    /// known before its frames are: none for a recording, which grows until it's stopped.
+    length: Option<u64>,
 }
 
 impl fmt::Debug for Growing {
@@ -80,7 +83,29 @@ impl Growing {
             chunks: (0..count).map(|_| OnceLock::new()).collect(),
             ready: AtomicUsize::new(0),
             written: AtomicU64::new(0),
+            length: None,
         }
+    }
+
+    /// Room for a file of so many frames being decoded, in chunks of [`CHUNK_FRAMES`] (#287). A
+    /// frame of it is read only with the frame after it, unless it's the last, so a frame read
+    /// while it's decoding is always the frame read once it's whole.
+    pub fn decoding(length: u64) -> Self {
+        Self::decoding_in_chunks(CHUNK_FRAMES, length)
+    }
+
+    /// The same, in chunks of about so many frames.
+    pub fn decoding_in_chunks(chunk_frames: usize, length: u64) -> Self {
+        Self {
+            length: Some(length),
+            ..Self::with_chunks(chunk_frames, length)
+        }
+    }
+
+    /// How many frames it will have once it's whole, if it's a file being decoded.
+    #[inline]
+    pub fn length(&self) -> Option<u64> {
+        self.length
     }
 
     /// The most frames it can ever hold.
@@ -125,6 +150,9 @@ impl Growing {
     #[inline]
     pub fn push(&self, frame: [f32; 2]) -> bool {
         let at = self.written.load(Ordering::Relaxed) as usize;
+        if self.length.is_some_and(|length| at as u64 >= length) {
+            return false;
+        }
         let (number, offset) = (at / self.chunk, at % self.chunk);
         let Some(chunk) = self.chunks.get(number).and_then(OnceLock::get) else {
             return false;
@@ -149,9 +177,25 @@ impl Growing {
         self.pair(index).map(|(frame, _)| frame)
     }
 
+    /// Write frames one after another, making room for them first, and say how many there was
+    /// room for. This allocates, so it's for the thread decoding a file into it, its one writer.
+    pub fn extend(&self, frames: &[[f32; 2]]) -> usize {
+        let room = self
+            .length
+            .map_or(self.capacity(), |length| length.min(self.capacity()));
+        let wanted = (frames.len() as u64).min(room.saturating_sub(self.written()));
+        self.make_room(wanted);
+        frames
+            .iter()
+            .take(wanted as usize)
+            .take_while(|frame| self.push(**frame))
+            .count()
+    }
+
     /// A frame and the one after it, for interpolating between them, if the first is written: the
-    /// first again for the second if that isn't yet, as at the end of a sample. Both come from one
-    /// chunk, however near its end the first is.
+    /// first again for the second if that isn't yet, as at the end of a sample, or for a file
+    /// still decoding, nothing until it is. Both come from one chunk, however near its end the
+    /// first is.
     #[inline]
     pub(crate) fn pair(&self, index: usize) -> Option<([f32; 2], [f32; 2])> {
         let written = self.written() as usize;
@@ -163,6 +207,12 @@ impl Growing {
         let first = unpack(chunk[offset].load(Ordering::Relaxed));
         let second = if index + 1 < written {
             unpack(chunk[offset + 1].load(Ordering::Relaxed))
+        } else if self
+            .length
+            .is_some_and(|length| (index as u64) + 1 < length)
+        {
+            // A file still decoding has a next frame to come: the pair waits for it.
+            return None;
         } else {
             first
         };
@@ -297,5 +347,45 @@ mod tests {
             assert!(growing.push(frame(at)));
         }
         reader.join().unwrap();
+    }
+
+    /// Every pair across every chunk's edge reads as one contiguous buffer does (#287).
+    #[test]
+    fn a_file_decoded_into_chunks_reads_as_one_buffer_across_their_edges() {
+        let frames: Vec<[f32; 2]> = (0..100).map(frame).collect();
+        let growing = Growing::decoding_in_chunks(8, 100);
+        assert_eq!(growing.length(), Some(100));
+        // In pieces that end anywhere in a chunk, as a decoder gives them.
+        for piece in frames.chunks(13) {
+            assert_eq!(growing.extend(piece), piece.len());
+        }
+        assert_eq!(
+            growing.extend(&[frame(100)]),
+            0,
+            "no further than its length"
+        );
+        for at in 0..100 {
+            let next = frames.get(at + 1).copied().unwrap_or(frames[at]);
+            assert_eq!(growing.pair(at), Some((frames[at], next)), "at {at}");
+        }
+        assert_eq!(growing.pair(100), None);
+        assert_eq!(growing.to_frames(), frames);
+    }
+
+    #[test]
+    fn a_frame_of_a_file_still_decoding_waits_for_the_one_after_it() {
+        let growing = Growing::decoding_in_chunks(8, 20);
+        growing.extend(&(0..8).map(frame).collect::<Vec<_>>());
+        assert_eq!(growing.pair(6), Some((frame(6), frame(7))));
+        // The last frame written isn't the file's last, so it isn't read alone.
+        assert_eq!(growing.pair(7), None);
+        growing.extend(&[frame(8)]);
+        assert_eq!(growing.pair(7), Some((frame(7), frame(8))));
+        growing.extend(&(9..20).map(frame).collect::<Vec<_>>());
+        assert_eq!(
+            growing.pair(19),
+            Some((frame(19), frame(19))),
+            "the file's last"
+        );
     }
 }

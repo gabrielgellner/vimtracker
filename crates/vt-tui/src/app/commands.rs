@@ -12,7 +12,6 @@ use vt_model::action::Action;
 use vt_model::constants::DEFAULT_TRACKS;
 use vt_model::history::History;
 use vt_model::project;
-use vt_model::samples::SamplePool;
 use vt_model::scale::Scale;
 use vt_model::song::{Lane, Song};
 
@@ -406,7 +405,7 @@ impl App {
                 self.discard_changes();
                 self.services.handle.send(Command::Return);
                 self.services.give_back_on_opening();
-                self.services.samples = Arc::new(SamplePool::default());
+                self.services.fresh_pool();
                 self.replace_song(song, Some(path.to_path_buf()));
                 self.services.dirty = false;
                 if self.services.status.is_empty() {
@@ -433,7 +432,7 @@ impl App {
                 self.discard_changes();
                 self.services.handle.send(Command::Return);
                 self.services.give_back_on_opening();
-                self.services.samples = Arc::new(SamplePool::default());
+                self.services.fresh_pool();
                 self.replace_song(song, Some(path.to_path_buf()));
                 self.services.dirty = false;
                 self.services.status = format!("Created {}", path.display());
@@ -454,9 +453,8 @@ impl App {
     pub(crate) fn replace_song(&mut self, mut song: Song, folder: Option<PathBuf>) {
         name_song(&mut song, folder.as_deref(), &mut self.services.names);
         let notes = project::find_sources(folder.as_deref(), &mut song);
-        let mut pool = SamplePool::clone(&self.services.samples);
-        let errors = project::load_samples(folder.as_deref(), &song, self.services.rate, &mut pool);
-        self.services.samples = Arc::new(pool);
+        // Each file's start now, and the rest in the background (#287).
+        let errors = self.services.open_samples(&song, folder.as_deref());
         self.services.live.levels = live_from(&song);
         self.services.live.scale = song.saved_scale;
         self.services.live.auto_jump = song.saved_auto_jump;

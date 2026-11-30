@@ -37,6 +37,7 @@ mod kit_line;
 mod kits;
 mod lane_moves;
 mod launch;
+mod lazy_loading;
 mod looper;
 mod macro_panel;
 mod macros;

@@ -113,8 +113,11 @@ pub struct Renderer {
     preview: Option<(RenderKey, Arc<AtomicBool>)>,
     /// Couldn't be made, so not asked for again.
     failed: HashSet<RenderKey>,
-    /// The renders and compositions the pool holds, by when each was last used.
+    /// The renders, compositions and decoded files the pool holds, by when each was last used:
+    /// the one memory budget's (#287).
     pub tier: MemoryTier,
+    /// What the undo history's versions refer to, and the history it was worked out for.
+    pub(crate) referenced: Option<((usize, usize), HashSet<Remade>)>,
     /// How many were rendered, and how many read from the renders folder.
     pub rendered: usize,
     pub cached: usize,
@@ -135,6 +138,7 @@ impl Renderer {
             preview: None,
             failed: HashSet::new(),
             tier: MemoryTier::default(),
+            referenced: None,
             rendered: 0,
             cached: 0,
         }
@@ -383,6 +387,14 @@ impl Services {
             keep
         });
         for (number, entry) in song.bank.iter() {
+            // The files it plays, decoded, are in use too.
+            for source in entry.sources() {
+                if let Some(id) = self.samples.id_of(&source.path)
+                    && let Some(sound) = self.samples.sound(id)
+                {
+                    self.renderer.tier.touch(Remade::Decoded(id), sound.bytes());
+                }
+            }
             if let Some(played) = entry.played()
                 && played.path.starts_with(COMPOSED_PREFIX)
                 && let Some(id) = self.samples.id_of(&played.path)
@@ -433,6 +445,8 @@ impl Services {
     /// Wait for every render asked for, then render any still missing here, as a render of the
     /// song must, so it's the same however far work in the background had got.
     pub fn finish_renders(&mut self) {
+        // A render needs its dry sound whole.
+        self.finish_loading();
         self.render_bank();
         let done = self.renderer.wait(WAIT);
         self.keep_renders(done);
@@ -468,13 +482,19 @@ impl Services {
     }
 
     /// What the song plays that the memory budget mustn't let go of: each entry's render, or
-    /// the render it plays while its new one is pending, and each composed timeline.
+    /// the render it plays while its new one is pending, each composed timeline, and the files
+    /// its entries are made from, decoded.
     fn pinned(&self) -> HashSet<Remade> {
         let song = self.song();
         let mut pinned = HashSet::new();
         for (number, entry) in song.bank.iter() {
             if let Some(key) = render_key(song, number, entry) {
                 pinned.insert(Remade::Render(key));
+            }
+            for source in entry.sources() {
+                if let Some(id) = self.samples.id_of(&source.path) {
+                    pinned.insert(Remade::Decoded(id));
+                }
             }
             if let Some(played) = entry.played()
                 && played.path.starts_with(COMPOSED_PREFIX)
@@ -487,20 +507,61 @@ impl Services {
                 if let Some(key) = playable.render {
                     pinned.insert(Remade::Render(key));
                 }
+                pinned.insert(Remade::Decoded(playable.sample));
             }
         }
         pinned
     }
 
-    /// Let go of the renders and compositions least recently used until the pool is within its
-    /// memory budget, never the song's, and never one a voice may still be playing: the engine
-    /// says which it's playing, and until it's taken the newest version, nothing goes.
+    /// Everything any version the undo history holds refers to, which the memory budget lets go
+    /// of after what nothing refers to: worked out again only when the history has changed.
+    fn referenced(&mut self) -> &HashSet<Remade> {
+        let mark = (
+            Arc::as_ptr(self.song()) as usize,
+            self.history.versions().count(),
+        );
+        if self.renderer.referenced.as_ref().map(|(at, _)| *at) != Some(mark) {
+            let mut referenced = HashSet::new();
+            for song in self.history.versions() {
+                for (number, entry) in song.bank.iter() {
+                    if let Some(key) = render_key(song, number, entry) {
+                        referenced.insert(Remade::Render(key));
+                    }
+                    for source in entry.sources() {
+                        if let Some(id) = self.samples.id_of(&source.path) {
+                            referenced.insert(Remade::Decoded(id));
+                        }
+                    }
+                    if let Some(played) = entry.played()
+                        && played.path.starts_with(COMPOSED_PREFIX)
+                    {
+                        referenced.insert(Remade::Composed(played.hash));
+                    }
+                }
+            }
+            self.renderer.referenced = Some((mark, referenced));
+        }
+        &self
+            .renderer
+            .referenced
+            .as_ref()
+            .expect("just worked out")
+            .1
+    }
+
+    /// Let go of what's cheapest to make again until the pool is within its memory budget (#287):
+    /// what nothing in the song or its undo history refers to, then compositions, then decoded
+    /// files, then renders, the least recently used first in each. Never the song's, never a file
+    /// still being written or decoded, and never one a voice may still be playing: the engine
+    /// says which it's playing, and until it's taken the newest version, nothing goes. A decoded
+    /// file let go of is opened again if the song plays it again.
     pub(crate) fn trim_memory(&mut self) {
-        let limit = u64::from(self.settings.render_memory_mb) * MB;
+        let limit = u64::from(self.settings.memory_mb) * MB;
         if self.renderer.tier.bytes() <= limit {
             return;
         }
         let pinned = self.pinned();
+        let referenced = self.referenced().clone();
         let newest = self.published.as_ref().map_or(0, |version| version.id);
         let sounding = self
             .reported
@@ -511,13 +572,22 @@ impl Services {
         let id_of = |held: Remade| match held {
             Remade::Render(key) => samples.render(key),
             Remade::Composed(hash) => samples.id_of(&composed_path(hash)),
+            Remade::Decoded(id) => samples.sound(id).map(|_| id),
         };
         let kept = |held: Remade| match (&sounding, id_of(held)) {
             (_, None) => false,
+            (_, Some(id))
+                if samples
+                    .sound(id)
+                    .is_some_and(|sound| sound.loaded().is_none()) =>
+            {
+                true
+            }
             (None, Some(_)) => true,
             (Some(sounding), Some(id)) => sounding.may_play(id),
         };
-        let over = self.renderer.tier.over(limit, &pinned, kept);
+        let unused = |held: Remade| !referenced.contains(&held);
+        let over = self.renderer.tier.over(limit, &pinned, kept, unused);
         if over.is_empty() {
             return;
         }
@@ -526,9 +596,19 @@ impl Services {
             match held {
                 Remade::Render(key) => pool.drop_render(key),
                 Remade::Composed(hash) => pool.let_go(&composed_path(hash)),
+                Remade::Decoded(id) => {
+                    let paths: Vec<String> = pool
+                        .paths()
+                        .filter(|(_, own)| *own == id)
+                        .map(|(path, _)| path.to_owned())
+                        .collect();
+                    self.song_loader.evicted.extend(paths);
+                    pool.let_go_id(id)
+                }
             };
             self.renderer.tier.forget(held);
         }
+        self.renderer.referenced = None;
         self.samples = Arc::new(pool);
         self.publish();
     }

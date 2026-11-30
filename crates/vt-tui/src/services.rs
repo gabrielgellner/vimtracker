@@ -19,7 +19,7 @@ pub mod config;
 pub(crate) mod folding;
 pub(crate) mod generators;
 pub(crate) mod heard;
-pub(crate) mod loading;
+pub mod loading;
 pub mod looping;
 pub mod meter;
 pub mod rendering;
@@ -118,6 +118,8 @@ pub struct Services {
     pub dirty: bool,
     pub status: String,
     pub samples: Arc<SamplePool>,
+    /// Decodes the rest of the song's files, off this thread, after their starts (#287).
+    pub song_loader: loading::SongLoader,
     /// Analyses the bank's files, off this thread, for normalising, `:trim` and the waveform.
     pub analyst: Analyst,
     /// Renders the bank's recipes, off this thread, and keeps renders within their budgets.
@@ -315,6 +317,9 @@ impl Services {
     ) -> Self {
         let live = Live::from_song(&song);
         let folds = Folds::from_view(&song.saved_view);
+        let song_loader = loading::SongLoader::new(rate);
+        let mut analyst = Analyst::new(None);
+        analyst.gate = song_loader.gate();
         Self {
             history: History::new(Arc::new(song)),
             cursor: Cursor {
@@ -329,7 +334,8 @@ impl Services {
             dirty: false,
             status: String::new(),
             samples,
-            analyst: Analyst::new(None),
+            song_loader,
+            analyst,
             renderer: rendering::Renderer::new(None, 0),
             settings: Settings::none(),
             settings_path: None,
@@ -424,6 +430,7 @@ impl Services {
     /// worked out again, and a timeline cutting and pasting have changed is composed first, here
     /// on the edit thread, if it isn't in the pool already.
     pub fn publish(&mut self) {
+        self.load_evicted();
         if let Some(pool) = compose_bank(&self.song().bank, &self.samples, self.rate) {
             self.samples = Arc::new(pool);
         }
