@@ -270,6 +270,7 @@ These have no mark.
 | `RND` | Vary the note, or the lock to its left, by chance: see **Variations** |
 | `SED` | Reseed the track's dice with `xx` from this row: see **Reseeding** |
 | `SLD` | Slide the row's locks to the next note's values: see **Slides** |
+| `REC` | Record into the track's sample for `xx` steps: see **Recorder trigs** |
 
 A unit is a sixth of a step, so `DEL03` delays by half a step. The step is the
 track's own, so on a track at `1/8` it's half an eighth. They count from where
@@ -690,6 +691,27 @@ until an `SED` plays. It's read before the row plays, as `JMP` is, from the row
 the walk reaches, so the row's own `Jump` is rolled from the new seed, and a
 failed `CND` doesn't hold it back. In a lane, it reseeds as each of its rows
 with one starts.
+
+### Recorder trigs
+
+`REC` records from the sequencer, as the Octatrack's recorder trigs do, so a
+pattern can resample itself at the same place every loop. On a sampler's row,
+`REC 04` records what `:record` set up, the master unless it says otherwise,
+for four steps from where the row's note would land, `DEL` and all, into the
+bank entry the track's `SMP` names, a lock of `SMP` on the same row included.
+`REC 00` stops a recording a `REC` started, there and then. It's listed with
+`K` on a sampler track, and only there.
+
+Each loop records over the last take, in the same entry and the same file, so a
+song resampling itself every bar keeps one entry and one file, and `u` takes the
+whole run back as one step, to what the entry held before. The first take
+replaces what the entry held, a sample or nothing. Its margins are kept as a
+recording by hand keeps them, and its `Steps` is the `REC`'s length, ready for
+`Play`'s `Tempo`.
+
+A `REC` only records while nothing else does: a recording started with
+`Space R` goes on past it. A `CND` or a `CHA` that holds the row back holds the
+`REC` back too, so `REC 04` with `CND 1:4` resamples every fourth loop.
 
 ## Groove
 

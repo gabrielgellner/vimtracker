@@ -821,7 +821,8 @@ impl Engine {
                 | FxCommand::Acu
                 | FxCommand::Arp
                 | FxCommand::Rnd
-                | FxCommand::Sld,
+                | FxCommand::Sld
+                | FxCommand::Rec,
             ) => row && decided.fx,
             _ if lane_steps[number].is_some() => pending.part.runs_lanes(),
             _ => row && decided.fx,
@@ -832,6 +833,9 @@ impl Engine {
             && fx.fx.iter().enumerate().any(|(number, slot)| {
                 slot.command == Some(FxCommand::Sld) && slot.coarse() > 0 && runs(number, slot)
             });
+        // A `REC` starts or stops a recording where the row's note lands, after its locks, so an
+        // `SMP` beside it chooses the entry it records into.
+        let mut recording = None;
         for (number, slot) in fx.fx.into_iter().enumerate() {
             let Some(command) = slot.command.filter(|_| runs(number, &slot)) else {
                 continue;
@@ -842,11 +846,14 @@ impl Engine {
                 }
                 FxCommand::Acu | FxCommand::Arp => fx.pitch(command, slot.coarse()),
                 // Decided before any of them run, read above, or, an `SED`, before the row plays.
+                FxCommand::Rec if first => recording = Some(slot.coarse()),
+                // A `REC` on a row's later pulse doesn't start another.
                 FxCommand::Cha
                 | FxCommand::Cnd
                 | FxCommand::Rnd
                 | FxCommand::Sed
-                | FxCommand::Sld => {}
+                | FxCommand::Sld
+                | FxCommand::Rec => {}
                 FxCommand::Set(_) if slides && slot.mark == Mark::Lock && command.glides() => {
                     self.slide(index, slot, phrase, read, pending.ticks);
                 }
@@ -897,6 +904,11 @@ impl Engine {
             .delay
             .map_or(0, |units| self.groove_units(units, pending.ticks));
         let start_at = self.clock + start_frames;
+        if let Some(steps) = recording
+            && SettingId::SAMPLE.exists_on(owner)
+        {
+            self.recorder_trig(index, steps, start_frames);
+        }
         if first {
             self.tracks[index].tied =
                 gate == GateKind::Hold && plays && matches!(event, Note::On(_));

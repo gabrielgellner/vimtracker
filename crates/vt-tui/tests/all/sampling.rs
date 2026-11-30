@@ -320,3 +320,126 @@ fn a_pattern_plays_the_recording_before_it_has_stopped() {
     command(&mut app, "record cancel");
     fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn a_rec_records_the_master_into_its_track_s_entry_every_bar_over_one_file() {
+    let folder = folder("rec");
+    let (mut app, mut rt) = project(&folder);
+    app.audio_page.audio.running = true;
+    // Track 02, a sampler naming entry 10, has `REC 04` on its fifth row.
+    let mut song = Song::clone(app.song());
+    song.tracks[1].machine = Machine::Sampler;
+    song.tracks[1].set_setting(vt_model::settings::SettingId::SAMPLE, 0x10);
+    let mut steps = vec![Step::default(); 16];
+    steps[4] = "--- -- rec:04".parse().unwrap();
+    song.tracks[1]
+        .phrases
+        .insert(0, Arc::new(Phrase::from_steps(steps)));
+    app.services.history.commit(Arc::new(song));
+    app.services.publish();
+    app.tick();
+    assert!(app.sampling.primed.is_some(), "it waits for the REC");
+    let undo = app.services.history.undo_depth();
+    play(&mut app);
+    run(&mut app, &mut rt, BAR);
+    assert!(
+        app.services.status.contains("REC recorded 10"),
+        "{}",
+        app.services.status
+    );
+    let first = app.song().bank.get(0x10).unwrap().clone();
+    let path = first.source().unwrap().path.clone();
+    assert_eq!(first.edit.hints.length_steps(), Some(4));
+    run(&mut app, &mut rt, BAR * 2);
+    // The next bars' takes are recorded over the first, in its file, as one undo step.
+    let entry = app.song().bank.get(0x10).unwrap();
+    assert_eq!(entry.source().unwrap().path, path);
+    assert_eq!(files(&folder).len(), 1, "{:?}", files(&folder));
+    assert_eq!(app.services.history.undo_depth(), undo + 1);
+    let wav = hound::WavReader::open(&files(&folder)[0]).unwrap();
+    let margins = margin_frames(RATE) as u32 * 2;
+    assert_eq!(wav.duration(), STEP as u32 * 4 + margins);
+    // Undone, the entry is gone, as it was before the first `REC`.
+    tap(&mut app, "u");
+    assert!(app.song().bank.get(0x10).is_none());
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn thr_arms_the_input_to_start_once_it_passes_a_level() {
+    let folder = folder("thr");
+    let (mut app, mut rt) = project(&folder);
+    let (mut input, heard) = rtrb::RingBuffer::new(vt_engine::link::INPUT_QUEUE);
+    rt.listen(heard);
+    app.audio_page.audio.input = Some("Fake input".to_owned());
+    command(&mut app, "record input thr -20");
+    assert!(
+        app.services.status.contains("once it passes -20 dBFS"),
+        "{}",
+        app.services.status
+    );
+    // Hiss at -40 dBFS for twenty blocks, then a tone at -6.
+    let mut block = vec![0.0; 512 * 2];
+    let mut at = 0_u64;
+    for round in 0..70 {
+        if round == 40 {
+            assert!(app.sampling.live.as_ref().unwrap().started);
+            tap(&mut app, " R");
+        }
+        for _ in 0..512 {
+            let level = if round < 20 { 0.01 } else { 0.5 };
+            let _ = input.push((at as f32 * 0.05).sin() * level);
+            let _ = input.push(0.0);
+            at += 1;
+        }
+        rt.process(&mut block);
+        app.tick();
+        if round == 19 {
+            assert!(!app.sampling.live.as_ref().unwrap().started, "under it");
+        }
+    }
+    assert!(app.sampling.live.is_none(), "{}", app.services.status);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn the_monitor_row_has_the_input_heard_through_the_output() {
+    let folder = folder("monitor");
+    let (mut app, mut rt) = project(&folder);
+    let (mut input, heard) = rtrb::RingBuffer::new(vt_engine::link::INPUT_QUEUE);
+    rt.listen(heard);
+    app.audio_page.audio.input = Some("Fake input".to_owned());
+    press(&mut app, " 9L");
+    assert_eq!(app.modes.view, View::Audio);
+    press(&mut app, "jjjj");
+    assert_eq!(vt_tui::screen::status::column_name(&app), "Monitor");
+    let loudest = |app: &mut App, rt: &mut Realtime, input: &mut rtrb::Producer<f32>| {
+        let mut block = vec![0.0; 512 * 2];
+        let mut most = 0.0_f32;
+        for _ in 0..10 {
+            for at in 0..512 {
+                let _ = input.push((at as f32 * 0.05).sin() * 0.5);
+                let _ = input.push(0.0);
+            }
+            rt.process(&mut block);
+            app.tick();
+            most = block
+                .iter()
+                .fold(most, |most, sample| most.max(sample.abs()));
+        }
+        most
+    };
+    assert_eq!(loudest(&mut app, &mut rt, &mut input), 0.0, "not heard");
+    press(&mut app, "=");
+    assert!(app.audio_page.audio.monitor);
+    assert!(
+        loudest(&mut app, &mut rt, &mut input) > 0.4,
+        "heard through the output"
+    );
+    press(&mut app, "x");
+    assert!(!app.audio_page.audio.monitor);
+    // A block's worth the callback had before it heard the change, then silence.
+    loudest(&mut app, &mut rt, &mut input);
+    assert_eq!(loudest(&mut app, &mut rt, &mut input), 0.0);
+    fs::remove_dir_all(&folder).unwrap();
+}

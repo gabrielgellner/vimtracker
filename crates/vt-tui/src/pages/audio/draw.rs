@@ -54,10 +54,18 @@ fn value(ctx: &Ctx, row: AudioRow) -> String {
             }
         }
         AudioRow::Input => match (&audio.input, &audio.choice.input) {
+            (Some(name), _) if audio.monitor => format!("{name}, heard through the output too"),
             (Some(name), _) => format!("{name}, heard only by the recorder"),
             (None, Some(_)) => "Chosen, but it couldn't be opened".to_owned(),
             (None, None) => "Off".to_owned(),
         },
+        AudioRow::Monitor if audio.monitor && audio.input.is_none() => {
+            "On, once an input is open".to_owned()
+        }
+        AudioRow::Monitor if audio.monitor => {
+            "The input is heard through the output, mixed in before the master".to_owned()
+        }
+        AudioRow::Monitor => "Off: the input is heard only by the recorder".to_owned(),
         AudioRow::Roto => ctx.roto().connection.describe(),
         AudioRow::Wheel if wheel.on => {
             "Scrolling turns the setting under the cursor. Shift-drag selects text".to_owned()
@@ -80,11 +88,12 @@ fn value(ctx: &Ctx, row: AudioRow) -> String {
     }
 }
 
-/// Whether an off/on row, the Roto's, the wheel's or the description's, is on.
+/// Whether an off/on row, the Roto's, the wheel's, the description's or the monitor's, is on.
 fn switched_on(ctx: &Ctx, row: AudioRow) -> bool {
     match row {
         AudioRow::Wheel => ctx.wheel().on,
         AudioRow::Describe => ctx.describing(),
+        AudioRow::Monitor => ctx.audio().monitor,
         _ => ctx.roto().setting.on,
     }
 }
@@ -93,7 +102,7 @@ fn switched_on(ctx: &Ctx, row: AudioRow) -> bool {
 /// where it's on it.
 fn cell<'a>(ctx: &Ctx<'a>, row: AudioRow, here: bool) -> ParamCell<'a> {
     let face = match row {
-        AudioRow::Roto | AudioRow::Wheel | AudioRow::Describe => Face::Toggle {
+        AudioRow::Roto | AudioRow::Wheel | AudioRow::Describe | AudioRow::Monitor => Face::Toggle {
             on: switched_on(ctx, row),
         },
         _ => Face::Word,
@@ -140,7 +149,7 @@ pub(crate) fn draw(frame: &mut Frame, area: Rect, page: &AudioPage, ctx: &Ctx) {
         let cell = cell(ctx, row, here);
         let parts = cell.parts(CELL);
         let line = match row {
-            AudioRow::Roto | AudioRow::Wheel | AudioRow::Describe => {
+            AudioRow::Roto | AudioRow::Wheel | AudioRow::Describe | AudioRow::Monitor => {
                 switch_value(switched_on(ctx, row), parts.value, cell.text)
             }
             // Dim while the wheel's off, as it does nothing then.

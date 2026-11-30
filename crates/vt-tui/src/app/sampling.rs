@@ -3,12 +3,13 @@
 //! `App`'s and stopping it shows the sample page; what it records from and how it says so
 //! are in [`crate::services::sampling`].
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use vt_engine::link::Command;
 use vt_engine::recorder::{
-    Ending, RecordQuantise, Recorded, RecorderEvent, is_mono, margin_frames, write_recording,
+    Ending, RecordQuantise, Recorded, RecorderEvent, Trigged, is_mono, margin_frames,
+    write_recording,
 };
 use vt_model::action::Action;
 use vt_model::bank::{BankEntry, ContentHash};
@@ -21,7 +22,9 @@ use vt_model::song::Song;
 use crate::app::App;
 use crate::input::mode::View;
 use crate::pages::sample::Shown;
-use crate::services::sampling::{Live, MOST_SECONDS, RecordWhat, Source, still_recording};
+use crate::services::sampling::{
+    Live, MOST_SECONDS, Primed, RecordWhat, Source, has_rec, still_recording,
+};
 
 /// How far ahead of what's written chunks are made, in seconds, so a slow frame here never leaves
 /// the recorder without room.
@@ -42,11 +45,13 @@ fn source_name(song: &Song, source: Source) -> String {
 }
 
 /// When a recording waits for, in words.
-fn on(quantise: RecordQuantise) -> &'static str {
+fn on(quantise: RecordQuantise) -> String {
     match quantise {
-        RecordQuantise::Now => "now",
-        RecordQuantise::Beat => "on the next beat",
-        RecordQuantise::Bar => "on the next bar",
+        RecordQuantise::Now => "now".to_owned(),
+        RecordQuantise::Beat => "on the next beat".to_owned(),
+        RecordQuantise::Bar => "on the next bar".to_owned(),
+        RecordQuantise::Threshold(db) => format!("once it passes {db} dBFS"),
+        RecordQuantise::Trig => "at a step's REC".to_owned(),
     }
 }
 
@@ -148,22 +153,10 @@ impl App {
                     .to_owned();
             return;
         };
-        let (folder, files) = match &self.services.folder {
-            Some(folder) => (Some(folder.clone()), folder.join("samples")),
-            None => (None, std::env::temp_dir().join("vimtracker-recordings")),
-        };
-        let name = self
-            .services
-            .names
-            .fresh(|name| files.join(format!("{name}.wav")).exists());
-        let file = files.join(format!("{name}.wav"));
-        let path = match &folder {
-            Some(_) => format!("samples/{name}.wav"),
-            None => file.display().to_string(),
-        };
-        let take = Growing::new(u64::from(self.services.rate) * MOST_SECONDS);
-        take.make_room(u64::from(self.services.rate) * AHEAD_SECONDS);
-        let take = Arc::new(take);
+        let (name, file, path, folder) = self.fresh_file();
+        let take = self.fresh_take();
+        // The recorder's waiting for a `REC` is taken back as this starts.
+        self.sampling.primed = None;
         let mut pool = SamplePool::clone(&self.services.samples);
         let id = pool.insert_growing(&path, Arc::clone(&take));
         self.services.samples = Arc::new(pool);
@@ -195,6 +188,7 @@ impl App {
             started: false,
             stopping: false,
             from_page,
+            trigged: false,
         };
         if !sent {
             self.drop_recording(&live);
@@ -203,15 +197,182 @@ impl App {
             return;
         }
         let waits = match (quantise, self.services.reported.transport) {
-            (RecordQuantise::Now, _) => "now",
-            (_, vt_engine::engine::Transport::Playing) => on(quantise),
-            _ => "as the song starts",
+            (RecordQuantise::Now | RecordQuantise::Threshold(_), _)
+            | (_, vt_engine::engine::Transport::Playing) => on(quantise),
+            _ => "as the song starts".to_owned(),
         };
         self.services.status = format!(
             "Recording {} into {number:02X} {waits}: Space R stops it",
             source_name(self.song(), source)
         );
         self.sampling.live = Some(live);
+    }
+
+    /// A file for a new recording, named afresh: its name, the file, the path its entry plays,
+    /// and the project it's recorded in, if the song is saved, or the system's temporary folder.
+    fn fresh_file(&mut self) -> (String, PathBuf, String, Option<PathBuf>) {
+        let (folder, files) = match &self.services.folder {
+            Some(folder) => (Some(folder.clone()), folder.join("samples")),
+            None => (None, std::env::temp_dir().join("vimtracker-recordings")),
+        };
+        let name = self
+            .services
+            .names
+            .fresh(|name| files.join(format!("{name}.wav")).exists());
+        let file = files.join(format!("{name}.wav"));
+        let path = match &folder {
+            Some(_) => format!("samples/{name}.wav"),
+            None => file.display().to_string(),
+        };
+        (name, file, path, folder)
+    }
+
+    /// A sample to record into, with room made for its first seconds.
+    fn fresh_take(&self) -> Arc<Growing> {
+        let take = Growing::new(u64::from(self.services.rate) * MOST_SECONDS);
+        take.make_room(u64::from(self.services.rate) * AHEAD_SECONDS);
+        Arc::new(take)
+    }
+
+    /// Keep the recorder waiting for a step's `REC` while the song has one and nothing else
+    /// records, with what's set up, and take it back once the song has none, or what's set up
+    /// has changed. A take a `REC` starts goes into the entry its track's `SMP` names.
+    fn prime_for_recs(&mut self) {
+        let song = Arc::clone(self.song());
+        let recs = match &self.sampling.recs {
+            Some((seen, recs)) if Arc::ptr_eq(seen, &song) => *recs,
+            _ => {
+                let recs = has_rec(&song);
+                self.sampling.recs = Some((song, recs));
+                recs
+            }
+        };
+        let source = self.sampling.source;
+        if let Some(primed) = &self.sampling.primed {
+            if !recs || primed.source != source {
+                self.services.handle.send(Command::CancelRecording);
+                self.sampling.primed = None;
+            }
+            return;
+        }
+        let wanted = recs
+            && self.sampling.live.is_none()
+            && !self.sampling.prime_refused
+            && !self.services.live.read_only
+            && self.audio_page.audio.running
+            && (source != Source::Input || self.audio_page.audio.input.is_some());
+        if !wanted {
+            return;
+        }
+        let latency = match source {
+            Source::Input => self.input_latency(),
+            Source::Master | Source::Track(_) => 0,
+        };
+        let take = self.fresh_take();
+        let sent = self.services.handle.record(
+            Arc::clone(&take),
+            source.engine(),
+            RecordQuantise::Trig,
+            latency,
+        );
+        if sent {
+            self.sampling.primed = Some(Primed {
+                take,
+                source,
+                latency,
+            });
+        } else {
+            self.sampling.prime_refused = true;
+        }
+    }
+
+    /// A step's `REC` has started the take the recorder waited with: it goes into the entry the
+    /// `REC`'s track names, recorded over in its own file if a `REC` recorded it this session,
+    /// so a pattern resampling itself every loop keeps one entry and one file, or else replacing
+    /// what the entry held as one undo step.
+    fn start_trigged(&mut self, primed: Primed, trig: Trigged) {
+        let number = trig.number;
+        let rate = self.services.rate;
+        let again = self
+            .song()
+            .bank
+            .get(number)
+            .and_then(BankEntry::source)
+            .and_then(|source| {
+                self.sampling
+                    .retaken
+                    .iter()
+                    .find(|(path, _, _)| *path == source.path)
+                    .cloned()
+            });
+        let (path, file, folder) = match again {
+            Some(found) => found,
+            None => {
+                let (_, file, path, folder) = self.fresh_file();
+                self.sampling
+                    .retaken
+                    .push((path.clone(), file.clone(), folder.clone()));
+                (path, file, folder)
+            }
+        };
+        let mut pool = SamplePool::clone(&self.services.samples);
+        pool.forget(&path);
+        let id = pool.insert_growing(&path, Arc::clone(&primed.take));
+        self.services.samples = Arc::new(pool);
+        let fresh = |name: String, play| {
+            let mut entry = BankEntry::of_file(path.clone(), ContentHash::UNKNOWN);
+            entry.name = name;
+            entry.edit.play = play;
+            entry.edit.points.start = margin_frames(rate);
+            entry
+        };
+        if self
+            .song()
+            .bank
+            .get(number)
+            .and_then(BankEntry::source)
+            .map(|source| &source.path)
+            == Some(&path)
+        {
+            // Recorded over: every version playing the last take plays this one, from its start,
+            // as named and played as it was.
+            self.services.history.amend(|song| {
+                let entry = song.bank.get(number)?;
+                if entry.source().map(|source| &source.path) != Some(&path) {
+                    return None;
+                }
+                let mut song = song.clone();
+                let entry = fresh(entry.name.clone(), entry.edit.play);
+                song.bank.set(number, Some(entry));
+                Some(song)
+            });
+            self.services.dirty = true;
+            self.after_history();
+        } else {
+            let name = Path::new(&path)
+                .file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+            let entry = fresh(name, Default::default());
+            self.services.apply(&Action::SetBankEntry {
+                number,
+                entry: Some(entry),
+            });
+        }
+        self.sampling.live = Some(Live {
+            take: primed.take,
+            number,
+            path,
+            file,
+            folder,
+            id,
+            source: primed.source,
+            quantise: RecordQuantise::Trig,
+            latency: primed.latency,
+            started: true,
+            stopping: false,
+            from_page: false,
+            trigged: true,
+        });
     }
 
     /// How many frames late the input hears what plays: out through the output's buffer and
@@ -238,7 +399,10 @@ impl App {
             .handle
             .send(Command::StopRecording { quantise, latency });
         let playing = self.services.reported.transport == vt_engine::engine::Transport::Playing;
-        let when = if playing { on(quantise) } else { "now" };
+        let when = match quantise.steps() {
+            Some(_) if playing => on(quantise),
+            _ => "now".to_owned(),
+        };
         self.services.status = format!("Stopping {number:02X} {when}");
     }
 
@@ -268,6 +432,9 @@ impl App {
 
     /// The audio has changed, so the engine recording is gone: its recording goes too.
     pub(crate) fn lose_sampling(&mut self) {
+        // The new audio's recorder waits for a `REC` afresh.
+        self.sampling.primed = None;
+        self.sampling.prime_refused = false;
         if let Some(live) = self.sampling.live.take() {
             self.drop_recording(&live);
             self.services.status = format!(
@@ -285,14 +452,34 @@ impl App {
         }
         while let Some(event) = self.services.handle.recorder_event() {
             match event {
-                RecorderEvent::Started => {
-                    if let Some(live) = &mut self.sampling.live {
+                RecorderEvent::Started { take, trig: None } => {
+                    if let Some(live) = &mut self.sampling.live
+                        && Arc::ptr_eq(&live.take, &take)
+                    {
                         live.started = true;
+                    }
+                }
+                RecorderEvent::Started {
+                    take,
+                    trig: Some(trig),
+                } => {
+                    // One taken back since it started is dropped as it ends.
+                    let ours = self
+                        .sampling
+                        .primed
+                        .as_ref()
+                        .is_some_and(|primed| Arc::ptr_eq(&primed.take, &take));
+                    if ours
+                        && self.sampling.live.is_none()
+                        && let Some(primed) = self.sampling.primed.take()
+                    {
+                        self.start_trigged(primed, trig);
                     }
                 }
                 RecorderEvent::Ended(recorded) => self.recording_ended(recorded),
             }
         }
+        self.prime_for_recs();
     }
 
     /// A recording has ended: keep it, unless it was taken back.
@@ -329,9 +516,17 @@ impl App {
         }
         write_recording(&live.file, self.services.rate, &frames, mono)?;
         let hash = ContentHash::of_file(&live.file)?;
-        self.sampling
+        // A file a `REC` records over is counted once.
+        if !self
+            .sampling
             .made
-            .push((live.file.clone(), live.folder.clone()));
+            .iter()
+            .any(|(file, _)| *file == live.file)
+        {
+            self.sampling
+                .made
+                .push((live.file.clone(), live.folder.clone()));
+        }
         // As the file reads back: one side on both.
         if mono {
             for frame in &mut frames {
@@ -381,8 +576,13 @@ impl App {
             .bank
             .get(number)
             .map_or_else(String::new, BankEntry::title);
+        let by = if live.trigged {
+            "REC recorded"
+        } else {
+            "Recorded"
+        };
         Ok(format!(
-            "Recorded {number:02X} {title}, {seconds:.2} s in {channels}{full}. SMP {number:02X} plays it"
+            "{by} {number:02X} {title}, {seconds:.2} s in {channels}{full}. SMP {number:02X} plays it"
         ))
     }
 
@@ -391,6 +591,9 @@ impl App {
     pub(crate) fn drop_unkept_recordings(&mut self) {
         if self.sampling.live.is_some() {
             self.cancel_sampling();
+        }
+        if self.sampling.primed.take().is_some() {
+            self.services.handle.send(Command::CancelRecording);
         }
         for (file, folder) in std::mem::take(&mut self.sampling.made) {
             let kept = folder.as_deref().is_some_and(|folder| {

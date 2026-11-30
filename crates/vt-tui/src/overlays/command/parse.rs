@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use vt_model::scale::{ScaleKind, parse_root};
 
 use thiserror::Error;
-use vt_engine::recorder::RecordQuantise;
+use vt_engine::recorder::{DEFAULT_THRESHOLD, RecordQuantise};
 use vt_model::bank::{MAX_CENTS, MAX_SLICES, MIN_NORMALIZE, MOST_PAN, MOST_STEPS, is_mark};
 use vt_model::bloom::{MAX_BRANCHES, PATH_WORDS, Path};
 use vt_model::constants::{MAX_GROUPS, MAX_LABEL_CHARS};
@@ -660,7 +660,7 @@ pub enum LineError {
     )]
     Freeze,
     #[error(
-        ":record takes master, track, a track's number or input, and now, beat or bar, or stop or cancel"
+        ":record takes master, track, a track's number or input, and now, beat, bar or thr with a level in dBFS, or stop or cancel"
     )]
     Record,
     #[error(":track takes add [n] or del")]
@@ -917,7 +917,7 @@ const SPEED_WORDS: [&str; 13] = [
 
 /// The words `:record` takes, beside a track's number.
 const RECORD_WORDS: &[&str] = &[
-    "master", "track", "input", "now", "beat", "bar", "stop", "cancel",
+    "master", "track", "input", "now", "beat", "bar", "thr", "stop", "cancel",
 ];
 
 /// `:record`'s words, in any order: what to record and when, or `stop` or `cancel` alone.
@@ -928,7 +928,8 @@ fn record(argument: &str) -> Result<Line, LineError> {
         _ => {}
     }
     let (mut what, mut quantise) = (None, None);
-    for word in argument.split_whitespace() {
+    let mut words = argument.split_whitespace().peekable();
+    while let Some(word) = words.next() {
         let (said_what, said_when) = match word {
             "master" => (Some(RecordWhat::Master), None),
             "track" => (Some(RecordWhat::ThisTrack), None),
@@ -936,6 +937,21 @@ fn record(argument: &str) -> Result<Line, LineError> {
             "now" => (None, Some(RecordQuantise::Now)),
             "beat" => (None, Some(RecordQuantise::Beat)),
             "bar" => (None, Some(RecordQuantise::Bar)),
+            // The Digitakt's threshold, at a level in dBFS from -60 to 0 if one follows. A number
+            // over 0 after it is a track's.
+            "thr" => {
+                let level = match words.peek().map(|next| next.parse::<i8>()) {
+                    Some(Ok(level)) if level <= 0 => {
+                        if level < -60 {
+                            return Err(LineError::Record);
+                        }
+                        words.next();
+                        level
+                    }
+                    _ => DEFAULT_THRESHOLD,
+                };
+                (None, Some(RecordQuantise::Threshold(level)))
+            }
             number => match number.parse::<usize>() {
                 Ok(number) => (Some(RecordWhat::Track(number)), None),
                 Err(_) => return Err(LineError::Record),
@@ -1267,7 +1283,7 @@ pub(crate) const COMMANDS: [Command; 53] = [
     },
     Command {
         name: "record",
-        meaning: "Record the master, a track or the input into a new sample, now or on the beat or bar",
+        meaning: "Record the master, a track or the input into a new sample, now, on the beat or bar, or past a level",
         takes: Takes::Words(RECORD_WORDS),
         parse: record,
     },
@@ -1888,6 +1904,22 @@ mod tests {
             ),
             ("record stop", Ok(Line::RecordStop)),
             ("record cancel", Ok(Line::RecordCancel)),
+            (
+                "record input thr",
+                Ok(record(
+                    Some(RecordWhat::Input),
+                    Some(RecordQuantise::Threshold(-30)),
+                )),
+            ),
+            (
+                "record thr -18 input",
+                Ok(record(
+                    Some(RecordWhat::Input),
+                    Some(RecordQuantise::Threshold(-18)),
+                )),
+            ),
+            ("record thr -61", Err(LineError::Record)),
+            ("record thr bar", Err(LineError::Record)),
             ("record master input", Err(LineError::Record)),
             ("record loud", Err(LineError::Record)),
         ];

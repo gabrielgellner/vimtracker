@@ -384,7 +384,9 @@ impl FxCommand {
     /// do something with their types, each slot's after its depth, phase, polarity and deform,
     /// then the events. A track with no sound has no note for an event to act on.
     pub fn on_track(track: &Track) -> Vec<Self> {
-        let events = Self::EVENTS.into_iter().filter(|_| track.is_sound());
+        let events = Self::EVENTS
+            .into_iter()
+            .filter(|event| event.exists_on(track));
         let mods = (0..MOD_SLOTS).flat_map(|slot| {
             (0..)
                 .map_while(move |at| SettingId::modulator(slot, at))
@@ -404,6 +406,8 @@ impl FxCommand {
     pub fn exists_on(self, track: &Track) -> bool {
         match self {
             Self::Set(id) => id.exists_on(track),
+            // A recording goes into the sample the track plays, so only a sampler has one.
+            Self::Rec => SettingId::SAMPLE.exists_on(track),
             _ => track.is_sound(),
         }
     }

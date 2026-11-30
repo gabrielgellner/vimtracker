@@ -36,6 +36,8 @@ pub enum AudioRow {
     Buffer,
     /// The input the recorder hears, or none.
     Input,
+    /// Whether the input is heard through the output too.
+    Monitor,
     /// Whether the mouse wheel turns the cursor's setting.
     Wheel,
     /// Whether the value it turns follows the fingers or goes against them.
@@ -47,11 +49,12 @@ pub enum AudioRow {
 }
 
 impl AudioRow {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Device,
         Self::Rate,
         Self::Buffer,
         Self::Input,
+        Self::Monitor,
         Self::Wheel,
         Self::WheelDirection,
         Self::Roto,
@@ -64,6 +67,7 @@ impl AudioRow {
             Self::Rate => "Rate",
             Self::Buffer => "Buffer",
             Self::Input => "Input",
+            Self::Monitor => "Monitor",
             Self::Roto => "Roto",
             Self::Wheel => "Wheel",
             Self::WheelDirection => "Direction",
@@ -95,6 +99,10 @@ pub struct AudioState {
     pub(crate) inputs: Vec<DeviceInfo>,
     pub input: Option<String>,
     pub(crate) input_latency_us: u64,
+    /// Whether the input is heard through the output, mixed in before the master, as the
+    /// Digitakt's and the Octatrack's inputs are. It's off as the program starts, so a
+    /// microphone near the speakers never howls before it's asked for.
+    pub monitor: bool,
     /// The slowdown check's time at full speed, measured as the program starts, for each stream
     /// it opens.
     pub(crate) full_speed: Duration,
@@ -300,9 +308,11 @@ impl AudioPage {
                 std::iter::once(off).chain(inputs).collect()
             }
             // Off or on, or one way or the other, which their own keys switch.
-            AudioRow::Roto | AudioRow::Wheel | AudioRow::WheelDirection | AudioRow::Describe => {
-                Vec::new()
-            }
+            AudioRow::Roto
+            | AudioRow::Wheel
+            | AudioRow::WheelDirection
+            | AudioRow::Describe
+            | AudioRow::Monitor => Vec::new(),
         };
         let current = match row {
             AudioRow::Device => device.and_then(|device| {
@@ -327,9 +337,11 @@ impl AudioPage {
                     .position(|found| found.id == *id)
                     .map(|at| at + 1),
             },
-            AudioRow::Roto | AudioRow::Wheel | AudioRow::WheelDirection | AudioRow::Describe => {
-                None
-            }
+            AudioRow::Roto
+            | AudioRow::Wheel
+            | AudioRow::WheelDirection
+            | AudioRow::Describe
+            | AudioRow::Monitor => None,
         };
         (options, current)
     }
@@ -341,6 +353,7 @@ impl AudioPage {
             AudioRow::Roto => Some(Places::switch(services.roto.setting.on)),
             AudioRow::Wheel => Some(Places::switch(wheel.on)),
             AudioRow::Describe => Some(Places::switch(services.settings.describe)),
+            AudioRow::Monitor => Some(Places::switch(self.audio.monitor)),
             AudioRow::WheelDirection => None,
             row @ (AudioRow::Device | AudioRow::Rate | AudioRow::Buffer | AudioRow::Input) => {
                 let (options, current) = self.options(row, services.rate);
@@ -392,6 +405,23 @@ impl AudioPage {
         true
     }
 
+    /// What a key does on the monitor's row, as on the Roto's: off, as it starts, for `x`. The
+    /// callback hears it at once, and a new output is told as it opens.
+    fn monitor_row(&mut self, cmd: Cmd, services: &mut Services) -> bool {
+        let on = self.audio.monitor;
+        let wanted = match cmd {
+            Cmd::Increase | Cmd::IncreaseLarge => true,
+            Cmd::Decrease | Cmd::DecreaseLarge | Cmd::ClearField => false,
+            Cmd::PickValue | Cmd::EnterInsert => !on,
+            _ => return false,
+        };
+        self.audio.monitor = wanted;
+        services
+            .handle
+            .send(vt_engine::link::Command::SetMonitor { on: wanted });
+        true
+    }
+
     /// What a key does on the wheel's direction row: `=`, `-`, `K`, `i` and Enter switch it, and
     /// `x` puts it back with the fingers. Returns false for a key that means nothing there.
     fn wheel_direction_row(cmd: Cmd, wheel: &mut Wheel, services: &mut Services) -> bool {
@@ -426,6 +456,7 @@ impl AudioPage {
             AudioRow::Wheel => Self::wheel_row(cmd, ctx.wheel, services),
             AudioRow::WheelDirection => Self::wheel_direction_row(cmd, ctx.wheel, services),
             AudioRow::Describe => Self::describe_row(cmd, services),
+            AudioRow::Monitor => self.monitor_row(cmd, services),
             _ => false,
         };
         if done {
@@ -471,7 +502,8 @@ impl AudioPage {
                     AudioRow::Roto
                     | AudioRow::Wheel
                     | AudioRow::WheelDirection
-                    | AudioRow::Describe => {
+                    | AudioRow::Describe
+                    | AudioRow::Monitor => {
                         return Outcome::Done;
                     }
                 };

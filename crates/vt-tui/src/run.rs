@@ -547,6 +547,12 @@ fn switch_audio(
         output.start(realtime, Arc::clone(stats), app.audio_page.audio.full_speed)?;
     app.reconnect(handle, samples, rate);
     app.audio_page.audio.input = heard.name;
+    // The new callback hears the input through the output as the old one did.
+    if app.audio_page.audio.monitor {
+        app.services
+            .handle
+            .send(vt_engine::link::Command::SetMonitor { on: true });
+    }
     app.audio_page.audio.inputs = audio::input_devices();
     app.audio_page.audio.device = device;
     app.audio_page.audio.buffer = buffer;

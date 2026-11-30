@@ -5,7 +5,7 @@ use std::sync::Arc;
 use vt_model::constants::TICKS_PER_STEP;
 use vt_model::growing::Growing;
 
-use crate::recorder::{RecordQuantise, RecordSource, RecorderEvent};
+use crate::recorder::{RecordQuantise, RecordSource, RecorderEvent, Trigged};
 
 use super::{Engine, Transport};
 
@@ -73,5 +73,38 @@ impl Engine {
         }
         let frames = self.frames_until(self.next_step * TICKS_PER_STEP);
         self.recorder.line(frames, self.next_step);
+    }
+
+    /// A row's `REC` on a sampler track, its note landing so many frames from now: start a
+    /// recording there for as many of the song's steps as it says, into the entry the track's
+    /// `SMP` names, or with `00` stop the one a `REC` started. It's heard only while the recorder
+    /// waits for one, so a recording started by hand is never cut short by a step.
+    pub(super) fn recorder_trig(&mut self, index: usize, steps: u8, from: u64) {
+        if steps == 0 {
+            self.recorder.trig_stop(from);
+            return;
+        }
+        let frames = self.frames_of(u64::from(steps) * TICKS_PER_STEP, TICKS_PER_STEP);
+        let number = self.tracks[index].sample_number();
+        self.recorder.trig(
+            from,
+            frames,
+            steps,
+            Trigged {
+                track: index,
+                number,
+            },
+        );
+    }
+
+    /// Hear the input through the output, mixed in before the master, or not (#735).
+    pub fn set_monitor(&mut self, on: bool) {
+        self.monitor = on;
+    }
+
+    /// Whether the input is heard through the output now: monitoring is on and an input is
+    /// sending frames.
+    pub(super) fn monitoring(&self) -> bool {
+        self.monitor && self.recorder.has_input()
     }
 }

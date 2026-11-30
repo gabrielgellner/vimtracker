@@ -201,11 +201,20 @@ while it waits, and a red `󰑊 01 3.2s` while it records.
 | `:record now` | Starting and stopping at once |
 | `:record beat` | Starting and stopping on a beat |
 | `:record bar` | Starting and stopping on a bar, to start with |
+| `:record thr` | Starting once it passes -30 dBFS, stopping at once |
+| `:record thr -18` | The same at -18 dBFS, any level from -60 to 0 |
 | `:record stop` | Stop, as `Space R` does |
 | `:record cancel` | Throw the recording away |
 
 A track is recorded as it goes to the mix or its group, after its fader and mute.
 What `:record` chooses stays for `Space R` until you quit, and isn't saved in the song.
+
+`thr` is the Digitakt's threshold: armed, it waits for the first frame louder than the
+level, on either side, and that frame is the recording's first, with the quarter second
+before it kept as the margin, so the attack is never clipped. Set it over the input's
+hiss and under what you play. A step's `REC` records from the sequencer, for a pattern
+that resamples itself at the same place every loop: see **Recorder trigs** in the FX
+guide.
 
 A recording keeps a quarter of a second from before it started and after it stopped, so
 the sample's start and end can be moved out into real sound, and a loop has some to fade in
@@ -220,6 +229,10 @@ when you quit. A song not saved yet records into the system's temporary folder, 
 copies what it plays into its own `samples/`.
 
 A recording lasts at most ten minutes. Changing the audio device throws away one going on.
+
+A sample played while it's still recording, faster than it's written, catches up with the
+frames not yet recorded. It fades out there over a declick, as a sample does at its end,
+rather than stopping dead.
 
 ## Which mode you're in
 

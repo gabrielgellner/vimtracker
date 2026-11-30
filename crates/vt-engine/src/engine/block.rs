@@ -159,7 +159,8 @@ impl Engine {
             }
         }
         // Every other track is silent now, so whatever a slot of the master hears is.
-        if resting.returns.iter().all(|&rests| rests) {
+        // A monitored input is heard through the master, so it can't rest.
+        if resting.returns.iter().all(|&rests| rests) && !self.monitoring() {
             resting.master = self.tracks[master].master_rests(run, &self.sidechains);
         }
         resting
@@ -226,6 +227,9 @@ impl Engine {
             RecordSource::Track(index) => Some(index),
             RecordSource::Master | RecordSource::Input => None,
         };
+        // The input is read once a frame, for the recorder, the mix, or both.
+        let monitoring = self.monitoring();
+        let reads_input = monitoring || tap == RecordSource::Input;
         if let Some(rest) = resting.master {
             // Nothing in the mix moves, so every frame of the run is the same, nearly always
             // silence.
@@ -254,6 +258,11 @@ impl Engine {
         }
         for frame in out.as_chunks_mut::<2>().0 {
             self.stopwatch.lap(TimedPart::Mixing);
+            let input = if reads_input {
+                self.recorder.next_input()
+            } else {
+                [0.0; 2]
+            };
             // What the recorder hears of the track it listens to, silence unless it plays.
             let mut tapped = [0.0_f32; 2];
             let mut mix = [0.0_f32; 2];
@@ -350,10 +359,16 @@ impl Engine {
                 self.stopwatch.lap(TimedPart::Shaping(index));
             }
             let [from_a, from_b] = from;
-            let mixed = [
+            let mut mixed = [
                 mix[0] + from_a[0] + from_b[0],
                 mix[1] + from_a[1] + from_b[1],
             ];
+            // The input monitored is heard through the master, as the Digitakt's and Octatrack's
+            // inputs are mixed in, and a recording of the master has it.
+            if monitoring {
+                mixed[0] += input[0];
+                mixed[1] += input[1];
+            }
             let mastered = self.tracks[master_track].process_master(mixed, run, &self.sidechains);
             self.stopwatch.lap(TimedPart::Shaping(master_track));
             let out = master(mastered, limiter);
@@ -364,7 +379,7 @@ impl Engine {
                 RecordSource::Master => out,
                 RecordSource::Track(index) if index == master_track => mastered,
                 RecordSource::Track(_) => tapped,
-                RecordSource::Input => self.recorder.next_input(),
+                RecordSource::Input => input,
             };
             self.recorder.hear(heard);
             self.stopwatch.lap(TimedPart::Limiting);

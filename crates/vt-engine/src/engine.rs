@@ -289,6 +289,8 @@ pub struct Engine {
     gens: GenScratch,
     /// The recorder, listening to the master, a track or the input.
     recorder: Recorder,
+    /// Whether the input is heard through the output, mixed in before the master.
+    monitor: bool,
 }
 
 impl Engine {
@@ -347,6 +349,7 @@ impl Engine {
             rested: RestingBuses::default(),
             gens,
             recorder: Recorder::new(rate),
+            monitor: false,
         };
         engine.follow_levels();
         engine.reset_tracks();
