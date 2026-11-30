@@ -115,7 +115,7 @@ impl SamplePage {
     }
 
     /// Play a span of the entry's frames through the cursor's track, held while its key is down.
-    fn hear(
+    pub(crate) fn hear(
         &mut self,
         shown: &Shown,
         playable: &Playable,
@@ -198,13 +198,15 @@ impl SamplePage {
     }
 }
 
-/// How the entry plays, worked out as the edit thread works it out for the engine, and the rates
-/// its file was loaded at, or why it can't be played.
+/// How the entry plays, worked out as the edit thread works it out for the engine, its freezes'
+/// render once it's in, and the rates its file was loaded at, or why it can't be played.
 fn playable(
     shown: &Shown,
     services: &mut Services,
 ) -> Option<(Playable, vt_model::samples::Rates)> {
-    let found = Playable::of(&shown.entry, &services.samples).zip(shown.frames.as_ref());
+    let key = vt_engine::published::render_key(services.song(), shown.number, &shown.entry);
+    let played = Playable::rendered(&shown.entry, &services.samples, key, None);
+    let found = played.zip(shown.frames.as_ref());
     match found {
         Some((playable, (_, rates))) => Some((playable, *rates)),
         None => {

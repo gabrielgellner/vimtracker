@@ -47,6 +47,9 @@ struct Job {
     context: RenderContext,
     rate: u32,
     cancel: Arc<AtomicBool>,
+    /// Whether it's the sample page's preview of a freeze not yet made, rather than an entry's
+    /// own render.
+    preview: bool,
 }
 
 /// Where a render came from.
@@ -104,6 +107,10 @@ pub struct Renderer {
     results: Option<Receiver<Rendered>>,
     /// The newest render asked for each entry and not in yet, with its cancel switch.
     waiting: HashMap<u8, (RenderKey, Arc<AtomicBool>)>,
+    /// The sample page's preview of a freeze not yet made, and not in yet, with its cancel
+    /// switch: one at a time, the newest winning, and apart from the entries' own, so an
+    /// entry's publish doesn't cancel it.
+    preview: Option<(RenderKey, Arc<AtomicBool>)>,
     /// Couldn't be made, so not asked for again.
     failed: HashSet<RenderKey>,
     /// The renders and compositions the pool holds, by when each was last used.
@@ -125,6 +132,7 @@ impl Renderer {
             requests: None,
             results: None,
             waiting: HashMap::new(),
+            preview: None,
             failed: HashSet::new(),
             tier: MemoryTier::default(),
             rendered: 0,
@@ -139,7 +147,14 @@ impl Renderer {
 
     /// Whether any render asked for is still on its way.
     pub fn is_waiting(&self) -> bool {
-        !self.waiting.is_empty()
+        !self.waiting.is_empty() || self.preview.is_some()
+    }
+
+    /// Whether the preview of this render is on its way.
+    pub fn is_previewing(&self, key: RenderKey) -> bool {
+        self.preview
+            .as_ref()
+            .is_some_and(|(waited, _)| *waited == key)
     }
 
     /// Whether an entry's render is on its way.
@@ -153,7 +168,33 @@ impl Renderer {
         if self.failed.contains(&job.key) {
             return;
         }
-        if let Some((key, cancel)) = self.waiting.get(&job.entry) {
+        if job.preview {
+            if let Some((key, cancel)) = &self.preview {
+                if *key == job.key {
+                    return;
+                }
+                cancel.store(true, Ordering::Relaxed);
+            }
+            self.preview = None;
+            if self
+                .waiting
+                .get(&job.entry)
+                .is_some_and(|(key, _)| *key == job.key)
+            {
+                return;
+            }
+        } else if self.is_previewing(job.key) {
+            // The freeze previewed is made: the preview on its way becomes the entry's render, so
+            // it's rendered once.
+            if let Some((_, cancel)) = self.waiting.get(&job.entry) {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            if let Some(preview) = self.preview.take() {
+                self.waiting.insert(job.entry, preview);
+            }
+            return;
+        }
+        if let Some((key, cancel)) = self.waiting.get(&job.entry).filter(|_| !job.preview) {
             if *key == job.key {
                 return;
             }
@@ -188,8 +229,13 @@ impl Renderer {
             requests
         });
         let (key, entry, cancel) = (job.key, job.entry, Arc::clone(&job.cancel));
+        let preview = job.preview;
         if requests.send(job).is_ok() {
-            self.waiting.insert(entry, (key, cancel));
+            if preview {
+                self.preview = Some((key, cancel));
+            } else {
+                self.waiting.insert(entry, (key, cancel));
+            }
         }
     }
 
@@ -224,10 +270,13 @@ impl Renderer {
             .waiting
             .get(&rendered.entry)
             .is_some_and(|(key, _)| *key == rendered.key);
-        if !newest {
+        if newest {
+            self.waiting.remove(&rendered.entry);
+        } else if self.is_previewing(rendered.key) {
+            self.preview = None;
+        } else {
             return;
         }
-        self.waiting.remove(&rendered.entry);
         match &rendered.result {
             Some((_, Made::Cached)) => self.cached += 1,
             Some((_, Made::Rendered)) => self.rendered += 1,
@@ -264,6 +313,7 @@ fn job_for(
         },
         rate,
         cancel: Arc::new(AtomicBool::new(false)),
+        preview: false,
     })
 }
 
@@ -357,6 +407,21 @@ impl Services {
                 }
             }
         }
+    }
+
+    /// Ask for the render of an entry as it would be with a freeze the sample page hasn't made
+    /// yet, to hear before it's kept: held in the pool and the renders folder as any render is,
+    /// so keeping the freeze then plays it at once, the same bytes. Gives its key, or none if it
+    /// has no sound to render.
+    pub(crate) fn preview_render(&mut self, number: u8, entry: &BankEntry) -> Option<RenderKey> {
+        let song = Arc::clone(self.song());
+        let key = render_key(&song, number, entry)?;
+        if self.samples.render(key).is_none() {
+            let mut job = job_for(&song, number, entry, &self.samples, self.rate)?;
+            job.preview = true;
+            self.renderer.want(job);
+        }
+        Some(key)
     }
 
     /// Take in the renders done in the background, and play with them.
@@ -511,6 +576,7 @@ impl Services {
             chain,
             range: None,
             tail_ms,
+            reverse: false,
         });
         self.apply(&Action::SetBankEntry {
             number,

@@ -166,6 +166,13 @@ pub enum Pick {
         control: crate::controls::Control,
         value: Option<i8>,
     },
+    /// A chain for `!` on the sample page to freeze a region through, from its first frame to one
+    /// past its last, with how far it reached for `.`.
+    FreezeChain {
+        region: (u64, u64),
+        reach: crate::pages::sample::cutting::Reach,
+        choice: crate::pages::sample::freezing::ChainChoice,
+    },
     /// Go to this track.
     Track(usize),
     /// One of the choices of a setting the track page describes, for a track, by its place in

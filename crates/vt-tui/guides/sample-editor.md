@@ -159,7 +159,7 @@ The file itself never changes, and `u` takes each edit back.
 | `d'a` `y'a` | Cut or copy from here up to the slice `a` names |
 | `dw` `d$` `dj` | From the cursor to where the motion lands |
 | `~` | With a selection, turn it round |
-| `.` | Do the last cut, paste or turn again at the cursor |
+| `.` | Do the last cut, paste, turn or freeze again at the cursor |
 
 What's cut or copied from whole slices, with `V`, `dd` or `d'a`, pastes after or
 before the slice the cursor is in, as Vim pastes lines, and brings its slices
@@ -175,6 +175,60 @@ track's sample stitches the two files into one sample. `:bank dup` makes a copy
 of the track's sample, over the same file, and the track plays the copy, to cut
 up while the first stays as it was. A sample stitched from several files has no
 `:sample default`; `:kit save` keeps it instead.
+
+## Freezing a region through effects
+
+`!` runs part of the sample through effects and plays what comes out, as Vim's
+`!` filters text through a program: a bitcrushed hit, a reverbed tail, a
+reversed swell. Nothing is written: the sample keeps the effects as they were
+set, and the sound is rendered in the background into the render cache, as
+`:freeze` does for the whole sample (see the **Sounds, samples and kits** guide).
+
+| Keys | Freezes |
+|---|---|
+| `!` | The selection, from `v` or `V` |
+| `!!` | The slice here; with a count, so many |
+| `!'a` | From here up to the slice `a` names |
+| `!w` `!$` `!j` | From the cursor to where the motion lands |
+
+`!` lists what to run it through, as `K` lists a slot's effects: first the
+track's own slots, all that hold an effect, in order, then every effect under
+its group, as a slot starts it. Typing searches the list. Choosing one opens the
+freeze's strip where the settings rows are, and the badge says `FREEZE`:
+
+| Keys | On the strip |
+|---|---|
+| `h` `l` | The setting before or after; `0` `$` the first or last |
+| `=` `-` `+` `_` | Change it a small or a large step |
+| `x` | Put it back as it starts |
+| `;` | Hear the region through the chain, with its tail |
+| `Enter` | Keep the freeze |
+| `K` | Another chain, keeping the rest |
+| `Esc` | Leave, keeping nothing |
+
+The strip's settings are `Reverse`, which turns the region round before the
+effects, so a reverb swells into the sound rather than out of it, `Tail`, how
+long the effects ring on after the region, 1000 ms to start with, and then each
+effect's own. The render starts as the strip opens and again as each setting
+changes, and the strip says `rendered` once it's in, so `;` plays at once.
+`Enter` keeps the render `;` played, so the freeze plays straight away, and `u`
+takes it back.
+
+A frozen region is marked in pale blue behind the ruler, and the region on an
+open strip in grey, as a selection is.
+
+| Keys | Does |
+|---|---|
+| `g d` | Open the freeze under the cursor on the strip, to change it |
+| `g x` | Take the freeze under the cursor away |
+| `.` | Freeze as far again from the cursor, through the same chain |
+
+`g d` opens the freeze as it was kept; `Enter` keeps the changes, rendering it
+again, and `Esc` leaves it as it was. `:unfreeze` on this page takes the freeze
+under the cursor away, as `g x` does, or the last one if the cursor is on none.
+Freezes can overlap: the newest is on top, and `g d` and `g x` find it first.
+`;` and the pads play the frozen sound once it's rendered; the waveform still
+draws the sample as it is.
 
 ## Recording
 
@@ -244,6 +298,7 @@ under it says what the keys do there until something else is said.
 | `SAMPLE` | The waveform: `h` and `l` move the cursor | |
 | `PADS` | `i`'s pads: `h` `j` `k` play slices, not move | `Esc` |
 | `SETTINGS` | `K`'s focus: `h` `l` go along the settings | `Esc` |
+| `FREEZE` | `!`'s strip: `h` `l` go along the freeze's settings | `Enter` or `Esc` |
 | `VISUAL` | `v`'s selection | `v` or `Esc` |
 | `V-SLICE` | `V`'s selection of whole slices | `V` or `Esc` |
 

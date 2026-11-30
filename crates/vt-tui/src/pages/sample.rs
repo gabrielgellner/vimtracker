@@ -20,6 +20,7 @@
 pub(crate) mod auditioning;
 pub mod cutting;
 pub mod draw;
+pub mod freezing;
 pub(crate) mod marking;
 pub(crate) mod placing;
 pub(crate) mod points;
@@ -131,6 +132,13 @@ pub enum SampleKey {
     Reverse,
     /// `P`: paste before the cursor, or before the slice, as `p` pastes after.
     PasteBefore,
+    /// `!`: the selection, or then a motion, through a chain, as a freeze, as Vim's `!` filters
+    /// text through a program.
+    Freeze,
+    /// `g d` on a frozen region: its freeze on the strip, to change.
+    EditFreeze,
+    /// `g x` on a frozen region: its freeze taken away.
+    Unfreeze,
 }
 
 /// The sample page as a component: where it is, kept while other views are shown, and started
@@ -192,6 +200,10 @@ pub struct SamplePage {
     pub clips: std::collections::BTreeMap<char, cutting::Clip>,
     /// The last change to a timeline, for `.`.
     pub(crate) last_change: Option<cutting::TimelineChange>,
+    /// The strip of a freeze's settings, while `!`'s pick or `g d` has it open.
+    pub freeze: Option<freezing::FreezeStrip>,
+    /// What the last freeze `!` made ran through, for `.` to freeze through again.
+    pub(crate) last_freeze: Option<freezing::FreezeSpec>,
     /// The setting the settings rows have the focus on, if they have it rather than the waveform.
     pub setting: Option<SampleSetting>,
     /// The ids of the pictures of the waveform and its overview, for the drawing to put
@@ -236,6 +248,8 @@ impl Default for SamplePage {
             register: None,
             clips: std::collections::BTreeMap::new(),
             last_change: None,
+            freeze: None,
+            last_freeze: None,
             setting: None,
             images: PanelIds::default(),
         }
@@ -518,6 +532,7 @@ impl SamplePage {
         self.slice_edges = None;
         self.operator = None;
         self.setting = None;
+        self.freeze = None;
         self.cursor = shown
             .entry
             .edit
@@ -725,12 +740,14 @@ impl SamplePage {
     /// The page's own modes, as the status line's badge names them: `PADS` for the keys mode,
     /// `VISUAL` while selecting, and `SETTINGS` with the focus on the settings rows, where `h` and
     /// `l` go along the rows rather than the waveform. None on the waveform, or off the page.
-    pub(crate) fn badge(&self, view: View, mode: Mode) -> Option<&'static str> {
+    pub fn badge(&self, view: View, mode: Mode) -> Option<&'static str> {
         if view != View::Sample {
             return None;
         }
         if mode == Mode::Keys {
             Some("PADS")
+        } else if self.freeze.is_some() {
+            Some("FREEZE")
         } else if self.linewise() {
             Some("V-SLICE")
         } else if self.anchor.is_some() {
@@ -746,6 +763,13 @@ impl SamplePage {
     pub(crate) fn settle_on(&mut self, shown: &Shown) {
         if self.shown != Some(shown.key()) {
             self.start_on(shown);
+        }
+        if self
+            .freeze
+            .as_ref()
+            .is_some_and(|strip| strip.number != shown.number)
+        {
+            self.freeze = None;
         }
         if self.slice_edges.is_some() {
             self.slice_edges = Some(shown.slice_edges());
@@ -818,6 +842,11 @@ impl SamplePage {
         let length = shown.length();
         let beat = beat_frames(shown.rate(), services.song().millibpm);
         let (repeating, now) = (services.repeating, services.now);
+        // With a freeze's strip open, `h` and `l` go along its settings, `;` hears it and
+        // `Enter` keeps it.
+        if let Some(outcome) = self.strip_key(cmd, times, shown, services) {
+            return outcome;
+        }
         // With the focus on the settings rows, `h` and `l` go along them and the keys that change
         // values change the setting rather than a point.
         if let Some(setting) = self.setting {
@@ -1113,8 +1142,10 @@ impl SamplePage {
                 self.change_setting(shown, SampleSetting::Gain, up, false, times, services);
             }
             SampleKey::Reverse => self.reverse_here(shown, services),
-            // `P` is a paste, which `timeline_key` takes before it comes here.
-            SampleKey::PasteBefore => {}
+            SampleKey::EditFreeze => return self.open_freeze(shown, services),
+            SampleKey::Unfreeze => self.unfreeze_here(shown, services),
+            // `P` is a paste and `!` an operator, which `timeline_key` takes before they come here.
+            SampleKey::PasteBefore | SampleKey::Freeze => {}
             SampleKey::CursorMiddle => {
                 self.middle_on_cursor();
                 self.clamp_view(length);
@@ -1397,7 +1428,7 @@ impl Page for SamplePage {
         (
             ".",
             Cmd::Repeat,
-            "Do the last cut, paste or reverse again here",
+            "Do the last cut, paste, reverse or freeze again here",
         ),
         (
             "o",
@@ -1418,6 +1449,21 @@ impl Page for SamplePage {
             "~",
             Cmd::Sample(SampleKey::Reverse),
             "Reverse the slice, or turn the selection round",
+        ),
+        (
+            "!",
+            Cmd::Sample(SampleKey::Freeze),
+            "Freeze the selection through a chain, or then a motion: !! the slice",
+        ),
+        (
+            "g d",
+            Cmd::Sample(SampleKey::EditFreeze),
+            "Open the freeze here, to change its chain",
+        ),
+        (
+            "g x",
+            Cmd::Sample(SampleKey::Unfreeze),
+            "Unfreeze here: take the freeze away",
         ),
         (
             "R",
@@ -1453,6 +1499,7 @@ impl Page for SamplePage {
                     };
                     return Outcome::Open(Box::new(picker));
                 }
+                Cmd::Audition if self.freeze.is_some() => self.hear_freeze(&shown, services),
                 Cmd::Audition => match self.selection() {
                     Some(selected) => self.audition_frames(&shown, selected, services),
                     None => self.audition_slice(&shown, services),
@@ -1478,6 +1525,9 @@ impl Page for SamplePage {
     }
 
     fn column(&self, _ctx: &Ctx) -> String {
+        if let Some(strip) = &self.freeze {
+            return format!("Freeze: {}", strip.field_text(strip.focused()).0);
+        }
         match self.setting {
             Some(setting) => format!("Sample: {}", setting.name()),
             None => "Sample".to_owned(),
@@ -1492,20 +1542,23 @@ impl Page for SamplePage {
             return Some(self.pads_hint(&shown));
         }
         if let Some(op) = self.operator_pending() {
-            let key = if op == cutting::SampleOp::Cut {
-                'd'
-            } else {
-                'y'
-            };
+            let key = op.key();
             return Some(format!(
                 "{key}: {key} again for the slice, a motion to where it goes, ' and a letter up to \
                  that slice; Esc cancels"
             ));
         }
+        if let Some(strip) = &self.freeze {
+            let (name, _) = strip.field_text(strip.focused());
+            return Some(format!(
+                "{name}: ; hears the freeze, Enter keeps it, h l go along, = - + _ change, x puts \
+                 back, K another chain; Esc leaves it as it was"
+            ));
+        }
         if self.anchor.is_some() {
             return Some(
                 "; plays the selection, d cuts it, y copies it, p pastes over it, ~ turns it \
-                 round, o goes to its other end; v or Esc ends it"
+                 round, ! freezes it, o goes to its other end; v or Esc ends it"
                     .to_owned(),
             );
         }

@@ -19,6 +19,7 @@ use ratatui::widgets::{Paragraph, Widget};
 use crate::graphics;
 use crate::input::mode::{Mode, View};
 use crate::pages::Ctx;
+use crate::pages::sample::freezing::{FreezeStrip, StripField};
 use crate::pages::sample::placing::{Edge, Point};
 use crate::pages::sample::settings::SampleSetting;
 use crate::pages::sample::wave::{
@@ -396,8 +397,18 @@ fn draw_whole(buffer: &mut Buffer, page: Rect, state: &SamplePage, ctx: &Ctx, sh
             buffer[(MARGIN + column as u16, y)].set_bg(theme::SURFACE0);
         }
     }
-    settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
-    slice_settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
+    // A freeze's strip, while it's open, in place of the settings rows.
+    match &state.freeze {
+        Some(strip) => {
+            let width = usize::from(page.width - 2 * MARGIN);
+            strip_heading(strip, ctx, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
+            strip_fields(strip, width).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
+        }
+        None => {
+            settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
+            slice_settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
+        }
+    }
     cursor_line(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 4), buffer);
 }
 
@@ -411,6 +422,128 @@ pub fn cursor_column() -> Color {
 /// as the cursor's column is.
 pub fn playhead_column() -> Color {
     theme::dimmed(theme::GREEN)
+}
+
+/// What marks a frozen region, behind the ruler's columns over it and on the strip: the colour
+/// of ice, which nothing else on the page has.
+pub const FROZEN_COLOR: Color = theme::SKY;
+
+/// The ruler's columns a stretch of frames covers, of those in view.
+fn columns_over(state: &SamplePage, frames: std::ops::Range<u64>) -> std::ops::Range<usize> {
+    if frames.is_empty() {
+        return 0..0;
+    }
+    let first = state.column_of(frames.start).saturating_sub(state.column);
+    let last = state.column_of(frames.end - 1).checked_sub(state.column);
+    match last {
+        Some(last) => (first as usize).min(state.columns)..(last as usize + 1).min(state.columns),
+        None => 0..0,
+    }
+}
+
+/// The background of each of the ruler's columns: frozen regions' set-back ice, and the region a
+/// freeze's strip has open, not yet kept, as a selection's grey.
+fn ruler_backgrounds(state: &SamplePage, shown: &Shown) -> Vec<Option<Color>> {
+    let mut backgrounds = vec![None; state.columns];
+    let whole = 0..shown.length();
+    for step in &shown.entry.edit.recipe.steps {
+        let frames = step
+            .range()
+            .map_or(whole.clone(), |range| range.start..range.end);
+        for at in columns_over(state, frames) {
+            backgrounds[at] = Some(theme::dimmed(FROZEN_COLOR));
+        }
+    }
+    if let Some(strip) = state
+        .freeze
+        .as_ref()
+        .filter(|strip| strip.editing.is_none())
+    {
+        let frames = strip.range.map_or(whole, |range| range.start..range.end);
+        for at in columns_over(state, frames) {
+            backgrounds[at] = Some(theme::SURFACE1);
+        }
+    }
+    backgrounds
+}
+
+/// The strip's first row: the region, the chain it goes through, and whether its render is in.
+fn strip_heading(strip: &FreezeStrip, ctx: &Ctx, shown: &Shown) -> Line<'static> {
+    let rate = shown.rate();
+    let region = match strip.range {
+        Some(range) => format!(
+            " {} from {}",
+            time(range.end - range.start, rate),
+            time(range.start, rate)
+        ),
+        None => " the whole sample".to_owned(),
+    };
+    let heading = if strip.editing.is_some() {
+        "Frozen"
+    } else {
+        "Freeze"
+    };
+    let mut spans = vec![
+        Span::styled(heading, Style::new().fg(FROZEN_COLOR)),
+        Span::raw(region),
+        Span::raw(format!("   through {}", strip.spec.names())),
+    ];
+    let state = match ctx.rendered(shown.number, &strip.entry(shown)) {
+        Some(true) => "   rendered: ; hears it, Enter keeps it".to_owned(),
+        _ => format!("   {} rendering", crate::widgets::glyphs::WAITING),
+    };
+    spans.push(Span::styled(state, theme::dim()));
+    Line::from(spans)
+}
+
+/// The strip's second row: `Reverse`, `Tail` and each effect's settings, the focused one in the
+/// cursor's colours, as far along as the focus is.
+fn strip_fields(strip: &FreezeStrip, width: usize) -> Line<'static> {
+    let focused = strip.focus.min(strip.fields().len() - 1);
+    // Each setting as its spans, with the effect's name before its first.
+    let mut pieces: Vec<Vec<Span<'static>>> = Vec::new();
+    let mut slot_shown = None;
+    for (at, field) in strip.fields().into_iter().enumerate() {
+        let mut spans = Vec::new();
+        if let StripField::Param { slot, .. } = field
+            && slot_shown != Some(slot)
+        {
+            slot_shown = Some(slot);
+            spans.push(Span::styled(
+                format!("│ {}  ", strip.spec.chain[slot].name()),
+                Style::new().fg(FROZEN_COLOR),
+            ));
+        }
+        let (name, value) = strip.field_text(field);
+        spans.push(Span::raw(format!("{name} ")));
+        let style = if at == focused {
+            theme::cursor(Mode::Normal)
+        } else {
+            Style::new()
+        };
+        spans.push(Span::styled(value, style));
+        spans.push(Span::raw("   "));
+        pieces.push(spans);
+    }
+    let widths: Vec<usize> = pieces
+        .iter()
+        .map(|spans| spans.iter().map(|span| span.content.chars().count()).sum())
+        .collect();
+    // From the first setting that leaves the focused one in view.
+    let mut first = 0;
+    while first < focused && widths[first..=focused].iter().sum::<usize>() > width {
+        first += 1;
+    }
+    let mut used = 0;
+    let mut spans = Vec::new();
+    for (piece, piece_width) in pieces.into_iter().zip(widths).skip(first) {
+        if used + piece_width > width {
+            break;
+        }
+        used += piece_width;
+        spans.extend(piece);
+    }
+    Line::from(spans)
 }
 
 /// The ruler: each point's mark in its colour, over the column it's in, each slice's number in
@@ -523,10 +656,18 @@ fn ruler(state: &SamplePage, ctx: &Ctx, shown: &Shown) -> Line<'static> {
         }
         tick += 1.0;
     }
+    let backgrounds = ruler_backgrounds(state, shown);
     Line::from(
         cells
             .into_iter()
-            .map(|(c, style)| Span::styled(c.to_string(), style))
+            .zip(backgrounds)
+            .map(|((c, style), background)| {
+                let style = match background {
+                    Some(color) => style.bg(color),
+                    None => style,
+                };
+                Span::styled(c.to_string(), style)
+            })
             .collect::<Vec<_>>(),
     )
 }

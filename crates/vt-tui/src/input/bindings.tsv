@@ -753,11 +753,14 @@ Sample	d	Operator(Clear)	Cut the selection, or then a motion: dd the slice, d'a 
 Sample	y	Operator(Copy)	Copy the selection, or then a motion: yy the slice, y'a up to a's
 Sample	p	Paste	Paste after the cursor or slice, or over the selection
 Sample	P	Sample(PasteBefore)	Paste before the cursor or slice, or over the selection
-Sample	.	Repeat	Do the last cut, paste or reverse again here
+Sample	.	Repeat	Do the last cut, paste, reverse or freeze again here
 Sample	o	Sample(OtherEnd)	To the selection's other end
 Sample	>	Sample(GainUp)	The slice's gain up a dB
 Sample	<	Sample(GainDown)	The slice's gain down a dB
 Sample	~	Sample(Reverse)	Reverse the slice, or turn the selection round
+Sample	!	Sample(Freeze)	Freeze the selection through a chain, or then a motion: !! the slice
+Sample	g d	Sample(EditFreeze)	Open the freeze here, to change its chain
+Sample	g x	Sample(Unfreeze)	Unfreeze here: take the freeze away
 Sample	R	ToggleSampling	Record into a new sample, as Space R, and show it once done
 Sample	K	PickValue	Choose a setting to change, or list its values
 Sample	u	Undo	Undo
@@ -869,11 +872,14 @@ SampleVisual	d	Operator(Clear)	Cut the selection, or then a motion: dd the slice
 SampleVisual	y	Operator(Copy)	Copy the selection, or then a motion: yy the slice, y'a up to a's
 SampleVisual	p	Paste	Paste after the cursor or slice, or over the selection
 SampleVisual	P	Sample(PasteBefore)	Paste before the cursor or slice, or over the selection
-SampleVisual	.	Repeat	Do the last cut, paste or reverse again here
+SampleVisual	.	Repeat	Do the last cut, paste, reverse or freeze again here
 SampleVisual	o	Sample(OtherEnd)	To the selection's other end
 SampleVisual	>	Sample(GainUp)	The slice's gain up a dB
 SampleVisual	<	Sample(GainDown)	The slice's gain down a dB
 SampleVisual	~	Sample(Reverse)	Reverse the slice, or turn the selection round
+SampleVisual	!	Sample(Freeze)	Freeze the selection through a chain, or then a motion: !! the slice
+SampleVisual	g d	Sample(EditFreeze)	Open the freeze here, to change its chain
+SampleVisual	g x	Sample(Unfreeze)	Unfreeze here: take the freeze away
 SampleVisual	R	ToggleSampling	Record into a new sample, as Space R, and show it once done
 SampleVisual	K	PickValue	Choose a setting to change, or list its values
 SampleVisual	i s	Sample(ThisSound)	This sound, from its start to where it decays
