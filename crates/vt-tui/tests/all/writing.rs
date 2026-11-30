@@ -143,6 +143,7 @@ fn frozen(entry: &mut BankEntry) {
         chain: vec![crushed()],
         range: None,
         tail_ms: 50,
+        reverse: false,
     });
 }
 
