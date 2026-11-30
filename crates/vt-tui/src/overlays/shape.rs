@@ -635,11 +635,11 @@ impl Services {
     }
 
     /// What a selection shapes on each track it covers, or why it shapes nothing. A track whose
-    /// rows have nothing to shape is passed over. An empty FX column on any of them waits for
-    /// its command.
+    /// rows have nothing to shape is passed over, as is one not among `only`, where it's given.
+    /// An empty FX column on any of them waits for its command.
     fn shape_parts(
         &self,
-        selection: Selection,
+        (selection, only): (Selection, Option<&[usize]>),
         field: Field,
         command: Option<FxCommand>,
         view: View,
@@ -660,7 +660,8 @@ impl Services {
             .iter()
             .enumerate()
             .take(selection.tracks.last + 1)
-            .skip(selection.tracks.first);
+            .skip(selection.tracks.first)
+            .filter(|(track, _)| only.is_none_or(|only| only.contains(track)));
         for (track, sound) in covered {
             let Some((phrase, range)) = self.place_on(track, selection.range, view) else {
                 continue;
@@ -921,7 +922,19 @@ impl ShapePanel {
         services: &mut Services,
         view: View,
     ) -> Result<Self, Refusal> {
-        let parts = services.shape_parts(selection, field, command, view)?;
+        Self::new_on((selection, None), field, command, services, view)
+    }
+
+    /// The panel a selection opens on only some of the tracks it covers, where `only` names
+    /// them: a group's named drums, which needn't be side by side (decision 484).
+    fn new_on(
+        (selection, only): (Selection, Option<&[usize]>),
+        field: Field,
+        command: Option<FxCommand>,
+        services: &mut Services,
+        view: View,
+    ) -> Result<Self, Refusal> {
+        let parts = services.shape_parts((selection, only), field, command, view)?;
         let base = Arc::clone(services.song());
         let first = parts[0];
         let steps = base.tracks[first.track]
@@ -1027,15 +1040,28 @@ impl ShapePanel {
     /// The panel `!` opens (decision 474): a `Mini` on the selection's column, at the `Step` a
     /// pattern was last given, counted from the phrase's row 00, with its buffer open on `text`,
     /// typing at its end, or on nothing typed yet. Across a group's tracks, a kit line, refused
-    /// as `S` refuses one.
+    /// as `S` refuses one; and `kit`, with no rows selected, on the Note column of a named drum
+    /// of a group with two or more, a kit line across the group's named drums (decision 484).
     fn pattern(
-        selection: Selection,
+        mut selection: Selection,
         (field, command): (Field, Option<FxCommand>),
         services: &mut Services,
-        (view, selected): (View, bool),
+        (view, selected, kit): (View, bool, bool),
         text: &str,
     ) -> Result<Self, Refusal> {
-        let mut panel = Self::new(selection, field, command, services, view)?;
+        let drums = (kit && !selected && field == Field::Note)
+            .then(|| kit_drums(services.song(), selection.tracks.first))
+            .flatten();
+        if let Some(drums) = &drums {
+            selection.tracks = TrackSpan::between(drums[0], drums[drums.len() - 1]);
+        }
+        let mut panel = Self::new_on(
+            (selection, drums.as_deref()),
+            field,
+            command,
+            services,
+            view,
+        )?;
         let first = panel.parts[0];
         let rows = panel
             .base
@@ -1109,7 +1135,7 @@ impl App {
             }
             Some((selection, field, Opens::Pattern { selected })) => {
                 let text = std::mem::take(&mut self.overlays.pattern_text);
-                self.open_pattern_on(selection, (field, Some(command)), selected, &text);
+                self.open_pattern_on(selection, (field, Some(command)), (selected, false), &text);
             }
             None => {}
         }
@@ -1159,11 +1185,13 @@ impl App {
 
     /// `!` (decision 474): a pattern's buffer on the cursor's column, on the rows selected or
     /// on every row of the phrase, opened on nothing typed yet. On the tracks of a `W`
-    /// selection, a pattern on each, or across a group's tracks a kit line.
+    /// selection, a pattern on each, or across a group's tracks a kit line. With no rows
+    /// selected, on a named drum of a group with two or more, a kit line across them
+    /// (decision 484).
     pub(crate) fn open_pattern(&mut self) {
         if let Some((selection, selected)) = self.pattern_rows() {
             let field = self.services.cursor.field;
-            self.open_pattern_on(selection, (field, None), selected, "");
+            self.open_pattern_on(selection, (field, None), (selected, true), "");
         }
     }
 
@@ -1205,12 +1233,12 @@ impl App {
 
     /// `.` after a pattern (decision 474): the same line, at the same `Step`, on the cursor's
     /// column, on the rows selected or every row, kept as it was, plain or live; or where it
-    /// doesn't read on this column, why. An empty FX column takes the command it wrote.
+    /// doesn't read on this column, why. An empty FX column takes the command it wrote. A kit
+    /// line, `kit`, goes across the group's named drums again where no rows are selected.
     pub(crate) fn repeat_pattern(
         &mut self,
         text: &str,
-        step: u8,
-        live: bool,
+        (step, live, kit): (u8, bool, bool),
         command: Option<FxCommand>,
     ) {
         let Some((selection, selected)) = self.pattern_rows() else {
@@ -1224,7 +1252,7 @@ impl App {
             )
         });
         self.services.live.pattern_step = step;
-        if !self.open_pattern_on(selection, (field, command), selected, text) {
+        if !self.open_pattern_on(selection, (field, command), (selected, kit), text) {
             return;
         }
         let Some(mut panel) = self.overlays.shape.take() else {
@@ -1254,14 +1282,14 @@ impl App {
         &mut self,
         selection: Selection,
         (field, command): (Field, Option<FxCommand>),
-        selected: bool,
+        (selected, kit): (bool, bool),
         text: &str,
     ) -> bool {
         let opened = ShapePanel::pattern(
             selection,
             (field, command),
             &mut self.services,
-            (self.modes.view, selected),
+            (self.modes.view, selected, kit),
             text,
         );
         let panel = match opened {
@@ -1736,36 +1764,20 @@ impl ShapePanel {
         }
     }
 
-    /// The group the pattern's one track is a drum of, and its drums' names, where it's a pattern
-    /// on one track's Note column whose group has two or more named tracks, as a kit line would
-    /// span: for the status line to say how to enter one across them (decision 483).
-    fn kit_drums(&self, services: &Services) -> Option<(u8, Vec<String>)> {
-        let part = self.parts.first()?;
-        let alone = self.parts.iter().all(|other| other.track == part.track);
-        if self.pattern.is_none()
-            || self.shape.kit.is_some()
-            || !alone
-            || !matches!(part.column, ShapeColumn::Note { .. })
-        {
-            return None;
+    /// What the status line adds while a kit line plain `!` opened on one drum is still empty:
+    /// that it's one, and how to have that drum's notes alone (decision 484).
+    fn kit_said(&self, text: &str) -> String {
+        let plain = self
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| !pattern.selected);
+        match self.shape.kit {
+            Some(kit) if plain && text.trim().is_empty() => format!(
+                ". A kit line across G{}'s drums: vG then ! for this drum's notes alone",
+                kit.group
+            ),
+            _ => String::new(),
         }
-        let song = services.song();
-        let group = song.tracks.get(part.track)?.group?;
-        let names: Vec<String> = song
-            .tracks
-            .iter()
-            .filter(|track| track.group == Some(group) && !track.name.trim().is_empty())
-            .map(|track| track.name.trim().to_lowercase())
-            .collect();
-        (names.len() >= 2).then_some((group, names))
-    }
-
-    /// Whether the word where a pattern's text stops reading is the name of a drum of the group
-    /// its one track is in, typed as a kit line's hit would be.
-    fn names_a_drum(&self, text: &str, at: usize, services: &Services) -> bool {
-        let word = word_at(text, at).to_lowercase();
-        self.kit_drums(services)
-            .is_some_and(|(_, names)| names.contains(&word))
     }
 
     /// Where a `Mini`'s `?` on the Note column lands on a row with no FX slot free for its `CHA`,
@@ -2279,20 +2291,9 @@ impl ShapePanel {
                     }
                     _ => String::new(),
                 };
-                let kit = match (field.text().trim().is_empty(), self.kit_drums(services)) {
-                    (true, Some((group, _))) => format!(
-                        ". On a drum of G{group}: v and W select its drums, then !, for a kit line"
-                    ),
-                    _ => String::new(),
-                };
-                format!("{after}K lists what can go here, Ctrl-n completes a word{kit}")
-            }
-            // A drum's name typed on one drum's pattern: say how to enter it across the group.
-            (Some(bad), _) if self.names_a_drum(field.text(), bad.at, services) => {
-                let word = word_at(field.text(), bad.at);
                 format!(
-                    "{word} is a drum's name: for a kit line, select the drums with v and W, \
-                     then !. Esc puts it back"
+                    "{after}K lists what can go here, Ctrl-n completes a word{}",
+                    self.kit_said(field.text())
                 )
             }
             (Some(bad), _) => format!(
@@ -2451,11 +2452,19 @@ impl App {
     }
 }
 
-/// The word of a text at a byte, up to the next space, bracket, mark or `|`: a hit's own text.
-fn word_at(text: &str, at: usize) -> &str {
-    let rest = text.get(at..).unwrap_or_default();
-    let end = rest
-        .find(|c: char| c.is_whitespace() || "[]<>(),|*!@?".contains(c))
-        .unwrap_or(rest.len());
-    &rest[..end]
+/// The named drums of the group a named track is a drum of, in order, where it has two or more:
+/// the tracks plain `!` on its Note column spans with a kit line, side by side or not, passing
+/// over its unnamed tracks (decisions 483 and 484).
+fn kit_drums(song: &Song, track: usize) -> Option<Vec<usize>> {
+    let named = |track: &Track| !track.name.trim().is_empty();
+    let own = song.tracks.get(track)?;
+    let group = own.group.filter(|_| named(own))?;
+    let drums: Vec<usize> = song
+        .tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, other)| other.is_sound() && other.group == Some(group) && named(other))
+        .map(|(index, _)| index)
+        .collect();
+    (drums.len() >= 2).then_some(drums)
 }

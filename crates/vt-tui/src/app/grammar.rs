@@ -88,11 +88,13 @@ pub(crate) enum Change {
         tracks: usize,
     },
     /// A pattern entered with `!` (decision 474): its line as typed, `x` and all, its `Step`,
-    /// whether `L` kept it live, and on an empty FX column the command it wrote.
+    /// whether `L` kept it live, whether it was a kit line, and on an empty FX column the
+    /// command it wrote.
     Pattern {
         text: Box<str>,
         step: u8,
         live: bool,
+        kit: bool,
         command: Option<FxCommand>,
     },
     /// A field replaced, with the step that holds its new value.
@@ -1005,8 +1007,9 @@ impl App {
                 text,
                 step,
                 live,
+                kit,
                 command,
-            } => self.repeat_pattern(text, *step, *live, *command),
+            } => self.repeat_pattern(text, (*step, *live, *kit), *command),
             // `x` on a value's fine digits sets them back to 00, and keeps the value.
             Change::ClearField
                 if !self.modes.mode.is_visual()
@@ -1219,10 +1222,11 @@ impl App {
             text,
             step,
             live,
+            kit,
             command,
         } = change
         {
-            self.repeat_pattern(&text, step, live, command);
+            self.repeat_pattern(&text, (step, live, kit), command);
             return;
         }
         if self.modes.mode.is_visual() {
@@ -1324,6 +1328,7 @@ impl App {
                 text: pattern.typed.as_str().into(),
                 step: panel.shape.mini.step,
                 live: panel.kept_live,
+                kit: panel.shape.kit.is_some(),
                 command: match panel.column {
                     ShapeColumn::Fx { command, .. } => Some(command),
                     _ => None,
