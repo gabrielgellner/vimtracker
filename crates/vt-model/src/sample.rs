@@ -97,31 +97,10 @@ pub fn load_sample_with_info(
     path: &Path,
     rate: u32,
 ) -> Result<(SampleData, SampleInfo), SampleError> {
-    let name = || path.display().to_string();
-    let decoded = decode_sample(path)?;
-    let info = decoded.info();
-    let Decoded {
-        samples,
-        channels,
-        rate: file_rate,
-    } = decoded;
-    let stereo: Vec<f32> = if channels == 1 {
-        samples.iter().flat_map(|s| [*s, *s]).collect()
-    } else {
-        samples
-    };
-    let converted = if file_rate == rate {
-        stereo
-    } else {
-        resample(&stereo, file_rate, rate).map_err(|detail| SampleError::Resample {
-            path: name(),
-            detail,
-        })?
-    };
-    let sample = SampleData {
-        frames: converted.as_chunks::<2>().0.to_vec(),
-    };
-    Ok((sample, info))
+    let mut decoder = crate::decoding::Decoder::open(path, rate)?;
+    let mut frames = Vec::with_capacity(decoder.length().unwrap_or(0) as usize);
+    while !decoder.next(&mut frames, 1 << 16)? {}
+    Ok((SampleData { frames }, decoder.info()))
 }
 
 /// Read a WAV, AIFF or FLAC file as it is, at its own rate and with its own channels, as

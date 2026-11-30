@@ -238,7 +238,7 @@ fn a_pending_render_is_marked_in_the_bank_list_and_on_the_sound_page() {
 #[test]
 fn the_memory_budget_lets_go_of_old_renders_and_never_the_songs() {
     let (mut app, mut realtime) = app(song(false), None);
-    app.services.settings.render_memory_mb = 0;
+    app.services.settings.memory_mb = 0;
     command(&mut app, "freeze");
     app.services.finish_renders();
     let entry = |app: &App| app.song().bank.get(1).unwrap().clone();

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::bank::{ContentHash, SampleEdit, Segment, Source};
 use crate::insert::Insert;
 use crate::sample::SampleData;
+use crate::samples::SampleId;
 
 /// Bumped whenever a step's DSP changes what it renders, so a render made before is made again
 /// rather than reused.
@@ -281,16 +282,47 @@ pub fn trim_renders(folder: &Path, limit: u64) -> usize {
     removed
 }
 
-/// What the pool holds that it can let go of and make again: a recipe's render, or a timeline's
-/// composition, by the hash its path in the pool is made from.
+/// What the pool holds that it can let go of and make again: a recipe's render, a timeline's
+/// composition, by the hash its path in the pool is made from, or a file's decoded frames, by
+/// their ID in the pool (#287).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Remade {
     Render(RenderKey),
     Composed(ContentHash),
+    Decoded(SampleId),
 }
 
-/// The renders and compositions held in memory, by how recently each was played or asked for, for
-/// keeping them within a budget. Those the song plays are pinned, and never let go of.
+/// What it costs to make a sound again, which is the order the memory budget lets go in, the
+/// cheapest first, as the Deluge steals from its queues: another song's data before the current
+/// song's, and its percussive cache, much work to make again, last (#287).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Cost {
+    /// Nothing in the song or its undo history refers to it: another project's, or a sound the
+    /// song has left behind.
+    Unused,
+    /// A cheap render: a timeline's composition, a copy of its files' frames with a crossfade at
+    /// each join.
+    Cheap,
+    /// A file's frames, which can be decoded from it again.
+    Decoded,
+    /// An expensive render: a recipe's, which runs a chain of effects over the whole sound.
+    Expensive,
+}
+
+impl Remade {
+    /// What it costs to make again, if the song refers to it.
+    pub fn cost(self) -> Cost {
+        match self {
+            Self::Composed(_) => Cost::Cheap,
+            Self::Decoded(_) => Cost::Decoded,
+            Self::Render(_) => Cost::Expensive,
+        }
+    }
+}
+
+/// The renders, compositions and decoded files held in memory, by how recently each was played or
+/// asked for, for keeping them within one budget. Those the song plays are pinned, and never let
+/// go of.
 #[derive(Debug, Clone, Default)]
 pub struct MemoryTier {
     held: HashMap<Remade, Held>,
@@ -333,25 +365,37 @@ impl MemoryTier {
         self.held.keys().copied()
     }
 
-    /// The sounds to let go of to come within `limit` bytes, used longest ago first: never one
-    /// pinned, and never one `kept` says can't go yet, as a voice is still playing it. The pinned
-    /// alone can be over the limit, and then they're all that's left.
+    /// The sounds to let go of to come within `limit` bytes: the cheapest to make again first,
+    /// what `unused` says nothing refers to before all else, and in each class the one used
+    /// longest ago first. Never one pinned, and never one `kept` says can't go yet, as a voice is
+    /// still playing it. The pinned alone can be over the limit, and then they're all that's left.
     pub fn over(
         &self,
         limit: u64,
         pinned: &HashSet<Remade>,
         kept: impl Fn(Remade) -> bool,
+        unused: impl Fn(Remade) -> bool,
     ) -> Vec<Remade> {
         let mut total = self.bytes();
-        let mut loose: Vec<(u64, Remade, u64)> = self
+        if total <= limit {
+            return Vec::new();
+        }
+        let mut loose: Vec<(Cost, u64, Remade, u64)> = self
             .held
             .iter()
             .filter(|(key, _)| !pinned.contains(key) && !kept(**key))
-            .map(|(key, held)| (held.used, *key, held.bytes))
+            .map(|(key, held)| {
+                let cost = if unused(*key) {
+                    Cost::Unused
+                } else {
+                    key.cost()
+                };
+                (cost, held.used, *key, held.bytes)
+            })
             .collect();
         loose.sort();
         let mut dropped = Vec::new();
-        for (_, key, bytes) in loose {
+        for (_, _, key, bytes) in loose {
             if total <= limit {
                 break;
             }
@@ -485,20 +529,71 @@ mod tests {
         let pinned: HashSet<Remade> = [key(2)].into();
         // 400 bytes held, 250 allowed: 2 is the song's, so 3 and then the composition go, 1 being
         // newer.
+        let used = |_| false;
         assert_eq!(
-            tier.over(250, &pinned, |_| false),
-            [key(3), Remade::Composed(ContentHash(4))]
+            tier.over(250, &pinned, |_| false, used),
+            [Remade::Composed(ContentHash(4)), key(3)],
+            "the cheap composition first"
         );
         assert_eq!(
-            tier.over(250, &pinned, |held| held == key(3)),
-            [Remade::Composed(ContentHash(4)), key(1)],
+            tier.over(
+                250,
+                &pinned,
+                |held| held == Remade::Composed(ContentHash(4)),
+                used
+            ),
+            [key(3), key(1)],
             "one still playing stays"
         );
         let all: HashSet<Remade> = tier.keys().collect();
         assert!(
-            tier.over(0, &all, |_| false).is_empty(),
+            tier.over(0, &all, |_| false, used).is_empty(),
             "the song's alone stay"
         );
+    }
+
+    /// The budget lets go of what's cheapest to make again first: what nothing refers to, then
+    /// compositions, then decoded files, then recipes' renders, the oldest first in each, and
+    /// never what's pinned (#287).
+    #[test]
+    fn the_memory_budget_lets_go_by_the_cost_to_make_again() {
+        let render = |at: u128| Remade::Render(RenderKey(at));
+        let composed = |at: u128| Remade::Composed(ContentHash(at));
+        let decoded = Remade::Decoded;
+        let mut tier = MemoryTier::default();
+        // Touched in this order, so within a class the oldest shows going first.
+        let held = [
+            render(1),
+            decoded(2),
+            composed(3),
+            render(4),
+            decoded(5),
+            composed(6),
+            decoded(7),
+            render(8),
+        ];
+        for key in held {
+            tier.touch(key, 10);
+        }
+        let pinned: HashSet<Remade> = [decoded(5), render(8)].into();
+        let unused = |key: Remade| key == render(4) || key == decoded(7);
+        assert_eq!(
+            tier.over(0, &pinned, |_| false, unused),
+            [
+                render(4),
+                decoded(7),
+                composed(3),
+                composed(6),
+                decoded(2),
+                render(1)
+            ]
+        );
+        // Only as many go as bring it within the limit: 80 bytes held, 50 allowed.
+        assert_eq!(
+            tier.over(50, &pinned, |_| false, unused),
+            [render(4), decoded(7), composed(3)]
+        );
+        assert!(tier.over(80, &pinned, |_| false, unused).is_empty());
     }
 
     #[test]

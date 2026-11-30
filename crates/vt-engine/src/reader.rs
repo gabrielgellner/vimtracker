@@ -260,6 +260,9 @@ pub(crate) struct Reader {
     /// to be written, so it fades out before it reaches them.
     moved: f64,
     caught: bool,
+    /// Whether, reading a file still decoding, it's at or about to reach frames not decoded yet,
+    /// so it's silent until they are, and then comes in where it would be by then (#287).
+    waiting: bool,
 }
 
 impl Default for Reader {
@@ -284,6 +287,7 @@ impl Reader {
             tempo: span.and_then(|span| Tempo::of(span, cut, &region)),
             moved: 0.0,
             caught: false,
+            waiting: false,
         };
         reader.edge = reader.edge_target();
         reader
@@ -441,11 +445,25 @@ impl Reader {
         }
         // Between sounds, in the gap one leaves ending before the next is due, it's silent.
         let clock = self.tempo.and_then(|tempo| tempo.clock);
+        let decoding = data.decoding();
         let mut frame = match clock {
             Some(clock) if self.place >= clock.until => [0.0; 2],
             Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
-            None => self.at(data, self.place)?,
+            None => match self.at(data, self.place) {
+                Some(frame) => frame,
+                // A file still decoding hasn't got here yet: it's silent here, not at its end.
+                None if decoding.is_some_and(|length| self.inside(self.place, length)) => [0.0; 2],
+                None => return None,
+            },
         };
+        self.waiting = match decoding {
+            Some(length) => self.waits(data, length),
+            None => false,
+        };
+        if self.waiting && decoding.is_some_and(|length| self.missing(data, self.place, length)) {
+            // Nothing here to fade from: it comes in with a declick once its frames are in.
+            self.edge = 0.0;
+        }
         if let Some(crossing) = &mut self.crossing {
             let left = (crossing.left / crossing.length) as f32;
             let old = at(data, &self.region, crossing.place).unwrap_or([0.0; 2]);
@@ -520,6 +538,37 @@ impl Reader {
         ahead >= 0.0 && data.pair(ahead as usize).is_none()
     }
 
+    /// Whether a place is a frame of a file this many frames long.
+    fn inside(&self, place: f64, length: u64) -> bool {
+        let frame = self.region.frame(place);
+        frame >= 0.0 && frame < length as f64
+    }
+
+    /// Whether a place in a file still decoding is one whose frames aren't in yet.
+    fn missing(&self, data: Frames<'_>, place: f64, length: u64) -> bool {
+        self.inside(place, length) && data.pair(self.region.frame(place) as usize).is_none()
+    }
+
+    /// Whether, reading a file still decoding, it's at frames not decoded yet, or would reach
+    /// them within a declick at the speed it's moving, as the Deluge's late start waits for the
+    /// clusters it needs. It keeps moving all the while, counting the frames it misses, so it comes
+    /// in where it would have been. Reading backwards, it reads towards frames already in.
+    fn waits(&self, data: Frames<'_>, length: u64) -> bool {
+        if self.missing(data, self.place, length) {
+            return true;
+        }
+        if self.backwards || self.region.reverse {
+            return false;
+        }
+        let mut ahead = self.place + self.moved.max(1.0) * DECLICK + 1.0;
+        if let Some(looping) = self.region.looping {
+            // Round a loop, it reads no further than the loop's end.
+            ahead = ahead.min(looping.end - 1.0);
+        }
+        ahead = ahead.min(self.region.end - 1.0).min(length as f64 - 1.0);
+        self.missing(data, ahead, length)
+    }
+
     /// The frame at a place, or none past the sample.
     #[inline]
     fn at(&self, data: Frames<'_>, place: f64) -> Option<[f32; 2]> {
@@ -563,7 +612,7 @@ impl Reader {
     /// What the fades want to multiply the sound by here: in from the note's start, and out to
     /// its end if it has no loop, or none once it's past the end.
     fn edge_target(&self) -> f32 {
-        if self.caught {
+        if self.caught || self.waiting {
             return 0.0;
         }
         let region = &self.region;
@@ -919,6 +968,20 @@ mod tests {
             assert!(from_one.len() > 500, "at {speed}");
             assert_eq!(from_one, from_chunks, "at {speed}");
         }
+        // A file decoded into chunks reads the same, once it's in.
+        let decoded = Growing::decoding_in_chunks(16, 1000);
+        decoded.extend(&whole.frames);
+        for speed in [1.0, 0.37, 1.73] {
+            let span = Span::whole(1000);
+            let cut = Cut::default();
+            let from_one = read_both(Reader::new(Some(span), cut), (&whole).into(), speed);
+            let from_chunks = read_both(
+                Reader::new(Some(span), cut),
+                Frames::Decoding(&decoded),
+                speed,
+            );
+            assert_eq!(from_one, from_chunks, "decoded, at {speed}");
+        }
         // Reversed and looped too, which cross the boundaries backwards and round.
         let span = Span {
             reverse: true,
@@ -935,13 +998,87 @@ mod tests {
         };
         let mut one = Reader::new(Some(span), cut);
         let mut chunks = Reader::new(Some(span), cut);
+        let mut decoding = Reader::new(Some(span), cut);
         for _ in 0..3000 {
-            assert_eq!(
-                one.next((&whole).into()),
-                chunks.next(Frames::Growing(&growing))
-            );
+            let expected = one.next((&whole).into());
+            assert_eq!(expected, chunks.next(Frames::Growing(&growing)));
+            assert_eq!(expected, decoding.next(Frames::Decoding(&decoded)));
             one.advance(0.81);
             chunks.advance(0.81);
+            decoding.advance(0.81);
+        }
+    }
+
+    /// A voice that reaches frames still decoding is silent until they're in, keeps counting the
+    /// frames it misses, and then comes in with a declick where it would be by then: from there on
+    /// it gives the very frames, at the very times, it does with the file whole (#287).
+    #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "the frames are the very same, bit for bit"
+    )]
+    fn a_late_voice_comes_in_where_it_would_be_once_its_frames_are_decoded() {
+        let frames = wobble(4000);
+        let whole = SampleData {
+            frames: frames.clone(),
+        };
+        for (speed, looped) in [(1.0, false), (0.61, false), (1.37, false), (1.0, true)] {
+            let span = Span {
+                loop_: looped.then_some(LoopSpan {
+                    start: 500,
+                    end: 3000,
+                    crossfade: 64,
+                }),
+                ..Span::whole(4000)
+            };
+            let cut = Cut {
+                mode: if looped {
+                    PlayMode::Loop
+                } else {
+                    PlayMode::OneShot
+                },
+                ..Cut::default()
+            };
+            // Only the start is in as the note starts, and 400 frames come in every 200 heard.
+            let decoding = Growing::decoding_in_chunks(16, 4000);
+            decoding.extend(&frames[..100]);
+            let mut early = Reader::new(Some(span), cut);
+            let mut late = Reader::new(Some(span), cut);
+            let (mut waited, mut back, mut same) = (0, 0, 0);
+            let mut decoded = 100;
+            for at in 0..6000 {
+                if at % 200 == 199 && decoded < 4000 {
+                    let more = (decoded + 400).min(4000);
+                    decoding.extend(&frames[decoded..more]);
+                    decoded = more;
+                }
+                let expected = early.next((&whole).into());
+                let heard = late.next(Frames::Decoding(&decoding));
+                assert_eq!(expected.is_some(), heard.is_some(), "at {at}, {speed}");
+                let (Some(expected), Some(heard)) = (expected, heard) else {
+                    break;
+                };
+                if late.edge == early.edge {
+                    // In, or both fading at the end: the very frame.
+                    assert_eq!(heard, expected, "at {at}, {speed}");
+                    same += 1;
+                    back += usize::from(waited > 0);
+                } else {
+                    // Fading out before frames not in yet, silent while it waits, or coming back
+                    // in over a declick: the same frame, faded, and silence where it's nothing.
+                    assert_eq!(early.edge, 1.0, "at {at}, {speed}");
+                    let faded = [expected[0] * late.edge, expected[1] * late.edge];
+                    assert_eq!(heard, faded, "at {at}, {speed}");
+                    waited += usize::from(late.waiting);
+                }
+                assert_eq!(early.frame(), late.frame(), "the same place, at {at}");
+                early.advance(speed);
+                late.advance(speed);
+            }
+            assert!(
+                waited > 0 && back > 1000 && same > back,
+                "{waited} {back} at {speed}"
+            );
         }
     }
 

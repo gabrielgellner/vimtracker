@@ -453,11 +453,14 @@ track in since the last reset, `Engine::used`; the rest keep the empty track's s
 gave them (decision 147). What a block skips as it plays is under
 [The engine's block](#the-engines-block).
 
-**Samples.** The pool only grows during a session, and sample IDs stay stable, so a voice keeps
-reading its sample until its note ends, and a replaced sample stays in memory until the project
-reloads.
+**Samples.** Sample IDs stay stable and are never given again, so a voice keeps reading its sample
+until its note ends. A song's files open lazily (decision 495): each file's first second is decoded
+before the song is ready, and the song loader (`services/loading.rs`) decodes the rest into chunks
+the pool already plays from, its sound taking their place once it's whole. One memory budget,
+`memory_mb`, lets go of what's cheapest to make again, never what the song plays, and only once
+the engine says no voice is reading it.
 
-**Decisions:** 33, 54, 57, 75, 98, 114, 147, 150, 153 and 158, the
+**Decisions:** 33, 54, 57, 75, 98, 114, 147, 150, 153, 158 and 495, the
 [M10 design](#m10-design-tracks-that-process)'s memory, and the first of the
 [Known Gaps From Review](#known-gaps-from-review).
 
@@ -614,7 +617,7 @@ Song                               song.ron, refused unless format_version is FO
 *   **Saving.** A project is a folder holding `song.ron`. Loading reads `format_version` first and
     refuses any other version, with no migration. What belongs to the machine rather than the song
     is in the config folder, `$XDG_CONFIG_HOME/vimtracker` or `~/.config/vimtracker`: where kits,
-    samples and presets are (`settings.ron`, `services/config.rs`), the audio choice (`audio.ron`), the command
+    samples and presets are and how much memory samples may take (`settings.ron`, `services/config.rs`), the audio choice (`audio.ron`), the command
     history (`history.ron`), the explorer's last folders (`places.ron`) and the tags given to
     sample files by hand, by their content hash (`tags.ron`, `vt-model`'s `tag.rs`, decision 315).
     The cache folder, `$XDG_CACHE_HOME/vimtracker` or `~/Library/Caches/vimtracker` on macOS,
@@ -1592,10 +1595,11 @@ them when a new version arrives:
 *   If the track no longer exists, its voice stops with a short fade. Before G1, only the last track
     can be removed, so positions stay stable.
 
-**Samples.** The pool only grows during a session, and sample IDs stay stable. A voice stores its
-sample ID when it starts and keeps it until it ends, so replacing a sample affects new notes only.
-Sample reads are bounds-checked, and a voice past its sample's end stops. Replaced samples stay in
-memory until the project is reloaded.
+**Samples.** Sample IDs stay stable and are never given again. A voice stores its sample ID when
+it starts and keeps it until it ends, so replacing a sample affects new notes only. Sample reads
+are bounds-checked, and a voice past its sample's end stops. One that reaches frames of a file not
+decoded yet is silent until they are, and comes in where it would be by then (decision 495).
+Replaced samples stay in memory until the memory budget lets them go.
 
 ### Transport
 
@@ -1719,7 +1723,7 @@ trim, slots, level and pan, then a
 safety limiter: nothing changes up to full level, and anything above it clips hard, since the fix for hearing it is
 the mix. A non-finite sample becomes silence. `:set limiter=off` lets a float render keep levels over full, and the
 live output clips at full either way. Processing is 32-bit float at the device's sample rate. Samples are converted to that
-rate when loaded and kept fully in memory. All other tuning values are chosen at implementation, tuned by
+rate as they're decoded and kept in memory, within `memory_mb` (decision 495). All other tuning values are chosen at implementation, tuned by
 ear, and pinned by golden hashes.
 
 **Smoothing hypothesis.** Changes to filter, volume and pan pass through a smoother of about 10 ms. At 120

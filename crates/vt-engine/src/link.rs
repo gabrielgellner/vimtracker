@@ -1695,6 +1695,66 @@ mod tests {
         assert_eq!(violations, 0);
     }
 
+    /// Two tracks play a file while it's still decoding (#287): its first frames aren't in as the
+    /// notes start, so they wait, and the rest comes in between blocks as the loader writes it,
+    /// until the whole sound takes the chunks' place in a version of its own. Nothing in the
+    /// callback allocates or frees, and the engine says the file is sounding, so it's decoded first.
+    #[test]
+    fn reading_a_sample_still_decoding_never_allocates_in_the_callback() {
+        use vt_model::samples::Rates;
+        let frames: Vec<[f32; 2]> = (0..48_000 * 4)
+            .map(|at| {
+                let value = (at as f32 * 0.01).sin() * 0.5;
+                [value, -value]
+            })
+            .collect();
+        let decoding = Arc::new(Growing::decoding(frames.len() as u64));
+        decoding.extend(&frames[..100]);
+        let mut pool = SamplePool::clone(&samples());
+        let id = pool.insert_decoding("decoding", Arc::clone(&decoding), Rates::SAME);
+        let pool = Arc::new(pool);
+        let mut song = song(2, 1);
+        song.sample_on(0, "decoding");
+        song.sample_on(1, "decoding");
+        let engine = Engine::new(48_000, published(song.clone(), &pool));
+        let (mut handle, mut rt) = connect(engine);
+        assert!(handle.send(Command::PlayFrom { step: 0 }));
+        let mut violations = 0;
+        let mut decoded = 100;
+        let mut sounding = false;
+        let mut heard = false;
+        let mut out = vec![0.0; BLOCK * 2];
+        for round in 0..600 {
+            if round % 4 == 3 && decoded < frames.len() {
+                // The loader's side: it may allocate, as it makes room ahead of what it writes.
+                let more = (decoded + 2_000).min(frames.len());
+                decoding.extend(&frames[decoded..more]);
+                decoded = more;
+            }
+            if round == 500 {
+                // Whole: its sound takes the chunks' place, under the same ID.
+                let mut whole = SamplePool::clone(&pool);
+                assert!(whole.finish_decoding(
+                    id,
+                    SampleData {
+                        frames: frames.clone()
+                    }
+                ));
+                handle.publish(published(song.clone(), &Arc::new(whole)));
+            }
+            let ((), count) = forbidden(|| rt.process(&mut out));
+            violations += count;
+            heard |= out.iter().any(|sample| *sample != 0.0);
+            handle.pump();
+            if let Some(report) = handle.latest() {
+                sounding |= report.sounding.may_play(id);
+            }
+        }
+        assert_eq!(violations, 0);
+        assert!(heard, "it played once its frames were in");
+        assert!(sounding, "the engine said it was playing it");
+    }
+
     #[test]
     fn choosing_a_long_effect_never_allocates_or_frees_in_the_callback() {
         let pool = samples();
