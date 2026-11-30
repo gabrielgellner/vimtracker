@@ -452,6 +452,7 @@ mod tests {
             chain: vec![Insert::Empty],
             range: None,
             tail_ms: 100,
+            reverse: false,
         });
         let rates = Rates {
             file: 44_100,
