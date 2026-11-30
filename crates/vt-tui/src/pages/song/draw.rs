@@ -1,5 +1,5 @@
-//! The song view: a row per section, with its length, how it starts, its own scale if it has one
-//! and each track's chain, and a
+//! The song view: a row per section, with its length, how it starts, its own tempo and scale if it
+//! has them and each track's chain, and a
 //! bar down the sections `:loop` keeps playing. A group with no tracks in it is faint, as it plays
 //! nothing. A group and its tracks are named in its colour, and a folded group's tracks are left
 //! out, its name marked, while an empty group is folded away unless it's opened. What each track is
@@ -17,8 +17,10 @@ use vt_model::song::{SectionStart, Song};
 use crate::input::mode::Mode;
 use crate::pages::Ctx;
 use crate::pages::song::{
-    COLUMNS_BEFORE_TRACKS, LENGTH_COLUMN, REPEAT_COLUMN, SCALE_COLUMN, START_COLUMN, SongView,
+    BPM_COLUMN, COLUMNS_BEFORE_TRACKS, LENGTH_COLUMN, REPEAT_COLUMN, SCALE_COLUMN, START_COLUMN,
+    SongView,
 };
+use crate::screen::status::format_bpm;
 use crate::widgets::glyphs;
 use crate::widgets::table::centred_run;
 use crate::widgets::theme;
@@ -31,6 +33,8 @@ const LOOP_BAR: &str = "\u{2502}";
 const LENGTH_WIDTH: usize = 8;
 const REPEAT_WIDTH: usize = 5;
 const START_WIDTH: usize = 7;
+/// A tempo to the thousandth, `137.625` at the widest, and a gap.
+const BPM_WIDTH: usize = 8;
 /// A scale's root and short name, `C# Blues` at the widest, and a gap.
 const SCALE_WIDTH: usize = 9;
 /// A track's column: two hex digits, or a name over them, and a gap.
@@ -61,7 +65,7 @@ fn column_width(song: &Song, track: usize) -> usize {
 pub(crate) fn draw(frame: &mut Frame, area: Rect, page: &SongView, ctx: &Ctx) {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let song = ctx.song();
-    let before = NUMBER_WIDTH + LENGTH_WIDTH + REPEAT_WIDTH + START_WIDTH + SCALE_WIDTH;
+    let before = NUMBER_WIDTH + LENGTH_WIDTH + REPEAT_WIDTH + START_WIDTH + BPM_WIDTH + SCALE_WIDTH;
     let room = usize::from(area.width).saturating_sub(before);
     // The tracks not folded away, of which as many as fit around the cursor's are drawn, or the
     // cursor's alone if none do.
@@ -80,8 +84,9 @@ pub(crate) fn draw(frame: &mut Frame, area: Rect, page: &SongView, ctx: &Ctx) {
     let shown_tracks = tracks[run].to_vec();
 
     let mut heading = vec![Span::raw(format!(
-        "{:<NUMBER_WIDTH$}{:<LENGTH_WIDTH$}{:<REPEAT_WIDTH$}{:<START_WIDTH$}{:<SCALE_WIDTH$}",
-        "", "Length", "Rpt", "Start", "Scale"
+        "{:<NUMBER_WIDTH$}{:<LENGTH_WIDTH$}{:<REPEAT_WIDTH$}{:<START_WIDTH$}{:<BPM_WIDTH$}\
+         {:<SCALE_WIDTH$}",
+        "", "Length", "Rpt", "Start", "BPM", "Scale"
     ))];
     for &track in &shown_tracks {
         let label = song.tracks[track].label(track);
@@ -195,6 +200,14 @@ pub(crate) fn draw(frame: &mut Frame, area: Rect, page: &SongView, ctx: &Ctx) {
             SectionStart::Reset => "reset",
         };
         cell(start.to_owned(), START_COLUMN, START_WIDTH, None);
+        // `--` while it plays at the song's tempo.
+        let bpm = section.millibpm.map_or_else(|| "--".to_owned(), format_bpm);
+        cell(
+            bpm,
+            BPM_COLUMN,
+            BPM_WIDTH,
+            section.millibpm.is_none().then(theme::dim),
+        );
         // `--` while it plays in the song's scale.
         let scale = section.scale.map_or_else(
             || "--".to_owned(),

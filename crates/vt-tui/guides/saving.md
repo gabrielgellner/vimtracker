@@ -90,7 +90,7 @@ The Song page's rows:
 | Name | The project's name | |
 | Folder | Where it's saved, and if it has changes | |
 | Read-only | Whether `:w` refuses to write over it | `:set ro` |
-| BPM | The tempo, and its fine part | `:bpm` |
+| BPM | The song's tempo, and its fine part | `:bpm` |
 | Groove | The groove for tracks without their own | `:groove` |
 | Launch | When launched chains start | `:launch` |
 | Reset | When this section starts tracks again | `:reset` |
@@ -106,7 +106,8 @@ The Song page's rows:
 A new project starts with a seed of its own, drawn at random and saved with the
 song, so no two projects play the same chances; `:seed` alone rolls another, and
 `:seed 42` sets one. `i` on Name edits it, and `Ctrl-r` there rolls a new one. `l` on BPM goes onto its fine
-part, the digits after the point. `Enter` on Audio opens the Audio page. The limiter
+part, the digits after the point. A section can have a tempo of its own, set in the song view's BPM
+column; while one plays, BPM stays the song's and says `playing at 90` beside it. `Enter` on Audio opens the Audio page. The limiter
 isn't here: it's on the master's Sound page, after its `Level`, and `:set limiter`
 switches it too.
 

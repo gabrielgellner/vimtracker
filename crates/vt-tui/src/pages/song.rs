@@ -19,7 +19,7 @@ use ratatui::layout::Rect;
 use vt_engine::engine::{SectionLoop, Transport};
 use vt_engine::link::Command;
 use vt_model::action::Action;
-use vt_model::constants::BAR_STEPS;
+use vt_model::constants::{BAR_STEPS, MAX_MILLIBPM, MIN_MILLIBPM};
 use vt_model::scale::{Scale, ScaleKind};
 use vt_model::selection::Motion;
 use vt_model::song::{Repeat, SectionStart, lowest_unused};
@@ -28,34 +28,41 @@ use crate::app::Entry;
 use crate::input::bindings::Cmd;
 use crate::input::mode::View;
 use crate::input::typed::{HEX, Typed};
+use crate::overlays::command::parse::millibpm;
 use crate::overlays::picker::{Item, Pick, Picker};
 use crate::pages::{Ctx, CtxMut, Outcome, Page};
+use crate::screen::status::format_bpm;
 use crate::services::Momentary;
 use crate::services::Services;
 
-/// The columns before the tracks': Length, Rpt, Start and Scale.
+/// The columns before the tracks': Length, Rpt, Start, BPM and Scale.
 pub(crate) const LENGTH_COLUMN: usize = 0;
 pub(crate) const REPEAT_COLUMN: usize = 1;
 pub(crate) const START_COLUMN: usize = 2;
-pub(crate) const SCALE_COLUMN: usize = 3;
-pub(crate) const COLUMNS_BEFORE_TRACKS: usize = 4;
+pub(crate) const BPM_COLUMN: usize = 3;
+pub(crate) const SCALE_COLUMN: usize = 4;
+pub(crate) const COLUMNS_BEFORE_TRACKS: usize = 5;
 /// How far a large step moves a repeat count.
 const LARGE_REPEAT: i64 = 4;
 /// How far a large step moves a chain ID: its top digit.
 const LARGE_CHAIN: i64 = 0x10;
+/// How far `=` and `-` move a section's tempo, and `+` and `_`, in thousandths of a BPM.
+const BPM_STEP: i64 = 1000;
+const LARGE_BPM_STEP: i64 = 10_000;
 
 /// The song view as a component: the column its cursor is on, kept while other views are shown,
 /// and where a selection of sections started. Which section it's on is the program's cursor.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SongView {
-    /// Length, Rpt, Start and Scale, then a column for each track, by its index after them.
+    /// Length, Rpt, Start, BPM and Scale, then a column for each track, by its index after them.
     pub column: usize,
     /// Where a selection of sections started, while `V` selects them.
     pub anchor: Option<usize>,
 }
 
 impl SongView {
-    /// The columns shown: Length, Rpt, Start and Scale, then each track's that isn't folded away.
+    /// The columns shown: Length, Rpt, Start, BPM and Scale, then each track's that isn't folded
+    /// away.
     fn columns(services: &Services) -> Vec<usize> {
         let tracks = services.folds.shown(services.song());
         (0..COLUMNS_BEFORE_TRACKS)
@@ -111,6 +118,10 @@ impl SongView {
             Cmd::ClearField => self.clear(services),
             Cmd::PickValue | Cmd::EnterInsert if self.column == START_COLUMN => {
                 Self::switch_start(services);
+            }
+            // A tempo is typed, as `:bpm` takes it.
+            Cmd::PickValue | Cmd::EnterInsert if self.column == BPM_COLUMN => {
+                return Outcome::Insert(Entry::default());
             }
             Cmd::PickValue | Cmd::EnterInsert if self.column == SCALE_COLUMN => {
                 return Outcome::Open(Box::new(Self::scale_picker(services)));
@@ -241,10 +252,21 @@ impl SongView {
                             services.status = "A repeat is a number of times, 1 or more".to_owned()
                         }
                     }
+                } else if self.column == BPM_COLUMN && !text.is_empty() {
+                    match millibpm(&text).filter(|m| (MIN_MILLIBPM..=MAX_MILLIBPM).contains(m)) {
+                        Some(millibpm) => Self::set_millibpm(Some(millibpm), services),
+                        None => {
+                            services.status =
+                                "A tempo is a BPM from 20 to 400, as 140 or 137.5".to_owned();
+                        }
+                    }
                 }
                 return false;
             }
             KeyCode::Char(c) if self.column < START_COLUMN && c.is_ascii_digit() => {
+                entry.text.push(c);
+            }
+            KeyCode::Char(c) if self.column == BPM_COLUMN && (c.is_ascii_digit() || c == '.') => {
                 entry.text.push(c);
             }
             KeyCode::Char(c) if c.is_ascii_hexdigit() => {
@@ -289,6 +311,14 @@ impl SongView {
             None if self.column == SCALE_COLUMN => {
                 let scale = moved_scale(here.scale_or(services.live.scale), by, large);
                 Self::set_scale(Some(scale), services);
+            }
+            // From the song's tempo while it follows it.
+            None if self.column == BPM_COLUMN => {
+                let size = if large { LARGE_BPM_STEP } else { BPM_STEP };
+                let from = i64::from(here.millibpm_or(services.song().millibpm));
+                let moved =
+                    (from + by * size).clamp(i64::from(MIN_MILLIBPM), i64::from(MAX_MILLIBPM));
+                Self::set_millibpm(Some(moved as u32), services);
             }
             None => Self::switch_start(services),
             Some(track) => {
@@ -362,7 +392,27 @@ impl SongView {
         };
     }
 
-    /// Back to following the longest chain, playing once, new, the song's scale, or no chain.
+    /// Give the section under the cursor a tempo of its own, or none to play at the song's, and say
+    /// what it plays at.
+    pub(crate) fn set_millibpm(millibpm: Option<u32>, services: &mut Services) {
+        let section = services.cursor.section;
+        services.apply(&Action::SetSectionMilliBpm { section, millibpm });
+        services.status = match millibpm {
+            Some(millibpm) => format!(
+                "Section {:02} plays at {} BPM, from its first step",
+                section + 1,
+                format_bpm(millibpm)
+            ),
+            None => format!(
+                "Section {:02} plays at the song's tempo, {} BPM",
+                section + 1,
+                format_bpm(services.song().millibpm)
+            ),
+        };
+    }
+
+    /// Back to following the longest chain, playing once, new, the song's tempo and scale, or no
+    /// chain.
     /// Nothing changes if it's there.
     fn clear(&self, services: &mut Services) {
         let section = services.cursor.section;
@@ -381,6 +431,11 @@ impl SongView {
             None if self.column == SCALE_COLUMN => {
                 if here.scale.is_some() {
                     Self::set_scale(None, services);
+                }
+            }
+            None if self.column == BPM_COLUMN => {
+                if here.millibpm.is_some() {
+                    Self::set_millibpm(None, services);
                 }
             }
             None => {
@@ -451,12 +506,12 @@ impl Page for SongView {
         (
             "x",
             Cmd::ClearField,
-            "Follow the longest chain, new, the song's scale, or no chain",
+            "Follow the longest chain, new, the song's tempo or scale, or no chain",
         ),
         (
             "K",
             Cmd::PickValue,
-            "Switch new and reset, choose a scale or this cell's chain",
+            "Switch new and reset, type a BPM, choose a scale or this cell's chain",
         ),
         (
             "g d",
@@ -503,6 +558,7 @@ impl Page for SongView {
             LENGTH_COLUMN => "Length".to_owned(),
             REPEAT_COLUMN => "Rpt".to_owned(),
             START_COLUMN => "Start".to_owned(),
+            BPM_COLUMN => "BPM".to_owned(),
             SCALE_COLUMN => "Scale".to_owned(),
             column => {
                 let index = column - COLUMNS_BEFORE_TRACKS;
@@ -585,11 +641,16 @@ fn capture(services: &mut Services) -> Outcome {
     // Playing on with the source's settings keeps its timing and realigning as they were.
     let length = song.section_length(playing);
     let (start, reset, scale) = (playing.start, playing.reset, playing.scale);
+    let millibpm = playing.millibpm;
     let mut actions = vec![
         Action::AddSection { at },
         Action::SetSectionStart { section: at, start },
         Action::SetReset { section: at, reset },
         Action::SetSectionScale { section: at, scale },
+        Action::SetSectionMilliBpm {
+            section: at,
+            millibpm,
+        },
     ];
     if length > 0 {
         actions.push(Action::SetSectionLength {

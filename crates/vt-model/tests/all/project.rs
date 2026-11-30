@@ -107,6 +107,31 @@ fn a_sections_scale_is_saved_and_only_then() {
     assert_eq!(fs::read_to_string(dir.join("song.ron")).unwrap(), plain);
 }
 
+/// A section's own tempo is saved as `bpm` and read back, and one without is written as before,
+/// so there's no new format (decision 485).
+#[test]
+fn a_sections_tempo_is_saved_and_only_then() {
+    let dir = folder();
+    let mut song = Song::new(1);
+    song.sections.push(song.sections[0].clone());
+    save_song(&dir, &song).unwrap();
+    let plain = fs::read_to_string(dir.join("song.ron")).unwrap();
+    assert!(!plain.contains(" bpm:"), "{plain}");
+    song.sections[1].millibpm = Some(137_500);
+    save_song(&dir, &song).unwrap();
+    let text = fs::read_to_string(dir.join("song.ron")).unwrap();
+    assert_eq!(text.matches(" bpm: Some(137500)").count(), 1, "{text}");
+    let loaded = load_song(&dir).unwrap();
+    assert_eq!(loaded.sections[0].millibpm, None);
+    assert_eq!(loaded.sections[1].millibpm, Some(137_500));
+    assert_eq!(loaded.section_millibpm(0), song.millibpm);
+    assert_eq!(loaded.section_millibpm(1), 137_500);
+    assert_eq!(loaded, song);
+    song.sections[1].millibpm = None;
+    save_song(&dir, &song).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("song.ron")).unwrap(), plain);
+}
+
 #[test]
 fn a_switched_out_modulator_is_saved_and_only_then() {
     let dir = folder();

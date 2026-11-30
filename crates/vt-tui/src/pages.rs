@@ -752,6 +752,12 @@ impl<'a> Ctx<'a> {
         self.services.reported.playing_section
     }
 
+    /// The tempo playing, in thousandths of a BPM, as the engine last said while the song moves: a
+    /// section's own or the song's. Stopped, the song's.
+    pub fn millibpm_playing(&self) -> u32 {
+        self.services.millibpm_playing()
+    }
+
     /// The sections being kept playing, set with `:loop`.
     pub fn looping(&self) -> Option<SectionLoop> {
         self.services.reported.looping

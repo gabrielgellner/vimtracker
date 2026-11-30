@@ -23,11 +23,32 @@ impl Engine {
     }
 
     /// Frames until a step at this place on the grid is worked out.
+    ///
+    /// The lead is ticks of the tempo a step plays at, so a step of a section at another tempo has
+    /// its lead in frames at that section's: the song's next step, if it brings in a section at
+    /// another tempo, is worked out that far before its place, and every step before it no later,
+    /// so they're still worked out in the order they fall; and a step after a section's start
+    /// worked out before it is reached is that far before its place at the new tempo.
     fn frames_until_worked_out(&self, grid: u64) -> u64 {
-        let tick = grid
-            .saturating_sub(self.current.lead)
-            .saturating_sub(self.origin_tick);
-        sample_of_tick(tick, self.rate, self.millibpm).saturating_sub(self.frames_since_origin)
+        let lead = self.current.lead;
+        let on_time = self.frames_until(grid.saturating_sub(lead));
+        if lead == 0 {
+            return on_time;
+        }
+        let lead_at = |millibpm| sample_of_tick(lead, self.rate, millibpm) as i64;
+        let next = self.next_step * TICKS_PER_STEP;
+        if grid <= next && self.current.section_tempos {
+            let coming = self.section_millibpm(self.section_coming());
+            if coming != self.millibpm {
+                let at_next = self.frame_of(next) - lead_at(coming) - self.frames_since_origin;
+                return on_time.min(at_next.max(0) as u64);
+            }
+        }
+        if self.frames_since_origin < 0 && grid.saturating_sub(lead) < self.origin_tick {
+            let at = self.frame_of(grid) - lead_at(self.millibpm) - self.frames_since_origin;
+            return at.max(0) as u64;
+        }
+        on_time
     }
 
     /// The track whose own step falls soonest before the song's next step, and frames until it's
@@ -66,22 +87,22 @@ impl Engine {
     /// sixteenth taken as shares of a step, times that step's ticks: a push times its step's
     /// length, and a nudge, which is the same time on every track, times a sixteenth's. Adding
     /// them before they're frames lands a sixteenth's nudged step where it always did.
+    ///
+    /// A step is never moved back past the origin, or past now while the origin is still to come:
+    /// a section's first step pushed early by its groove lands no earlier than the frame it's
+    /// worked out on.
     pub(super) fn landed(&self, grid: u64, moved: i64) -> u64 {
-        let on_grid = sample_of_tick(
-            grid.saturating_sub(self.origin_tick),
-            self.rate,
-            self.millibpm,
-        );
+        let on_grid = self.frame_of(grid);
         let numerator = u128::from(moved.unsigned_abs()) * 60 * u128::from(self.rate) * 1000;
         let denominator =
             u128::from(TICKS_PER_STEP) * u128::from(TICKS_PER_QUARTER) * u128::from(self.millibpm);
-        let frames = (numerator / denominator) as u64;
+        let frames = (numerator / denominator) as i64;
         let lands = if moved >= 0 {
             on_grid + frames
         } else {
-            on_grid.saturating_sub(frames)
+            (on_grid - frames).max(self.frames_since_origin.min(0))
         };
-        (self.clock + lands).saturating_sub(self.frames_since_origin)
+        (self.clock as i64 + lands - self.frames_since_origin).max(0) as u64
     }
 
     /// Frames until a track's delayed, cut, release or retrigger event.

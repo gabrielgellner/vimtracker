@@ -1,5 +1,6 @@
 //! Edits to the song's sections and the chain each track plays in them.
 
+use crate::constants::{MAX_MILLIBPM, MIN_MILLIBPM};
 use crate::song::Song;
 
 use super::{Action, EditError, section_mut, track_mut};
@@ -39,6 +40,12 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
         }
         Action::SetSectionScale { section, scale } => {
             section_mut(next, *section)?.scale = *scale;
+        }
+        Action::SetSectionMilliBpm { section, millibpm } => {
+            if millibpm.is_some_and(|millibpm| !(MIN_MILLIBPM..=MAX_MILLIBPM).contains(&millibpm)) {
+                return Err(EditError::Tempo);
+            }
+            section_mut(next, *section)?.millibpm = *millibpm;
         }
         Action::SetSectionChain {
             section,

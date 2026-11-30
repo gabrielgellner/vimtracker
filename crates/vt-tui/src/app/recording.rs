@@ -417,7 +417,9 @@ impl App {
             .saturating_duration_since(self.services.reported.report_at)
             .min(MOST_ELAPSED);
         let steps_per_quarter = TICKS_PER_QUARTER as f64 / f64::from(place.ticks.max(1));
-        let steps_per_second = f64::from(self.song().millibpm) / 60_000.0 * steps_per_quarter;
+        // At the tempo playing, which a section can have its own of.
+        let millibpm = self.services.millibpm_playing();
+        let steps_per_second = f64::from(millibpm) / 60_000.0 * steps_per_quarter;
         let since = elapsed.as_secs_f64() - latency.as_secs_f64();
         place.count as f64 + f64::from(place.progress) + since * steps_per_second
     }

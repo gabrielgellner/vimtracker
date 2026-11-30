@@ -3,10 +3,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use vt_model::constants::{MAX_MILLIBPM, MIN_MILLIBPM, TICKS_PER_STEP};
 use vt_model::song::Song;
 
-use crate::engine::{Engine, sample_of_tick};
+use crate::engine::{Engine, frame_of_step};
 use crate::published::Published;
 
 /// The longest tail `--tail` adds, in seconds.
@@ -40,7 +39,6 @@ pub fn render_frames(version: Arc<Published>, rate: u32, frames: usize) -> Vec<f
 /// own end. Tracks whose lengths don't divide the file's won't join up when it repeats.
 pub fn render_loop(version: Arc<Published>, rate: u32, options: RenderOptions) -> Vec<f32> {
     let song = Arc::clone(&version.song);
-    let millibpm = song.millibpm.clamp(MIN_MILLIBPM, MAX_MILLIBPM);
     let longest = song.song_steps();
     if longest == 0 {
         return Vec::new();
@@ -51,8 +49,8 @@ pub fn render_loop(version: Arc<Published>, rate: u32, options: RenderOptions) -
         (Some(only), None) => only.reset.unwrap_or(longest),
         _ => longest,
     };
-    let at_step =
-        |step: usize| sample_of_tick(step as u64 * TICKS_PER_STEP, rate, millibpm) as usize;
+    // Each section at its own tempo, so a step's frame is worked out section by section.
+    let at_step = |step: usize| frame_of_step(&song, rate, step as u64) as usize;
     let warm = at_step(section);
     let length = at_step(section + options.rows.unwrap_or(section)) - warm;
 

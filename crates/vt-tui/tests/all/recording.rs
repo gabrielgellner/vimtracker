@@ -325,3 +325,29 @@ fn a_recorded_note_goes_on_the_row_of_its_tracks_own_speed() {
     assert_eq!(pulses, 1);
     assert_eq!(length, Some(0x80));
 }
+
+#[test]
+fn a_recorded_note_in_a_section_at_its_own_tempo_lands_on_its_grid() {
+    // The section plays at 60 BPM, half the song's, so a step is twice as long, and the place the
+    // engine last reported is carried on at that tempo, not the song's.
+    let mut song = Song::new(2);
+    song.tracks[0].phrases.insert(0, Arc::new(Phrase::new(16)));
+    song.tracks[1]
+        .phrases
+        .insert(0, Arc::new(Phrase::from_steps(vec![Step::default(); 4])));
+    song.sections[0].millibpm = Some(60_000);
+    let (mut app, mut rt) = app_for(song);
+    press(&mut app, "W");
+    let mut at = play_from_the_top(&mut app, &mut rt);
+    press_at(&mut app, at, " r");
+    tap_at(&mut app, at, "i");
+    // The test's clock counts steps at 120 BPM: 18 of them is the section's step 9, row 1.
+    play_to(&mut app, &mut rt, &mut at, 18.0);
+    assert_eq!(app.services.reported.millibpm, Some(60_000));
+    // A sixteenth at 120 BPM later, with no report since, is a quarter of the section's step on.
+    let a = Key::char('a');
+    app.key(a, time_at(at + 0.5));
+    let rows = rows_of(&app, 1);
+    assert_eq!(rows[1].note, Note::On(60), "{rows:?}");
+    assert_eq!(rows[1].nudge, 6, "a quarter of its step late");
+}

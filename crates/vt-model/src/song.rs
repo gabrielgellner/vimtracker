@@ -13,8 +13,8 @@ use crate::arpeggio::Arpeggio;
 use crate::bank::{Bank, BankEntry, ContentHash};
 use crate::constants::{
     BAR_STEPS, BEAT_STEPS, DB_PER_LEVEL, DB_PER_TRIM, DEFAULT_MILLIBPM, DEFAULT_PHRASE_STEPS,
-    FIXED_TRACKS, FORMAT_VERSION, FX_SLOTS, MAX_GROUPS, MAX_LEVEL, MAX_TRACK_RESET, UNITY_LEVEL,
-    UNITY_TRIM,
+    FIXED_TRACKS, FORMAT_VERSION, FX_SLOTS, MAX_GROUPS, MAX_LEVEL, MAX_MILLIBPM, MAX_TRACK_RESET,
+    MIN_MILLIBPM, UNITY_LEVEL, UNITY_TRIM,
 };
 use crate::groove::{Groove, GrooveId, MOST_SWING};
 use crate::insert::{INSERTS, Insert};
@@ -1093,12 +1093,21 @@ pub struct Section {
     /// generator's notes. None plays in the song's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<Scale>,
+    /// Its own tempo, in thousandths of a BPM, which the song jumps to at its first step and
+    /// plays at until the next section's, after Ableton's scene tempo. None plays at the song's.
+    #[serde(default, rename = "bpm", skip_serializing_if = "Option::is_none")]
+    pub millibpm: Option<u32>,
 }
 
 impl Section {
     /// The scale in force while it plays: its own, or the song's.
     pub fn scale_or(&self, song: Scale) -> Scale {
         self.scale.unwrap_or(song)
+    }
+
+    /// The tempo in force while it plays, in thousandths of a BPM: its own, or the song's.
+    pub fn millibpm_or(&self, song: u32) -> u32 {
+        self.millibpm.unwrap_or(song)
     }
 }
 
@@ -1555,6 +1564,17 @@ impl Song {
     /// How many steps a section plays before moving on, with its repeats.
     pub fn section_plays(&self, section: &Section) -> usize {
         self.section_length(section) * usize::from(section.repeat.get())
+    }
+
+    /// The tempo a section plays at, in thousandths of a BPM, within the tempos there are: its own,
+    /// or the song's. Past the last section, the last's; with none, the song's.
+    pub fn section_millibpm(&self, section: usize) -> u32 {
+        let sections = &self.sections;
+        sections
+            .get(section)
+            .or(sections.last())
+            .map_or(self.millibpm, |section| section.millibpm_or(self.millibpm))
+            .clamp(MIN_MILLIBPM, MAX_MILLIBPM)
     }
 
     /// How many steps the whole song plays, once through.

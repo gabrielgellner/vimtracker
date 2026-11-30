@@ -15,7 +15,7 @@ use crate::input::mode::View;
 use crate::overlays::picker::explorer::place_name;
 use crate::pages::Ctx;
 use crate::pages::project::{PROJECT_PAGES, PROJECT_ROWS, ProjectControl, ProjectPage};
-use crate::screen::status::grid_name;
+use crate::screen::status::{format_bpm, grid_name};
 use crate::services::config::home_folder;
 use crate::widgets::grid::CellWidths;
 use crate::widgets::meter::{EIGHTHS, hanging_cell};
@@ -111,6 +111,10 @@ fn after(ctx: &Ctx, page: &ProjectPage, control: ProjectControl) -> Option<Strin
         ProjectControl::Folder => Some("saved".to_owned()),
         ProjectControl::ReadOnly if ctx.read_only() => {
             Some(":w refuses, so Save as makes a copy to change".to_owned())
+        }
+        // The song's tempo is what it says; a section playing at its own says so beside it.
+        ProjectControl::Bpm if ctx.millibpm_playing() != ctx.song().millibpm => {
+            Some(format!("playing at {}", format_bpm(ctx.millibpm_playing())))
         }
         // A reset belongs to a section, so with more than one it says which.
         ProjectControl::Reset if ctx.song().sections.len() > 1 => {

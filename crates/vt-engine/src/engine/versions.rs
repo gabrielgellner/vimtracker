@@ -4,8 +4,7 @@
 use std::sync::Arc;
 
 use vt_model::constants::{
-    FIXED_TRACKS, FX_SLOTS, MAX_MILLIBPM, MAX_SOUND_TRACKS, MAX_TRACKS, MIN_MILLIBPM,
-    TICKS_PER_QUARTER, TICKS_PER_STEP,
+    FIXED_TRACKS, FX_SLOTS, MAX_SOUND_TRACKS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_STEP,
 };
 use vt_model::insert::Insert;
 use vt_model::samples::SampleId;
@@ -463,18 +462,26 @@ impl Engine {
         self.put_group_macros();
     }
 
-    /// Move the tempo origin here if the tempo changed, so the next step's time stays right.
+    /// Move the tempo origin here if the tempo in force changed, so the next step's time stays
+    /// right. The tempo in force is the section's, its own or the song's, so an edit leaves a
+    /// section's own tempo playing. While a section's start is still to come, its first step
+    /// worked out early, the origin is already there, and the new tempo starts there.
     fn retune(&mut self) {
-        let millibpm = self.current.song.millibpm.clamp(MIN_MILLIBPM, MAX_MILLIBPM);
+        let millibpm = self.section_millibpm(self.section);
         if millibpm == self.millibpm {
             return;
         }
-        let numerator = u128::from(self.frames_since_origin)
+        if self.frames_since_origin < 0 {
+            self.millibpm = millibpm;
+            return;
+        }
+        let numerator = u128::from(self.frames_since_origin.unsigned_abs())
             * u128::from(TICKS_PER_QUARTER)
             * u128::from(self.millibpm);
         let denominator = 60 * u128::from(self.rate) * 1000;
         self.origin_tick += (numerator / denominator) as u64;
         self.frames_since_origin = 0;
+        self.millibpm_before = self.millibpm;
         self.millibpm = millibpm;
     }
 }

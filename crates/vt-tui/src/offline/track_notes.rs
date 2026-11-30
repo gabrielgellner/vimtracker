@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use thiserror::Error;
-use vt_model::constants::{FX_SLOTS, MAX_MILLIBPM, MIN_MILLIBPM, TICKS_PER_QUARTER};
+use vt_model::constants::{FX_SLOTS, TICKS_PER_QUARTER};
 use vt_model::groove::GrooveId;
 use vt_model::order::Dealer;
 use vt_model::project::{self, ProjectError};
@@ -175,17 +175,19 @@ pub fn line(song: &Song, choice: &Choice) -> Result<Line, NotesError> {
     } else {
         track.name.clone()
     };
-    let chain = song
+    let (section, chain) = song
         .sections
         .iter()
-        .find_map(|section| section.chains.get(index).copied().flatten())
+        .enumerate()
+        .find_map(|(at, section)| Some((at, section.chains.get(index).copied().flatten()?)))
         .ok_or_else(|| refuse(format!("track {name} has no chain in any section")))?;
     if song.track_groove(index) != GrooveId::STRAIGHT {
         return Err(refuse(format!(
             "track {name} plays with a groove, and only Straight's timing is read"
         )));
     }
-    let bpm = f64::from(song.millibpm.clamp(MIN_MILLIBPM, MAX_MILLIBPM)) / 1000.0;
+    // At the tempo of the section it's read from, its own or the song's.
+    let bpm = f64::from(song.section_millibpm(section)) / 1000.0;
     let step_seconds = track.speed.ticks() as f64 * 60.0 / (TICKS_PER_QUARTER as f64 * bpm);
     let held_share = gate_share(f32::from(track.gate_length()));
     let dealer = Dealer::new(song.seed, index);
