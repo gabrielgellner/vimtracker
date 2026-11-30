@@ -258,7 +258,6 @@ fn semicolon_auditions_in_every_view_and_changes_nothing() {
     let _ = loudest(&mut rt, 96_000);
     assert_eq!(loudest(&mut rt, 2000), 0.0);
 
-    press(&mut app, "k");
     tap(&mut app, ";");
     assert!(
         loudest(&mut rt, 2000) > 0.01,

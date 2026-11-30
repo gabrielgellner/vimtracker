@@ -12,6 +12,7 @@
 //! and `:order`'s, are built in `pickers`, and shown by `App`.
 
 pub mod draw;
+pub(crate) mod header;
 pub(crate) mod inspector;
 pub(crate) mod pickers;
 pub(crate) mod timeline;
@@ -32,6 +33,7 @@ use crate::pages::{Ctx, CtxMut, Outcome, Page};
 use crate::services::Cursor;
 use crate::services::Services;
 use crate::widgets::value_bars::ValueBars;
+pub use header::HeaderStop;
 
 /// One beat, as a slide.
 const BEAT: isize = BEAT_STEPS as isize;
@@ -65,6 +67,11 @@ pub struct PhraseView {
     /// the phrase's own columns, without the overview, the row inspector or the timeline, which
     /// come back as they were when it closes.
     pub gen_beside: bool,
+    /// The header's stop the cursor is on, `Order` or `Speed`, while it's up in the header
+    /// rather than on the rows (decision 487).
+    pub header: Option<HeaderStop>,
+    /// The header's stop `k` goes back up to.
+    pub(crate) last_header: HeaderStop,
 }
 
 impl Default for PhraseView {
@@ -80,6 +87,8 @@ impl Default for PhraseView {
             last_selection: None,
             half_page_rows: None,
             gen_beside: false,
+            header: None,
+            last_header: HeaderStop::default(),
         }
     }
 }
@@ -665,8 +674,19 @@ impl Page for PhraseView {
         let mode = ctx.modes.mode;
         let view = ctx.modes.view;
         let services = &mut *ctx.services;
+        // Up in the header, its stops have the keys (decision 487).
+        if let Some(stop) = self.header
+            && let Some(outcome) = self.header_key(stop, cmd, times, services)
+        {
+            return outcome;
+        }
         match cmd {
             Cmd::Move(_) if mode == Mode::OperatorPending => return Outcome::Passed,
+            // `k` on the first row goes up into the header, as on a device's first row on the
+            // track page it goes up into its title.
+            Cmd::Move(Motion::Up) if mode == Mode::Normal && services.cursor.step == 0 => {
+                self.enter_header(services);
+            }
             Cmd::Move(motion) => Self::move_cursor(motion, ctx.modes.count, services),
             Cmd::GridMove { forward, snap } => {
                 let skip = services.song().skip as usize;
@@ -707,6 +727,9 @@ impl Page for PhraseView {
     }
 
     fn column(&self, ctx: &Ctx) -> String {
+        if let Some(stop) = self.header {
+            return Self::header_column(stop);
+        }
         match ctx.cursor().field {
             Field::Note => "Note".to_owned(),
             Field::Velocity => "Velocity".to_owned(),
@@ -720,6 +743,10 @@ impl Page for PhraseView {
                 fx_name(ctx, slot)
             }
         }
+    }
+
+    fn hint(&self, _ctx: &Ctx) -> Option<String> {
+        self.header_hint()
     }
 }
 

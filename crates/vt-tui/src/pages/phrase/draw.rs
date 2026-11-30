@@ -21,10 +21,9 @@ use crate::app::{Selection, TrackSpan};
 use crate::input::mode::{Mode, View};
 use crate::pages::Ctx;
 use crate::pages::phrase::PhraseView;
-use crate::pages::phrase::inspector;
 use crate::pages::phrase::timeline::{self, Line as TimeLine};
+use crate::pages::phrase::{header, inspector};
 use crate::services::folding::Order;
-use crate::services::walked_order;
 use crate::widgets::glyphs;
 use crate::widgets::group::{self, Switched};
 use crate::widgets::role;
@@ -858,7 +857,8 @@ fn rows_shown(phrase: &Phrase, columns: &[Option<Column>], timeline_on: bool, ti
 /// The title in groups two spaces apart, as the track page's is: the track, with its machine or
 /// kind as a glyph before it and whether it's muted or soloed after; its chain, with the phrases
 /// along it; then what's said about this one.
-fn title(ctx: &Ctx, phrase: &Phrase, width: u16, beside: bool) -> Line<'static> {
+fn title(ctx: &Ctx, phrase: &Phrase, width: u16, view: &PhraseView) -> Line<'static> {
+    let beside = view.gen_beside;
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut title = vec![];
     if let Some(track) = ctx.track_here() {
@@ -885,7 +885,8 @@ fn title(ctx: &Ctx, phrase: &Phrase, width: u16, beside: bool) -> Line<'static> 
     title.extend(page_tabs(ctx, beside));
     let chain = ctx.chain_id().unwrap_or(0);
     title.push(Span::styled(format!("  Chain {chain:02X}  "), bold));
-    let after = title_details(ctx, phrase);
+    let mut after = header::header_spans(ctx, phrase, view.header);
+    after.extend(title_details(ctx, phrase));
     // The strip has what's left of the row once the rest of the title and the CPU figure at its
     // right are in.
     let cells = |spans: &[Span]| {
@@ -964,23 +965,10 @@ fn lane_details(
     spans
 }
 
-/// What the title says about the phrase after the chain: its own speed, if it has one, an order
-/// other than forward, or the one the track's `Phrase` settings play it in with its own after it
-/// in brackets, and its lanes' lengths, its live columns, and how many phrases follow it.
+/// What the title says about the phrase after its header's `Order` and `Speed`: its lanes'
+/// lengths, its live columns, and how many phrases follow it.
 fn title_details(ctx: &Ctx, phrase: &Phrase) -> Vec<Span<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    // What's said about the phrase after the chain, each a group of its own, dim as a device
-    // title's second words are: an order other than forward, and its lanes' lengths.
-    let mut details = vec![];
-    // Its own speed, which replaces its track's, where it has one (decision 486).
-    if let Some(speed) = phrase.speed() {
-        details.push(speed.name().to_owned());
-    }
-    match walked_order(phrase, ctx.walk(ctx.cursor().track)) {
-        Some(heard) => details.push(format!("{heard} ({})", phrase.order())),
-        None if !phrase.order().is_forward() => details.push(phrase.order().to_string()),
-        None => {}
-    }
     // Where each lane starts, as the track's `Start` for its column has it (decision 401).
     let starts = std::array::from_fn(|slot| {
         let held = ctx.song().tracks.get(ctx.cursor().track);
@@ -1014,14 +1002,7 @@ fn title_details(ctx: &Ctx, phrase: &Phrase) -> Vec<Span<'static>> {
             })
             .len()
     });
-    let mut after = vec![];
-    if !details.is_empty() {
-        after.push(Span::styled(
-            format!("  {}", details.join("  ")),
-            theme::dim(),
-        ));
-    }
-    after.extend(lanes);
+    let mut after = lanes;
     if !live_names.is_empty() {
         after.push(Span::styled(
             format!("  {} {}", glyphs::LIVE, live_names.join(",")),
@@ -1083,6 +1064,8 @@ struct Grid<'a> {
     /// Beside Gen's panel with the keys in it, the rows its device writes, and their column, lit
     /// on a band (decision 468).
     gen_lit: Option<(ShapeColumn, StepRange)>,
+    /// The cursor is up in the header, so no row has it (decision 487).
+    on_header: bool,
     /// The frame's edge, and the grid's parts named in it.
     edge: Style,
     named: Style,
@@ -1204,6 +1187,7 @@ impl<'a> Grid<'a> {
             // The buffer's token lights its rows while it's open, and otherwise the panel's
             // device lights its own, after them in the same chain.
             gen_lit: ctx.gen_lit().filter(|_| token_rows.is_none()),
+            on_header: view.header.is_some(),
             token_rows,
             edge,
             named,
@@ -1631,7 +1615,7 @@ impl<'a> Grid<'a> {
             }
         }
         // The cursor stays visible inside a selection, so the moving end can be seen.
-        if index == ctx.cursor().step {
+        if index == ctx.cursor().step && !self.on_header {
             let (start, end) = field_range(ctx.cursor().field);
             let end = end.min(len);
             let start = start.min(end);
@@ -1813,10 +1797,7 @@ pub(crate) fn draw(frame: &mut Frame, area: Rect, view: &PhraseView, ctx: &Ctx) 
         return;
     };
     let grid = Grid::new(ctx, view, phrase, area);
-    let mut lines = vec![
-        title(ctx, phrase, area.width, view.gen_beside),
-        grid.headings(ctx),
-    ];
+    let mut lines = vec![title(ctx, phrase, area.width, view), grid.headings(ctx)];
     lines.extend(grid.lines(ctx));
     frame.render_widget(Paragraph::new(lines), area);
     // Beside the overview, its top level with the grid's frame.

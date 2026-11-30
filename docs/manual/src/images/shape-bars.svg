@@ -9,6 +9,7 @@
 <rect x="171" y="0" width="72" height="19" fill="#292c3c"/>
 <text x="171" y="14" fill="#949cbb" textLength="72" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 00 ─ 7F</text>
 <rect x="243" y="0" width="108" height="19" fill="#292c3c"/>
+<text x="351" y="14" fill="#949cbb" textLength="198" lengthAdjust="spacingAndGlyphs" xml:space="preserve">rder Forward  Speed --</text>
 <text x="1125" y="14" fill="#949cbb" textLength="225" lengthAdjust="spacingAndGlyphs" xml:space="preserve">CPU  0%  late 0  xruns 0 </text>
 <text x="72" y="33" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╭</text>
 <text x="81" y="33" fill="#949cbb" textLength="45" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Note </text>

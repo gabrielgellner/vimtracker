@@ -34,6 +34,7 @@ use crate::input::bindings::Resolved;
 use crate::input::keys::{Key, parse};
 use crate::input::mode::{Mode, View};
 use crate::pages::audio::AudioRow;
+use crate::pages::phrase::PhraseView;
 use crate::pages::project::{BPM_NUDGE, FINE_NUDGE, ProjectControl};
 use crate::roto::GESTURE_PAUSE;
 use crate::widgets::param::edit;
@@ -743,6 +744,8 @@ impl App {
                     _ => None,
                 }
             }
+            // The header's stops are lists, with no finer step (decision 487).
+            (Mode::Normal, View::Phrase) if self.phrase_view.header.is_some() => None,
             (Mode::Normal, View::Phrase) => {
                 let (Field::FxValue(slot) | Field::FxFine(slot)) = self.services.cursor.field
                 else {
@@ -803,6 +806,11 @@ impl App {
                     return None;
                 }
                 Places::of_view(&controls::view(control, &track, self.song(), false)?)
+            }
+            // A header's stop moves a place a detent, as a list on the track page does.
+            (Mode::Normal, View::Phrase) if let Some(stop) = self.phrase_view.header => {
+                let (at, count) = PhraseView::header_places(stop, &self.services)?;
+                Some(Places::of(Some(at), count))
             }
             (Mode::Normal, View::Phrase) => {
                 let (Field::FxCommand(slot) | Field::FxValue(slot)) = self.services.cursor.field

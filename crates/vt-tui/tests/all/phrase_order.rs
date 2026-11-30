@@ -100,7 +100,11 @@ fn the_phrase_title_and_playhead_follow_the_walk_the_track_plays() {
     };
     app.services.apply(&moved);
     on_the_row_being_edited(&mut app);
-    assert!(title(&app).contains("Reverse (Forward)"), "{}", title(&app));
+    assert!(
+        title(&app).contains("Order Forward (plays Reverse)"),
+        "{}",
+        title(&app)
+    );
     // One step in, reverse plays the seventh row.
     app.services.reported.transport = Transport::Playing;
     app.services.reported.jam[0].chain = Some(0);
@@ -146,7 +150,7 @@ fn length_and_start_set_the_window_and_the_titles_say_it() {
     );
     on_the_row_being_edited(&mut app);
     assert!(
-        title(&app).contains("Forward, 4 rows from 3 (Forward)"),
+        title(&app).contains("Order Forward (plays Forward, 4 rows from 3)"),
         "{}",
         title(&app)
     );
