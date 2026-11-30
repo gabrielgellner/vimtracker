@@ -160,6 +160,7 @@ impl GenTokens {
                 bad.why
             ),
             (None, Some(_)) => String::new(),
+            (None, None) if let Some(empty) = self.tokens.empty_said() => empty,
             (None, None) => {
                 let after = match (self.control, self.live(services, view)) {
                     (Control::Gen { param, .. }, Some(live)) => said_after(

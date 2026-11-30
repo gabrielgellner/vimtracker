@@ -1140,6 +1140,8 @@ kept while the buffer is open; closing it is one undo step of the song as ever.
 
 `D` and `C` stop at the bracket closing the group the cursor is in, so on the `.` of
 `[x . x] x` they leave `[x] x`, and the brackets never come apart. What they take, `p` pastes.
+A line with every token taken away, `0D` for one, is empty: the status line says so, `i` or `a`
+types a new line and `u` brings the old one back, and a key that works on a token finds nothing.
 
 While typing, an opening bracket brings its partner, as an editor's auto-pairs do: `[` gives
 `[]` with the cursor between them, and `<` and a Euclid's `(` the same. Typing the closing one

@@ -627,3 +627,54 @@ fn a_pattern_on_one_drum_says_how_to_make_a_kit_line() {
         app.services.status
     );
 }
+
+/// A line with every token taken away says how to type one, and `u` while it would bring them
+/// back, rather than naming a token that isn't there; `x`, `~`, `=` and `-` on it say there's
+/// nothing here rather than that there's no such group (#1156).
+#[test]
+fn an_empty_line_says_how_to_type_one_and_its_keys_find_nothing() {
+    let (mut app, _rt) = app_of(1, 16);
+    keys(&mut app, "!C-3 D-3<Esc>0D");
+    assert_eq!(line_text(&app), "");
+    let empty = "Empty: i or a types a line, u brings it back";
+    assert!(
+        app.services.status.contains(empty),
+        "{}",
+        app.services.status
+    );
+    for key in ["x", "~", "=", "-"] {
+        keys(&mut app, key);
+        assert!(
+            app.services.status.contains("Nothing here"),
+            "{key}: {}",
+            app.services.status
+        );
+        assert_eq!(line_text(&app), "", "{key}");
+    }
+    keys(&mut app, "u");
+    assert_eq!(line_text(&app), "C-3 D-3", "u brings it back");
+    keys(&mut app, "0D");
+    keys(&mut app, "aE-3<Esc>");
+    assert_eq!(line_text(&app), "E-3", "a types a line");
+    keys(&mut app, "0Di");
+    assert!(
+        panel(&app)
+            .tokens
+            .as_ref()
+            .unwrap()
+            .field
+            .inserting()
+            .is_some(),
+        "i types"
+    );
+    // A line that opened empty and was never more has nothing for `u` to bring back.
+    let (mut app, _rt) = app_of(1, 16);
+    keys(&mut app, "!<Esc>");
+    assert_eq!(line_text(&app), "");
+    assert!(
+        app.services.status.contains("Empty: i or a types a line")
+            && !app.services.status.contains("u brings"),
+        "{}",
+        app.services.status
+    );
+}

@@ -2300,6 +2300,7 @@ impl ShapePanel {
                 bad.why
             ),
             (None, Some(_)) => String::new(),
+            (None, None) if let Some(empty) = tokens.empty_said() => empty,
             (None, None) => {
                 let after = said_after(self.row, field, at, &self.shape_of(0), &self.context());
                 format!("{}{after}", token_named(field, at).0)
@@ -2395,6 +2396,12 @@ pub(crate) fn dropped_said(shape: &Shape, own: &OwnRhythm, rows: usize) -> Optio
 /// The token at a place as the status line says it, `Weight of G: F`, and what it means, for
 /// `Space d`.
 pub(crate) fn token_named(field: &TokenField, at: usize) -> (String, String) {
+    if field.tokens().is_empty() {
+        return (
+            "Empty".to_owned(),
+            "no tokens: i or a types a line".to_owned(),
+        );
+    }
     let grammar = field.grammar();
     let (kind, text) = match (field.tokens().get(at), field.token(at)) {
         (Some(token), Some(text)) => (token.kind, text),

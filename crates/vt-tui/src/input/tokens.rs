@@ -326,6 +326,20 @@ impl Tokens {
         }
     }
 
+    /// What the status line says on a line with no tokens, while nothing's being typed: how to
+    /// type one, and `u` where it would bring back what was there (#1156).
+    pub fn empty_said(&self) -> Option<String> {
+        let field = &self.field;
+        if !field.tokens().is_empty() || field.inserting().is_some() || field.bad().is_some() {
+            return None;
+        }
+        let back = match self.undone.iter().any(|(text, _)| text != field.text()) {
+            true => ", u brings it back",
+            false => "",
+        };
+        Some(format!("Empty: i or a types a line{back}"))
+    }
+
     /// `u` or `C-r`: back to the text before the last change, or on to the one `u` left, with the
     /// cursor where it was; a typing that changed nothing is passed over.
     fn step_history(&mut self, back: bool, at: &mut usize) -> Did {
