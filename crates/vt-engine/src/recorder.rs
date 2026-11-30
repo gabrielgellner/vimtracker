@@ -11,6 +11,9 @@
 //! - **On the grid.** A start or a stop can wait for the next beat or bar of the song, and lands
 //!   on the frame that step falls on, so a loop resampled from a bar to a bar is exactly its bars
 //!   long. Armed while the song is stopped, it starts as the song does.
+//! - **On a level, or a step.** Armed on a threshold, it starts on the first frame past it, as the
+//!   Digitakt's `THR` does. Primed for a step's `REC`, it starts where the row lands, for as many
+//!   steps as it says, as the Octatrack's recorder trigs do (#735).
 //! - **Latency.** The input hears what was played as the speakers sounded it, the output's and
 //!   the input's latency late, so a recording of it starts and stops that much later than the
 //!   song's frame, to line up with it. A track or the master is heard as it's made, with none.
@@ -55,34 +58,49 @@ pub enum RecordSource {
     Input,
 }
 
-/// Where a recording starts and stops: at once, or on the song's next beat or bar.
+/// Where a recording starts and stops: at once, on the song's next beat or bar, when the source
+/// first passes a level, or when a step's `REC` says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RecordQuantise {
     Now,
     Beat,
     #[default]
     Bar,
+    /// When the source first passes this level, in dBFS, as the Digitakt's sampling page starts
+    /// at its `THR`. It stops at once.
+    Threshold(i8),
+    /// When a step's `REC` comes, for as many steps as it says, as the Octatrack's recorder trigs
+    /// start its recorders. It's what the recorder waits with while nothing else records, on a
+    /// song with a `REC`, and a stop asked for stops at once.
+    Trig,
 }
 
 impl RecordQuantise {
-    pub const ALL: [Self; 3] = [Self::Now, Self::Beat, Self::Bar];
-
-    /// How many steps apart its lines are, or none for at once.
+    /// How many steps apart its lines are, or none for at once, a level or a `REC`.
     pub fn steps(self) -> Option<u64> {
         match self {
-            Self::Now => None,
+            Self::Now | Self::Threshold(_) | Self::Trig => None,
             Self::Beat => Some(BEAT_STEPS as u64),
             Self::Bar => Some(BAR_STEPS as u64),
         }
     }
+}
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Now => "now",
-            Self::Beat => "beat",
-            Self::Bar => "bar",
-        }
-    }
+/// The threshold arming starts at if none is given, in dBFS: well over an input's hiss, and well
+/// under anything played into it.
+pub const DEFAULT_THRESHOLD: i8 = -30;
+
+/// A level in dBFS as the largest sample that passes it.
+pub fn threshold_level(db: i8) -> f32 {
+    10.0_f32.powf(f32::from(db) / 20.0)
+}
+
+/// What a step's `REC` that started a recording says about it: the track it's on and the bank
+/// entry that track's `SMP` names, which the recording goes into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trigged {
+    pub track: usize,
+    pub number: u8,
 }
 
 /// How a recording ended.
@@ -114,19 +132,31 @@ pub struct Recorded {
 /// What the recorder has to tell the edit thread.
 #[derive(Debug)]
 pub enum RecorderEvent {
-    /// A recording has started: its first frame, after the margin, is being written.
-    Started,
+    /// A recording has started: its first frame, after the margin, is being written. One a
+    /// step's `REC` started says which.
+    Started {
+        take: Arc<Growing>,
+        trig: Option<Trigged>,
+    },
     /// A recording has ended.
     Ended(Recorded),
 }
 
 /// What the recorder is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum State {
     Idle,
     /// Waiting for a line of the song's grid so many steps apart, then so many more frames.
     Armed {
         steps: u64,
+        latency: u64,
+    },
+    /// Waiting for the source to pass a level, the largest sample that does.
+    Listening {
+        level: f32,
+    },
+    /// Waiting for a step's `REC`, then so many more frames.
+    Primed {
         latency: u64,
     },
     /// Starting after so many more frames.
@@ -178,6 +208,11 @@ pub(crate) struct Recorder {
     /// many steps it lasted once it stopped on the grid.
     started_step: Option<u64>,
     steps: Option<u64>,
+    /// When a recording that starts is to stop, as a `REC` says, and the `REC` that started it.
+    planned: Stop,
+    trigged: Option<Trigged>,
+    /// How many frames late the source hears what plays, for a `REC 00` to stop that much later.
+    latency: u64,
     events: [Option<RecorderEvent>; EVENTS],
 }
 
@@ -198,6 +233,9 @@ impl Recorder {
             end: 0,
             started_step: None,
             steps: None,
+            planned: Stop::NotYet,
+            trigged: None,
+            latency: 0,
             events: Default::default(),
         }
     }
@@ -241,18 +279,70 @@ impl Recorder {
         self.started_step = None;
         self.steps = None;
         self.end = 0;
-        self.state = match quantise.steps() {
-            Some(steps) => State::Armed { steps, latency },
-            None => State::Waiting { left: latency },
+        self.planned = Stop::NotYet;
+        self.trigged = None;
+        self.latency = latency;
+        self.state = match quantise {
+            // The level is heard as it comes, so the input's latency doesn't move it.
+            RecordQuantise::Threshold(db) => State::Listening {
+                level: threshold_level(db),
+            },
+            RecordQuantise::Trig => State::Primed { latency },
+            RecordQuantise::Now | RecordQuantise::Beat | RecordQuantise::Bar => {
+                match quantise.steps() {
+                    Some(steps) => State::Armed { steps, latency },
+                    None => State::Waiting { left: latency },
+                }
+            }
         };
+    }
+
+    /// A step's `REC` on a track: start recording so many frames from now, for so many more, as
+    /// many steps as it says, into the entry the track's `SMP` names, if the recorder waits for
+    /// one. Otherwise, as while something else records, it's not heard.
+    pub(crate) fn trig(&mut self, from: u64, frames: u64, steps: u8, trigged: Trigged) {
+        let State::Primed { latency } = self.state else {
+            return;
+        };
+        self.state = State::Waiting {
+            left: from + latency,
+        };
+        self.planned = Stop::In(frames);
+        self.steps = Some(u64::from(steps));
+        self.trigged = Some(trigged);
+    }
+
+    /// A step's `REC 00`: stop the recording a `REC` started so many frames from now, a cut short
+    /// one keeping no count of steps. One waiting for its `REC` waits on.
+    pub(crate) fn trig_stop(&mut self, from: u64) {
+        if self.trigged.is_none() {
+            return;
+        }
+        match self.state {
+            State::Waiting { .. } => self.cancel(),
+            State::Recording { .. } => {
+                self.steps = None;
+                self.state = State::Recording {
+                    stop: Stop::In(from + self.latency),
+                };
+            }
+            _ => {}
+        }
     }
 
     /// Stop recording, at once or at the grid's next line while the song plays, so many frames
     /// later still for the input's latency. One not started yet is cancelled.
     pub(crate) fn stop(&mut self, quantise: RecordQuantise, latency: u64, playing: bool) {
         match self.state {
-            State::Armed { .. } | State::Waiting { .. } => self.cancel(),
+            State::Armed { .. }
+            | State::Waiting { .. }
+            | State::Listening { .. }
+            | State::Primed { .. } => self.cancel(),
             State::Recording { .. } => {
+                // A `REC`'s take stopped by hand is cut short of its steps.
+                if self.trigged.is_some() {
+                    self.steps = None;
+                }
                 let stop = match quantise.steps() {
                     Some(steps) if playing => Stop::Armed { steps, latency },
                     _ => Stop::In(latency),
@@ -327,6 +417,11 @@ impl Recorder {
         room
     }
 
+    /// Whether an input has sent frames for this block.
+    pub(crate) fn has_input(&self) -> bool {
+        self.input_len > 0
+    }
+
     /// The block is over: input not filled for the next is silence.
     pub(crate) fn end_block(&mut self) {
         self.input_len = 0;
@@ -364,6 +459,13 @@ impl Recorder {
     /// Start, stop and write as a frame comes in.
     #[inline]
     fn write(&mut self, frame: [f32; 2]) {
+        if let State::Listening { level } = self.state {
+            // This frame is the first to pass, so it's the recording's first, after the margin.
+            if frame[0].abs().max(frame[1].abs()) < level {
+                return;
+            }
+            self.begin();
+        }
         if let State::Waiting { left } = &mut self.state {
             if *left > 0 {
                 *left -= 1;
@@ -400,7 +502,11 @@ impl Recorder {
                     self.finish(Ending::Stopped);
                 }
             }
-            State::Idle | State::Armed { .. } | State::Waiting { .. } => {}
+            State::Idle
+            | State::Armed { .. }
+            | State::Listening { .. }
+            | State::Primed { .. }
+            | State::Waiting { .. } => {}
         }
     }
 
@@ -413,8 +519,16 @@ impl Recorder {
                 room &= take.push(*frame);
             }
         }
-        self.state = State::Recording { stop: Stop::NotYet };
-        self.event(RecorderEvent::Started);
+        self.state = State::Recording { stop: self.planned };
+        // Counting another hold on the sample doesn't allocate, and it's let go of on the edit
+        // thread, where it's still held anyway.
+        if let Some(take) = &self.take {
+            let take = Arc::clone(take);
+            self.event(RecorderEvent::Started {
+                take,
+                trig: self.trigged,
+            });
+        }
         if !room {
             self.end = self.written();
             self.finish(Ending::Full);
@@ -432,7 +546,11 @@ impl Recorder {
     /// Hand the recording back.
     fn finish(&mut self, ending: Ending) {
         let before = match self.state {
-            State::Idle | State::Armed { .. } | State::Waiting { .. } => 0,
+            State::Idle
+            | State::Armed { .. }
+            | State::Listening { .. }
+            | State::Primed { .. }
+            | State::Waiting { .. } => 0,
             State::Recording { .. } | State::After { .. } => self.margin(),
         };
         if let Some(take) = self.take.take() {
@@ -519,7 +637,7 @@ mod tests {
         loop {
             match recorder.take_event() {
                 Some(RecorderEvent::Ended(recorded)) => return recorded,
-                Some(RecorderEvent::Started) => {}
+                Some(RecorderEvent::Started { .. }) => {}
                 None => panic!("it didn't end"),
             }
         }

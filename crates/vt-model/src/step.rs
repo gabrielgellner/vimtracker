@@ -86,6 +86,10 @@ pub enum FxCommand {
     /// where each next changes, as the Analog Four's parameter slide does: `01` slides, `00`
     /// jumps.
     Sld,
+    /// Starts a recording of what `:record` set up on its row, into the bank entry the track's
+    /// `SMP` names, lasting its value in steps, or with `00` stops the one going on, as the
+    /// Octatrack's recorder trigs do (#735).
+    Rec,
     /// Sets a setting, by its id, so it belongs to its owner: the track, a voice, or an effect in
     /// a slot.
     Set(SettingId),
@@ -98,7 +102,7 @@ impl FxCommand {
     pub(crate) const RES: Self = Self::Set(SettingId::RES);
 
     /// Every event, in the order a list shows them.
-    pub const EVENTS: [Self; 11] = [
+    pub const EVENTS: [Self; 12] = [
         Self::Del,
         Self::Kil,
         Self::Off,
@@ -110,6 +114,7 @@ impl FxCommand {
         Self::Rnd,
         Self::Sed,
         Self::Sld,
+        Self::Rec,
     ];
 
     /// What it does, for a list to show.
@@ -126,6 +131,7 @@ impl FxCommand {
             Self::Rnd => "Chance x of F to vary the note or lock left, by y".to_owned(),
             Self::Sed => "Reseed the track's dice with xx from this row".to_owned(),
             Self::Sld => "Slide the row's locks to the next note's values".to_owned(),
+            Self::Rec => "Record into the track's sample for xx steps; 00 stops".to_owned(),
             Self::Set(id) => format!("{}: {}", id.group(), id.name()),
         }
     }
@@ -153,6 +159,7 @@ impl FxCommand {
             Self::Rnd => "RND".to_owned(),
             Self::Sed => "SED".to_owned(),
             Self::Sld => "SLD".to_owned(),
+            Self::Rec => "REC".to_owned(),
             Self::Set(id) => id.label().unwrap_or_else(|| id.key()),
         }
     }
@@ -193,7 +200,7 @@ impl FxCommand {
     pub fn measured(self) -> bool {
         match self {
             Self::Set(id) => matches!(id.entry().kind, Kind::Continuous { .. }),
-            Self::Del | Self::Kil | Self::Off | Self::Cha | Self::Acu => true,
+            Self::Del | Self::Kil | Self::Off | Self::Cha | Self::Acu | Self::Rec => true,
             Self::Cnd | Self::Ret | Self::Arp | Self::Rnd | Self::Sed | Self::Sld => false,
         }
     }

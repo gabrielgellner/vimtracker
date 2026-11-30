@@ -256,6 +256,10 @@ pub(crate) struct Reader {
     edge: f32,
     /// How it keeps time under `Tempo`, if it does.
     tempo: Option<Tempo>,
+    /// How far it moved last, and whether it has caught up with the frames of a recording still
+    /// to be written, so it fades out before it reaches them.
+    moved: f64,
+    caught: bool,
 }
 
 impl Default for Reader {
@@ -278,6 +282,8 @@ impl Reader {
             read: 0.0,
             edge: 1.0,
             tempo: span.and_then(|span| Tempo::of(span, cut, &region)),
+            moved: 0.0,
+            caught: false,
         };
         reader.edge = reader.edge_target();
         reader
@@ -448,6 +454,9 @@ impl Reader {
                 frame[1] + (old[1] - frame[1]) * left,
             ];
         }
+        if !self.caught && matches!(data, Frames::Growing(_)) {
+            self.caught = self.catching_up(data);
+        }
         let target = self.edge_target();
         if target != self.edge || self.edge != 1.0 {
             let most = (1.0 / DECLICK) as f32;
@@ -477,6 +486,7 @@ impl Reader {
             self.place += by;
         }
         self.read += by;
+        self.moved = by;
         if let Some(crossing) = &mut self.crossing {
             crossing.place += by;
             crossing.left -= by;
@@ -484,7 +494,30 @@ impl Reader {
                 self.crossing = None;
             }
         }
+        if self.caught && self.edge <= 0.0 {
+            return false;
+        }
         self.region.looping.is_some() || self.place < self.region.end || self.edge > 0.0
+    }
+
+    /// Whether, a sample still being recorded, it would reach the frames not yet written within a
+    /// declick at the speed it's moving, were the writer to stop now. It's then caught, and fades
+    /// out over that declick, as it would at a sample's end, so it never stops dead on a frame
+    /// that isn't there (#735). Going forward only: played backwards, it reads away from them.
+    fn catching_up(&self, data: Frames<'_>) -> bool {
+        if self.backwards || self.region.reverse || self.moved <= 0.0 {
+            return false;
+        }
+        let mut ahead = self.place + self.moved * DECLICK + 1.0;
+        if let Some(looping) = self.region.looping {
+            // Round a loop, it reads no further than the loop's end.
+            ahead = ahead.min(looping.end - 1.0);
+        }
+        if ahead >= self.region.end {
+            // The end's own fade has it, if it's written by then.
+            ahead = self.region.end - 1.0;
+        }
+        ahead >= 0.0 && data.pair(ahead as usize).is_none()
     }
 
     /// The frame at a place, or none past the sample.
@@ -530,6 +563,9 @@ impl Reader {
     /// What the fades want to multiply the sound by here: in from the note's start, and out to
     /// its end if it has no loop, or none once it's past the end.
     fn edge_target(&self) -> f32 {
+        if self.caught {
+            return 0.0;
+        }
         let region = &self.region;
         let mut edge = 1.0;
         if self.read < region.fade_in {
@@ -917,11 +953,15 @@ mod tests {
         for frame in &frames[..300] {
             growing.push(*frame);
         }
-        // Played as long as it can grow, the voice reads up to the last frame written and stops.
+        // Played as long as it can grow, the voice reads up to the last frame written, fading out
+        // over the declick before it rather than stopping dead there.
         let reader = Reader::new(Some(Span::whole(growing.capacity())), Cut::default());
         let out = read_both(reader, Frames::Growing(&growing), 1.0);
-        assert_eq!(out.len(), 300);
-        assert_eq!(out[..], frames[..300]);
+        let fade = DECLICK as usize + 1;
+        assert!(out.len() <= 300 && out.len() >= 300 - fade, "{}", out.len());
+        assert_eq!(out[..300 - fade], frames[..300 - fade]);
+        let last = out.last().unwrap();
+        assert!(last[0].abs() < 0.05 && last[1].abs() < 0.05, "{last:?}");
         // A note playing behind the writer hears each frame once it's written, and never one after.
         let mut reader = Reader::new(Some(Span::whole(growing.capacity())), Cut::default());
         let mut heard = Vec::new();

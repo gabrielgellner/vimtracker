@@ -78,13 +78,13 @@ fn the_audio_page_shows_what_plays_and_when_it_stops() {
     let (mut app, _realtime) = on_the_audio_page();
     app.audio_page.audio.latency_us = 21_300;
     let text = |app: &App| -> Vec<String> {
-        let backend = ratatui::backend::TestBackend::new(90, 12);
+        let backend = ratatui::backend::TestBackend::new(90, 14);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
             .draw(|frame| vt_tui::run::draw_view(frame, frame.area(), app, View::Audio))
             .unwrap();
         let buffer = terminal.backend().buffer().clone();
-        (0..12)
+        (0..14)
             .map(|y| (0..90).map(|x| buffer[(x, y)].symbol()).collect::<String>())
             .collect()
     };
@@ -100,30 +100,39 @@ fn the_audio_page_shows_what_plays_and_when_it_stops() {
         "{lines:?}"
     );
     assert!(
-        lines[6].contains("Wheel") && lines[6].contains("Off: the terminal keeps its mouse"),
+        lines[6].contains("Monitor") && lines[6].contains("Off: the input is heard only by"),
         "{lines:?}"
     );
     assert!(
-        lines[7].contains("Direction") && lines[7].contains("With the fingers"),
+        lines[7].contains("Wheel") && lines[7].contains("Off: the terminal keeps its mouse"),
         "{lines:?}"
     );
     assert!(
-        lines[8].contains("Roto") && lines[8].contains("Off, so Live can have it"),
+        lines[8].contains("Direction") && lines[8].contains("With the fingers"),
         "{lines:?}"
     );
     assert!(
-        lines[9].contains("Describe") && lines[9].contains("Off: Space d shows a line"),
+        lines[9].contains("Roto") && lines[9].contains("Off, so Live can have it"),
         "{lines:?}"
     );
-    assert!(lines[11].contains("21.3 ms"), "{lines:?}");
+    assert!(
+        lines[10].contains("Describe") && lines[10].contains("Off: Space d shows a line"),
+        "{lines:?}"
+    );
+    assert!(lines[12].contains("21.3 ms"), "{lines:?}");
     app.wheel.setting.on = true;
     assert!(
-        text(&app)[6].contains("Scrolling turns the setting under the cursor"),
+        text(&app)[7].contains("Scrolling turns the setting under the cursor"),
         "{lines:?}"
     );
     app.audio_page.audio.input = Some("Line in".to_owned());
     assert!(
         text(&app)[5].contains("Line in, heard only by the recorder"),
+        "{lines:?}"
+    );
+    app.audio_page.audio.monitor = true;
+    assert!(
+        text(&app)[5].contains("Line in, heard through the output too"),
         "{lines:?}"
     );
     app.audio_page.audio.running = false;

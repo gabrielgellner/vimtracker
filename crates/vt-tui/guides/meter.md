@@ -118,9 +118,17 @@ so. Choose one on the audio page to play again.
 The `Input` row chooses the input the recorder records, `Space R` with `:record input`
 (see **Recording** in the sample editor guide). It's `Off` to start with, so nothing is
 opened, and macOS never asks to let the program hear a microphone, until one is chosen. It
-has to run at the output's rate; a list item says so when it can't. The input is heard
-only by the recorder, not played through the output, so listen to it through its own
-monitoring. Choosing one starts the audio again, as choosing a device does.
+has to run at the output's rate; a list item says so when it can't. Choosing one starts
+the audio again, as choosing a device does.
+
+The `Monitor` row, under it, plays the input through the output, as the Digitakt's and
+the Octatrack's inputs are heard. It's mixed in before the master, so the master's
+effects and limiter have it and a recording of the master has it too; a recording of the
+input is the input alone, either way. `=` turns it on, `-` or `x` off, and `K` switches
+it. It's off every time the program starts, so a microphone near the speakers never
+howls before you ask for it, and you hear it later by the output's and the input's
+latency, the Latency row's and the device's, so for playing along an interface's own
+monitoring is quicker.
 
 ## The mouse wheel
 

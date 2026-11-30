@@ -709,6 +709,16 @@ the margin before a start. `Handle::record` sends the `Growing` on `TAKE_QUEUE` 
 timing and latency as a `Command`; a start or a stop on the grid is placed by `fire_step` on the
 frame its step falls on. Each start and end comes back on `RECORDER_QUEUE`, an end with the
 `Growing`, so nothing is freed on the audio thread.
+A threshold start (`RecordQuantise::Threshold`) waits in the recorder for the first frame past
+its level, which becomes the first after the margin. A step's `REC` (#735) starts a recording
+only while the recorder waits with `RecordQuantise::Trig`: the app keeps a fresh `Growing` primed
+that way while the song has a `REC` and nothing else records, `fire_track` hands the recorder the
+row's landing, the length in frames and the entry the track's `SMP` names, and `Started` carries
+them back with the take, which the app records over that entry's file each loop. Input monitoring
+(`Command::SetMonitor`) reads the input once a frame and adds it to the mix before the master,
+and keeps the master from resting while an input sends frames. A voice reading a `Growing` that
+would reach the frames not yet written within a declick at its speed fades out over it
+(`Reader::catching_up`).
 
 ### The engine's block
 

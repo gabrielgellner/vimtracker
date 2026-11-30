@@ -128,6 +128,8 @@ pub enum Command {
     },
     /// Take the recording back, to be dropped.
     CancelRecording,
+    /// Hear the input through the output, or not.
+    SetMonitor { on: bool },
 }
 
 /// What one track is doing while jamming. The outer `None`s mean it's following its section and
@@ -582,6 +584,7 @@ impl Realtime {
                     self.engine.cancel_recording();
                     self.pass_recorder_events();
                 }
+                Command::SetMonitor { on } => self.engine.set_monitor(on),
             }
         }
         while !self.freed.is_full()
@@ -1013,7 +1016,7 @@ mod tests {
         let (mut handle, mut rt) = connect(engine);
         assert!(handle.send(Command::PlayFrom { step: 0 }));
         let mut violations = blocks(&mut rt, 4);
-        for round in 0..400 {
+        for round in 0..600 {
             if round % 16 == 0 {
                 handle.publish(published(weighted(round), &pool));
             }
@@ -2722,10 +2725,19 @@ mod tests {
         let pool = Arc::new(pool);
         let mut song = song(4, 16);
         song.sample_on(2, "recording");
+        // Every other row of track 2 has a `REC`, which a primed recorder starts on, and one of
+        // track 3's a `REC 00`, which stops it.
+        let recs = (0..16).step_by(2).map(|row| (2, row, "C-3 7F rec:01"));
+        for (track, row, text) in recs.chain([(3, 7, "C-3 7F rec:00")]) {
+            let phrase = Arc::make_mut(song.tracks[track].phrases.get_mut(&0).unwrap());
+            *phrase.step_mut(row).unwrap() = text.parse().unwrap();
+        }
         let engine = Engine::new(48_000, published(song, &pool));
         let (mut handle, mut rt) = connect(engine);
         let (mut input, heard) = RingBuffer::new(INPUT_QUEUE);
         rt.listen(heard);
+        // The input is heard through the output too.
+        assert!(handle.send(Command::SetMonitor { on: true }));
         assert!(handle.send(Command::PlayFrom { step: 0 }));
         assert!(handle.record(
             Arc::clone(&recording),
@@ -2735,11 +2747,14 @@ mod tests {
         ));
         let mut violations = 0;
         let mut ended = 0;
+        let mut trigged = 0;
         let sources = [
             (RecordSource::Master, RecordQuantise::Now),
             (RecordSource::Input, RecordQuantise::Beat),
             (RecordSource::Track(1), RecordQuantise::Bar),
             (RecordSource::Track(1), RecordQuantise::Now),
+            (RecordSource::Input, RecordQuantise::Threshold(-20)),
+            (RecordSource::Master, RecordQuantise::Trig),
         ];
         for round in 0..400 {
             // The edit thread keeps chunks ahead, and the input comes in.
@@ -2760,19 +2775,22 @@ mod tests {
                 let fresh = take(48_000 * 4);
                 assert!(handle.record(fresh, source, quantise, 64));
             }
-            if round == 390 {
+            if round == 590 {
                 assert!(handle.send(Command::CancelRecording));
             }
             violations += blocks(&mut rt, 2);
             handle.pump();
             while let Some(event) = handle.recorder_event() {
-                if let RecorderEvent::Ended(_) = event {
-                    ended += 1;
+                match event {
+                    RecorderEvent::Ended(_) => ended += 1,
+                    RecorderEvent::Started { trig: Some(_), .. } => trigged += 1,
+                    RecorderEvent::Started { trig: None, .. } => {}
                 }
             }
         }
         assert_eq!(violations, 0);
         assert!(ended >= 8, "{ended} recordings ended");
+        assert!(trigged >= 1, "a `REC` started one");
     }
 
     /// A report is copied into its ring every block, so its size is watched. It's about 14 KB,

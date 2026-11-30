@@ -7,6 +7,11 @@
 //!   under it, and the entry goes in the bank's first free place as one undo step, its start after
 //!   the margin the recorder keeps from before it started. The recorder then waits for the next
 //!   beat or bar, or starts at once, and with the song stopped it starts as the song does.
+//!   `thr` waits for the source to pass a level instead.
+//! - **A step's `REC`.** While the song has one and nothing else records, a sample is kept primed
+//!   in the recorder. A `REC` starts it into the entry its track's `SMP` names, the first take
+//!   replacing what the entry held as one undo step, and each after it recording over the same
+//!   file, amended into every version, so a pattern resampling itself keeps one entry.
 //! - **While it records,** chunks for it are made here ahead of what's written, so the audio thread
 //!   never allocates.
 //! - **On stopping,** it's written to the project's `samples/` as a 32-bit float WAV, in mono if
@@ -25,6 +30,8 @@ use std::sync::Arc;
 use vt_engine::recorder::{RecordQuantise, RecordSource};
 use vt_model::growing::Growing;
 use vt_model::samples::SampleId;
+use vt_model::song::Song;
+use vt_model::step::FxCommand;
 
 /// The longest a recording can be, in seconds: ten minutes.
 pub(crate) const MOST_SECONDS: u64 = 600;
@@ -83,6 +90,19 @@ pub struct Live {
     pub(crate) stopping: bool,
     /// Whether it was started from the sample page, which shows it once it's done.
     pub(crate) from_page: bool,
+    /// Whether a step's `REC` started it, so it replaces what its entry played rather than
+    /// being a new one.
+    pub(crate) trigged: bool,
+}
+
+/// A sample the recorder waits with for a step's `REC`, while nothing else records, on a song
+/// that has one.
+#[derive(Debug)]
+pub struct Primed {
+    pub take: Arc<Growing>,
+    /// What it records, and how many frames late that hears what plays.
+    pub(crate) source: Source,
+    pub(crate) latency: u64,
 }
 
 /// The recorder as the app sees it.
@@ -93,6 +113,15 @@ pub struct Sampling {
     pub quantise: RecordQuantise,
     /// The recording going on.
     pub live: Option<Live>,
+    /// The sample the recorder waits with for a step's `REC`, and whether the audio refused one,
+    /// so another isn't made each frame until the audio changes.
+    pub primed: Option<Primed>,
+    pub(crate) prime_refused: bool,
+    /// The song last looked through for a `REC`, and whether it has one.
+    pub(crate) recs: Option<(Arc<Song>, bool)>,
+    /// The files a `REC` has recorded into this session, by the path their entry plays, each
+    /// with its project, recorded over by the next `REC` into the same entry.
+    pub(crate) retaken: Vec<(String, PathBuf, Option<PathBuf>)>,
     /// The files recorded this session, each with the project it was recorded in, if any.
     pub(crate) made: Vec<(PathBuf, Option<PathBuf>)>,
 }
@@ -118,5 +147,20 @@ pub(crate) fn still_recording(recording: Option<(u8, Option<f64>)>, number: u8) 
             "Recording into {number:02X}: {seconds:.1} s so far. Space R stops it, and then it's shown"
         ),
         None => format!("{number:02X} waits to record: Space R takes it back"),
+    })
+}
+
+/// Whether any of a song's rows has a `REC`, so the recorder waits for one.
+pub(crate) fn has_rec(song: &Song) -> bool {
+    song.tracks.iter().any(|track| {
+        track
+            .phrases
+            .values()
+            .flat_map(|phrase| phrase.steps())
+            .any(|step| {
+                step.fx
+                    .iter()
+                    .any(|slot| slot.command == Some(FxCommand::Rec))
+            })
     })
 }
