@@ -56,6 +56,9 @@ pub struct Published {
     /// several times a run. One with a length and no chains is a rest, and one with neither is
     /// skipped.
     pub has_steps: bool,
+    /// Whether any section has a tempo of its own, without which a step that starts a section
+    /// needn't be worked out at another tempo's lead.
+    pub section_tempos: bool,
     /// The steps under each live generator, which the engine renders a moving one from.
     pub(crate) unders: Unders,
     /// The live `Mini`s whose line was typed again, with what each played before (decision 462).
@@ -200,6 +203,7 @@ impl Published {
                     .iter()
                     .any(|track| track.speed != Speed::Sixteenth),
             has_steps: song.sections.iter().any(|s| song.section_length(s) > 0),
+            section_tempos: song.sections.iter().any(|s| s.millibpm.is_some()),
             unders: Unders::of(&song, last.map(|last| (&*last.song, &last.unders))),
             waits: waits(
                 &song,

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use vt_model::constants::{BAR_STEPS, MAX_MILLIBPM, MAX_TRACKS, MIN_MILLIBPM, TICKS_PER_STEP};
+use vt_model::constants::{BAR_STEPS, MAX_TRACKS, TICKS_PER_STEP};
 use vt_model::order::Dealer;
 use vt_model::song::{Launch, Section, SectionStart, Song, Track};
 
@@ -475,8 +475,36 @@ impl Engine {
         }
         self.section = 0;
         self.section_place = 0;
+        // The first section's tempo comes back with it, from the step about to be worked out.
+        self.move_tempo(self.next_step * TICKS_PER_STEP, self.section_millibpm(0));
         self.realign();
         self.clear_launches();
+    }
+
+    /// The section the song's next step plays in, as [`Engine::enter_section_if_due`] will find
+    /// it, without moving there: for working out a step that brings in a section at another tempo
+    /// that tempo's lead ahead of its place.
+    pub(super) fn section_coming(&self) -> usize {
+        let song = &self.current.song;
+        let count = song.sections.len();
+        if count == 0 {
+            return self.section;
+        }
+        let section = self.section.min(count - 1);
+        if self.section_place < song.section_plays(&song.sections[section]) as u64 {
+            return match self.loop_cued {
+                Some(sections)
+                    if self.on_grid_line(self.realign_grid()) && !sections.holds(section) =>
+                {
+                    sections.first.min(count - 1)
+                }
+                _ => section,
+            };
+        }
+        match self.loop_cued.or(self.looping) {
+            Some(sections) if sections.first < count => sections.next(song, section).0,
+            _ => next_row(song, section).0,
+        }
     }
 
     /// Move to the next section if this one has played out. False if nothing has any length.
@@ -537,6 +565,9 @@ impl Engine {
             self.end_launches();
         }
         let at = self.next_step * TICKS_PER_STEP;
+        // The tempo jumps to the section's at its first step, which may be worked out ahead of its
+        // place: the frames until it still play at the tempo before. Launched chains don't move it.
+        self.move_tempo(at, self.section_millibpm(next));
         if section.start == SectionStart::Reset {
             self.realign();
         } else if next != from && wrapped {
@@ -576,7 +607,11 @@ impl Engine {
         self.next_step = within;
         self.origin_tick = within * TICKS_PER_STEP;
         self.frames_since_origin = 0;
-        self.millibpm = self.current.song.millibpm.clamp(MIN_MILLIBPM, MAX_MILLIBPM);
+        self.started_at = self.clock;
+        // It starts at the section's tempo, as playing up to it would have got to. One with no
+        // length is passed over to the next with one as it starts, which brings in its tempo.
+        self.millibpm = self.section_millibpm(section);
+        self.millibpm_before = self.millibpm;
         self.transport = Transport::Playing;
         for track in self.tracks.iter_mut() {
             track.count_cycles_from_the_top();
@@ -603,6 +638,9 @@ impl Engine {
         self.realign();
         self.origin_tick = 0;
         self.frames_since_origin = 0;
+        self.started_at = self.clock;
+        self.millibpm = self.section_millibpm(0);
+        self.millibpm_before = self.millibpm;
         for track in self.tracks.iter_mut() {
             track.forget_worked(0);
         }

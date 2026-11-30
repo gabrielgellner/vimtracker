@@ -180,9 +180,9 @@ the section the cursor is on, and `Sec 2/4` on the status line says which.
 | `=` `-` `+` `_` | Change the value. `Ctrl-a` and `Ctrl-x` are `=` `-` |
 | `Cmd-l` `Cmd-h` | As `=` `-`, without moving |
 | `Cmd-k` `Cmd-j` | As `+` `_`, without moving |
-| `i` | Type a length or repeat then `Enter`, or a chain's two hex digits |
-| `x` | Back to the default: Rpt 1, new, the song's scale, or no chain |
-| `K` | On Start, switch new and reset. On Scale or a track, choose |
+| `i` | Type a length, repeat or BPM, or a chain's two hex digits |
+| `x` | Back to Rpt 1, new, the song's tempo or scale, or no chain |
+| `K` | Start: new or reset. BPM: type one. Scale or a track: choose |
 | `gd` | Open this chain's phrase, its rows if several, or add a chain |
 | `gC` | Copy this chain and its phrases, for this cell alone |
 | `a` | Add an empty section after this one |
@@ -211,6 +211,22 @@ so a part can run across sections. Give the same chain to two sections of 32 ste
 and a 64-step chain plays through once. `reset` sends every track back to its start
 each time the section's length comes round, so each repeat is the same. At the end of the song, every chain
 starts from its top, and a section looping on itself leaves its chains running.
+
+**BPM** gives a section a tempo of its own, as a scene's tempo in Ableton's
+Session View or a pattern's on an Elektron: a half-time break, or a faster last
+chorus. `--` plays at the song's tempo, the one the project page and `:bpm` set.
+On the column, `=` and `-` move it a BPM, starting from the song's, `+` and `_`
+ten, `i` takes a tempo as `:bpm` does, such as `140` or `137.5`, and `x` goes back
+to the song's. The tempo jumps at the section's first step, and the next section
+plays at its own or the song's again; there are no ramps between them. Every
+track keeps its speed, so its steps are as many of the song's sixteenths as
+before, each at the section's tempo, and so do a step's groove, nudge and gate,
+the LFOs and the delays and other effects that keep time with the song. A
+launched chain plays at the tempo of the section the song is on, and each section
+`:loop` keeps playing has its own. While a section with its own plays, the status
+line's BPM shows it, and the project page's `BPM` stays the song's, with what's
+playing beside it. A `:render` and its `--stems` play each section at its tempo.
+It's saved with the song.
 
 **Scale** gives a section a scale of its own, so a bridge can go to the relative
 minor or a last chorus up a tone. `--` plays in the song's scale, the one the
@@ -314,7 +330,7 @@ shows the label of the chain under the cursor, and `K` searches labels as well a
 numbers. Each chain's label stays with it wherever it's used.
 
 When you like what you hear, `C` adds a section below with what each track is
-playing, and carries on in it without a break. It keeps the length, Start and
-`:reset` of the section it came from. A stopped track becomes `--`. Keep going to
+playing, and carries on in it without a break. It keeps the length, Start, BPM,
+scale and `:reset` of the section it came from. A stopped track becomes `--`. Keep going to
 build up an arrangement a row at a time. Tracks launched at different times can be
 out of step, so a row can sound different played from its start.

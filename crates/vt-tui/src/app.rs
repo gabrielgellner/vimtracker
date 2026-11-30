@@ -434,6 +434,7 @@ impl App {
             self.services.reported.report_at = now;
             self.services.reported.playing_section = report.section;
             self.services.reported.transport = report.transport;
+            self.services.reported.millibpm = Some(report.millibpm);
             self.services.reported.realigning = report.realigning;
             self.services.reported.loop_waiting = report.loop_waiting;
             self.services.reported.realigning_tracks = report.realigning_tracks;
@@ -457,7 +458,7 @@ impl App {
         for (held, now) in self.track_page.slot_reduction.iter_mut().zip(reduction) {
             held.update(now, seconds);
         }
-        let bpm = f64::from(self.song().millibpm) / 1000.0;
+        let bpm = f64::from(self.services.millibpm_playing()) / 1000.0;
         self.track_page
             .reduction_history
             .update(track, reduction, seconds, bpm);

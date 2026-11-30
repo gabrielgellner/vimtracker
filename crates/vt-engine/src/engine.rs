@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use vt_model::constants::{
-    FX_SLOTS, MAX_GROUPS, MAX_MILLIBPM, MAX_TRACKS, MIN_MILLIBPM, TICKS_PER_QUARTER, TICKS_PER_STEP,
-};
+use vt_model::constants::{FX_SLOTS, MAX_GROUPS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_STEP};
 use vt_model::order::WalkMove;
 use vt_model::scale::Scale;
 use vt_model::song::{Song, trim_gain};
@@ -136,6 +134,34 @@ pub fn sample_of_tick(tick_from_origin: u64, rate: u32, millibpm: u32) -> u64 {
     (numerator / denominator) as u64
 }
 
+/// The frame a step of the song falls on, played from its top without looping: each section at
+/// its own tempo or the song's, the origin moving to each section's start where the tempo changes,
+/// as the engine moves it. Past the song's end it goes round to the first section again, as
+/// playing does. For a render's length and where its steps fall.
+pub fn frame_of_step(song: &Song, rate: u32, step: u64) -> u64 {
+    let count = song.sections.len();
+    let plays = |at: usize| song.section_plays(&song.sections[at]) as u64;
+    let mut section = 0;
+    if count > 0 && plays(0) == 0 {
+        section = transport::next_row(song, 0).0;
+    }
+    let (mut origin_tick, mut origin_frame) = (0, 0);
+    let mut millibpm = song.section_millibpm(section);
+    let (mut tick, mut left) = (0, step);
+    while count > 0 && plays(section) > 0 && left > plays(section) {
+        tick += plays(section) * TICKS_PER_STEP;
+        left -= plays(section);
+        section = transport::next_row(song, section).0;
+        let next = song.section_millibpm(section);
+        if next != millibpm {
+            origin_frame += sample_of_tick(tick - origin_tick, rate, millibpm);
+            origin_tick = tick;
+            millibpm = next;
+        }
+    }
+    origin_frame + sample_of_tick(tick + left * TICKS_PER_STEP - origin_tick, rate, millibpm)
+}
+
 /// Sequencer and voices. It owns all its state ahead of time, and `process` doesn't allocate.
 pub struct Engine {
     rate: u32,
@@ -176,11 +202,18 @@ pub struct Engine {
     heard_place: u64,
     /// The tick the tempo began at.
     origin_tick: u64,
-    /// Frames played since `origin_tick`.
-    frames_since_origin: u64,
+    /// Frames played since `origin_tick`: less than 0 while a section's first step, worked out
+    /// ahead of its place by a groove's lead, has moved the origin to its start, and the frames
+    /// before it are still to play at the tempo before.
+    frames_since_origin: i64,
     /// Frames played in total, for events on a track's own schedule.
     clock: u64,
+    /// The clock when the song last started playing, so it's known whether anything has fired.
+    started_at: u64,
+    /// The tempo in force from the origin on: the section's own, or the song's.
     millibpm: u32,
+    /// The tempo before the origin, which the frames up to it play at while it's still to come.
+    millibpm_before: u32,
     /// The smoothers at the rate, for rendering.
     run: RunContext,
     /// The long buffers no slot is using.
@@ -218,7 +251,7 @@ impl Engine {
         // The colour's curves are worked out here, off the audio thread, rather than the first
         // time a slot plays one.
         crate::dsp::blocks::saturator::Curve::prepare();
-        let millibpm = current.song.millibpm.clamp(MIN_MILLIBPM, MAX_MILLIBPM);
+        let millibpm = current.song.section_millibpm(0);
         let seed = current.song.seed;
         let scale = current.song.saved_scale;
         let memory = MemoryPool::for_song(&current.song, rate);
@@ -252,7 +285,9 @@ impl Engine {
             origin_tick: 0,
             frames_since_origin: 0,
             clock: 0,
+            started_at: 0,
             millibpm,
+            millibpm_before: millibpm,
             run: RunContext::new(rate),
             memory,
             rendered: 0,
@@ -339,7 +374,7 @@ impl Engine {
         if !self.has_steps() {
             return 0;
         }
-        let fired = self.transport == Transport::Playing && self.frames_since_origin > 0;
+        let fired = self.transport == Transport::Playing && self.has_moved();
         let place = if fired && self.worked_out_early(false) {
             self.heard_place
         } else {
@@ -355,7 +390,7 @@ impl Engine {
     /// How far the transport is from the place last fired to the next, from 0 to 1, so the edit
     /// thread can tell where in a step a key went down. It's 0 until a step has fired.
     pub fn step_progress(&self) -> f32 {
-        let fired = self.transport == Transport::Playing && self.frames_since_origin > 0;
+        let fired = self.transport == Transport::Playing && self.has_moved();
         if !self.has_steps() || !fired || self.next_step == 0 {
             return 0.0;
         }
@@ -392,7 +427,7 @@ impl Engine {
             jumped: None,
             walk: WalkMove::default(),
         };
-        let moved = self.transport != Transport::Stopped && self.frames_since_origin > 0;
+        let moved = self.transport != Transport::Stopped && self.has_moved();
         if !moved {
             return waiting;
         }
@@ -417,9 +452,61 @@ impl Engine {
         if self.current.lead == 0 || self.next_step == 0 {
             return false;
         }
-        let place = ((self.next_step - 1) * TICKS_PER_STEP).saturating_sub(self.origin_tick);
-        let at = sample_of_tick(place, self.rate, self.millibpm);
+        let at = self.frame_of((self.next_step - 1) * TICKS_PER_STEP);
         self.frames_since_origin < at || or_now && self.frames_since_origin == at
+    }
+
+    /// Whether the song has played any frames since it last started.
+    fn has_moved(&self) -> bool {
+        self.clock > self.started_at
+    }
+
+    /// The tempo playing now, in thousandths of a BPM: the one before the origin while a section's
+    /// start is still to come, and otherwise the one in force from it.
+    pub fn millibpm(&self) -> u32 {
+        if self.frames_since_origin < 0 {
+            self.millibpm_before
+        } else {
+            self.millibpm
+        }
+    }
+
+    /// The frame a place on the grid falls on, counted from the tempo's origin. A place after it is
+    /// at the tempo in force; one before it, while the origin is still to come, at the tempo
+    /// before; and once the origin has passed, one before it is taken as the origin, as anything
+    /// before it has played.
+    fn frame_of(&self, tick: u64) -> i64 {
+        if tick >= self.origin_tick {
+            sample_of_tick(tick - self.origin_tick, self.rate, self.millibpm) as i64
+        } else if self.frames_since_origin >= 0 {
+            0
+        } else {
+            let before = self.origin_tick - tick;
+            -(sample_of_tick(before, self.rate, self.millibpm_before) as i64)
+        }
+    }
+
+    /// Frames from now until a place on the grid, none if it's passed.
+    fn frames_until(&self, tick: u64) -> u64 {
+        (self.frame_of(tick) - self.frames_since_origin).max(0) as u64
+    }
+
+    /// The tempo a section plays at: its own, or the song's.
+    fn section_millibpm(&self, section: usize) -> u32 {
+        self.current.song.section_millibpm(section)
+    }
+
+    /// Change the tempo at this place on the grid, which is where its origin moves: every frame is
+    /// still counted from an origin, so nothing builds up, and the frames until it, if it's still
+    /// to come, play at the tempo before. Nothing moves if the tempo is the same.
+    fn move_tempo(&mut self, at: u64, millibpm: u32) {
+        if millibpm == self.millibpm {
+            return;
+        }
+        self.frames_since_origin -= self.frame_of(at);
+        self.origin_tick = at;
+        self.millibpm_before = self.millibpm;
+        self.millibpm = millibpm;
     }
 
     /// Whether a place is one the section's reset would already have sent back to the start.
@@ -429,8 +516,10 @@ impl Engine {
     }
 
     /// Where the song is now, worked out from the tempo's origin so rounding can't build up.
+    /// Before a section's start that its first step, worked out early, has moved the origin to,
+    /// it's at the tempo before.
     fn song_time(&self) -> SongTime {
-        let ticks_per_frame = TICKS_PER_QUARTER as f64 * f64::from(self.millibpm)
+        let ticks_per_frame = TICKS_PER_QUARTER as f64 * f64::from(self.millibpm())
             / (60.0 * f64::from(self.rate) * 1000.0);
         SongTime {
             scale: self.scale_in(self.own_scale()),

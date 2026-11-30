@@ -354,6 +354,11 @@ pub enum Action {
         section: usize,
         scale: Option<Scale>,
     },
+    /// Give a section a tempo of its own, in thousandths of a BPM, or none to play at the song's.
+    SetSectionMilliBpm {
+        section: usize,
+        millibpm: Option<u32>,
+    },
     /// Choose a section's chain for a track, or none.
     SetSectionChain {
         section: usize,
@@ -873,6 +878,7 @@ pub fn edit(song: &Arc<Song>, action: &Action) -> Result<Arc<Song>, EditError> {
         | Action::SetSectionRepeat { .. }
         | Action::SetSectionStart { .. }
         | Action::SetSectionScale { .. }
+        | Action::SetSectionMilliBpm { .. }
         | Action::SetSectionChain { .. }
         | Action::SetTrackChain { .. } => sections::edit(&mut next, action)?,
         Action::SetChainLabel { .. }

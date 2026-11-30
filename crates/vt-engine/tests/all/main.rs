@@ -80,6 +80,7 @@ mod rotary;
 mod sampler_reverse;
 mod section_loops;
 mod section_scale;
+mod section_tempo;
 mod sections;
 mod slices;
 mod slides;

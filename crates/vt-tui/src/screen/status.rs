@@ -606,7 +606,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     status.extend(transport_spans(app));
     status.push(Span::raw(format!(
         "  {} BPM  Groove {groove}  {reset}Oct {} Vel {:02X}{grid}{scale}  TVol {level:02X}{dirty}{read_only}{pending}{typed}",
-        format_bpm(app.song().millibpm),
+        format_bpm(app.services.millibpm_playing()),
         app.services.live.octave,
         app.services.live.note_velocity,
     )));

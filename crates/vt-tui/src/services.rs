@@ -174,6 +174,9 @@ pub struct Reported {
     pub(crate) report_at: Instant,
     /// The section the engine is on.
     pub playing_section: usize,
+    /// The tempo the engine is playing at, in thousandths of a BPM: the section's own, or the
+    /// song's. Shown while the song moves; stopped, the song's is.
+    pub millibpm: Option<u32>,
     /// The sections being kept playing, set with `:loop`, and by the song view's `Enter` and `C`.
     pub looping: Option<SectionLoop>,
     /// Whether the `:loop` is waiting for the launch grid's next line.
@@ -215,6 +218,7 @@ impl Default for Reported {
             places: [TrackPlace::default(); MAX_TRACKS],
             report_at: Instant::now(),
             playing_section: 0,
+            millibpm: None,
             looping: None,
             loop_waiting: false,
             realigning: false,
@@ -587,6 +591,15 @@ impl Services {
                 .tracks
                 .get(track)
                 .map_or_else(WalkMove::default, Track::walk),
+        }
+    }
+
+    /// The tempo playing, in thousandths of a BPM, as the engine last reported it while the song
+    /// moves, a section's own or the song's; stopped, the song's.
+    pub fn millibpm_playing(&self) -> u32 {
+        match (self.reported.transport, self.reported.millibpm) {
+            (Transport::Playing | Transport::Paused, Some(millibpm)) => millibpm,
+            _ => self.song().millibpm,
         }
     }
 

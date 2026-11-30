@@ -641,7 +641,7 @@ fn path(text: &str) -> PathBuf {
 }
 
 /// Read a tempo as thousandths of a BPM, so `137.63` is exact.
-fn millibpm(text: &str) -> Option<u32> {
+pub(crate) fn millibpm(text: &str) -> Option<u32> {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
     if fraction.len() > 3 || (whole.is_empty() && fraction.is_empty()) {
         return None;

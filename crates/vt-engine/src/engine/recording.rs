@@ -7,7 +7,7 @@ use vt_model::growing::Growing;
 
 use crate::recorder::{RecordQuantise, RecordSource, RecorderEvent};
 
-use super::{Engine, Transport, sample_of_tick};
+use super::{Engine, Transport};
 
 impl Engine {
     /// Listen to a source, so the margin before a recording's start is of it.
@@ -71,13 +71,7 @@ impl Engine {
         if !self.on_grid_line(steps) {
             return;
         }
-        let grid = self.next_step * TICKS_PER_STEP;
-        let at = sample_of_tick(
-            grid.saturating_sub(self.origin_tick),
-            self.rate,
-            self.millibpm,
-        );
-        let frames = at.saturating_sub(self.frames_since_origin);
+        let frames = self.frames_until(self.next_step * TICKS_PER_STEP);
         self.recorder.line(frames, self.next_step);
     }
 }

@@ -94,7 +94,7 @@ impl Engine {
             self.render(&mut out[written * 2..(written + run) * 2]);
             self.rendered += run as u64;
             if playing {
-                self.frames_since_origin += run as u64;
+                self.frames_since_origin += run as i64;
                 self.clock += run as u64;
             }
             written += run;
@@ -377,7 +377,7 @@ impl Engine {
     /// loop lasting 16 steps comes round again as the 17th step does, however long it plays.
     fn keep_time(&mut self) {
         let step = TICKS_PER_STEP as f64 * 60.0 * f64::from(self.rate) * 1000.0
-            / (TICKS_PER_QUARTER as f64 * f64::from(self.millibpm));
+            / (TICKS_PER_QUARTER as f64 * f64::from(self.millibpm()));
         let bank = &self.current.bank;
         for track in self.tracks.iter_mut() {
             keep_voice_time(&mut track.voice, bank, step);

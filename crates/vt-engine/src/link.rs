@@ -159,6 +159,8 @@ pub struct Telemetry {
     /// Where each track is heard, as its own steps count.
     pub places: [TrackPlace; MAX_TRACKS],
     pub transport: Transport,
+    /// The tempo playing, in thousandths of a BPM: the section's own, or the song's.
+    pub millibpm: u32,
     /// Whether a realign is waiting for its line of the grid.
     pub realigning: bool,
     /// Whether each track's own realign is waiting for its line of the grid.
@@ -608,6 +610,7 @@ impl Realtime {
             progress: self.engine.step_progress(),
             places: std::array::from_fn(|track| self.engine.track_heard(track)),
             transport: self.engine.transport(),
+            millibpm: self.engine.millibpm(),
             realigning: self.engine.realign_waiting(),
             realigning_tracks: std::array::from_fn(|track| {
                 self.engine.track_realign_waiting(track)

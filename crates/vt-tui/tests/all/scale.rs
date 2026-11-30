@@ -208,7 +208,7 @@ fn notes_are_entered_in_the_scale_of_the_section_under_the_cursor() {
     let (mut app, _realtime) = app();
     command(&mut app, "set scale=major");
     // The second section, playing the same chain, in D Dorian.
-    press(&mut app, " 1gclll==++ 3");
+    press(&mut app, " 1gcllll==++ 3");
     assert_eq!(app.services.cursor.section, 1);
     let d_dorian = Scale {
         on: true,
