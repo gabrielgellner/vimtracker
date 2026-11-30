@@ -20,6 +20,7 @@ use crate::dsp::effects::memory::MemoryPool;
 use crate::dsp::effects::slot::InsertState;
 use crate::dsp::filters::filter::{Channel, Coefficients, Ramp, Trim};
 use crate::gens::GenHolds;
+use crate::looper::Looper;
 use crate::mixer::Reading;
 use crate::rng::Pcg32;
 use crate::timing::SlotTimes;
@@ -128,6 +129,9 @@ pub(crate) struct TrackState {
     lane_held: [[f32; LANE_SETTINGS]; FX_SLOTS],
     pub voice: Voice,
     pub tail: Voice,
+    /// What a Looper plays and records, which a track of another machine leaves alone (#289).
+    /// Boxed, as its passes and events would make every track's state larger than it's kept.
+    pub(crate) looper: Box<Looper>,
     /// What this track has played since the meters last asked, after its level and pan.
     pub reading: Reading,
     /// The highest level of each side since it was last taken, right after the trim and before
@@ -366,6 +370,7 @@ impl TrackState {
     /// A silent track with default held values.
     pub(crate) fn new(seed: u64, index: usize) -> Self {
         Self {
+            looper: Box::new(Looper::new(index)),
             launched: None,
             cued: None,
             playing: None,
@@ -1029,7 +1034,7 @@ impl TrackState {
     /// Whether anything is sounding.
     #[inline]
     pub(crate) fn sounding(&self) -> bool {
-        self.voice.active() || self.tail.active()
+        self.voice.active() || self.tail.active() || self.looper.sounding()
     }
 
     /// Jump held values to what's set, so a new sound doesn't ramp from an old setting. It's

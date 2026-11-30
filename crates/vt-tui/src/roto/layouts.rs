@@ -181,6 +181,14 @@ const SAMPLER: DeviceLayout = live(
         ],
     )],
 );
+/// A Looper's own is how long a new loop records, the track's as `Reset` is (#289).
+const LOOPER: DeviceLayout = live(
+    "machine/looper",
+    &[knobs(
+        "Looper",
+        [s("looplength"), __, __, __, __, __, __, __],
+    )],
+);
 const VA: DeviceLayout = live(
     "machine/va",
     &[knobs(
@@ -2559,7 +2567,7 @@ pub static ALL: LazyLock<Vec<&'static DeviceLayout>> = LazyLock::new(|| {
     let operators: &'static [DeviceLayout] = &FOUR_OP_OPERATORS;
     let effects = BY_EFFECT.into_iter().flatten().copied();
     each_once(
-        [&SAMPLER]
+        [&SAMPLER, &LOOPER]
             .into_iter()
             .chain(BY_VOICE)
             .chain(operators)
@@ -2574,6 +2582,7 @@ pub static ALL: LazyLock<Vec<&'static DeviceLayout>> = LazyLock::new(|| {
 pub(crate) fn machine_layout(machine: Machine) -> &'static DeviceLayout {
     match machine {
         Machine::Sampler => &SAMPLER,
+        Machine::Looper => &LOOPER,
         Machine::Plaits(voice) => BY_VOICE[voice as usize],
     }
 }

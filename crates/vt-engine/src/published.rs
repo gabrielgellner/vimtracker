@@ -12,11 +12,12 @@ use vt_model::recipe::{RenderContext, RenderKey};
 use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
 use vt_model::shape::{FillKind, ShapeColumn};
-use vt_model::song::{Song, Track};
+use vt_model::song::{Machine, Song, Track};
 use vt_model::speed::Speed;
 use vt_model::step::{FxCommand, most_nudge};
 
 use crate::gens::{GenScratch, Unders, Wait, waits};
+use crate::looper::PlayLoop;
 
 /// Each bank number's entry, `00` to `FF`, worked out on the edit thread so the callback only has
 /// to look it up, if it has one and its file loaded.
@@ -71,6 +72,8 @@ pub struct Published {
     /// What each track's rows ask of the version, in the song's order, which the next version
     /// keeps for each track it shares with this one.
     rows: Vec<Arc<TrackRows>>,
+    /// Each Looper's loop, its layers by their places in the pool, in the song's order (#289).
+    loops: Vec<Option<PlayLoop>>,
 }
 
 /// What a track's rows ask of a version, found by reading every one of them: so it's kept from
@@ -160,6 +163,12 @@ impl GroupMacros {
 }
 
 impl Published {
+    /// The loop a Looper track plays, if it's a Looper and has one.
+    #[inline]
+    pub(crate) fn played_loop(&self, index: usize) -> Option<&PlayLoop> {
+        self.loops.get(index).and_then(Option::as_ref)
+    }
+
     /// Whether any of a track's steps has an `SED` (decision 421).
     pub(crate) fn reseeds(&self, index: usize) -> bool {
         self.rows.get(index).is_some_and(|rows| rows.reseeds)
@@ -218,10 +227,33 @@ impl Published {
             ),
             group_macros: GroupMacros::of(&song),
             rows,
+            loops: song
+                .tracks
+                .iter()
+                .map(|track| play_loop(track, &samples))
+                .collect(),
             song,
             samples,
         }
     }
+}
+
+/// A Looper track's loop as the engine plays it, each layer found in the pool by its file. A layer
+/// whose file isn't there is left out.
+fn play_loop(track: &Track, samples: &SamplePool) -> Option<PlayLoop> {
+    if track.machine != Machine::Looper {
+        return None;
+    }
+    let looped = track.looped.as_ref()?;
+    Some(PlayLoop {
+        frames: looped.frames,
+        steps: looped.steps,
+        layers: looped
+            .layers
+            .iter()
+            .filter_map(|layer| Some((samples.id_of(&layer.source.path)?, layer.shape)))
+            .collect(),
+    })
 }
 
 /// Work out the bank's entries, keeping the last version's for each one that's the same, plays the

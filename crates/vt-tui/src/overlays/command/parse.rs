@@ -19,8 +19,10 @@ use vt_model::shape::MAX_MUTATION;
 use vt_model::song::{LAUNCH_WORDS, Launch};
 use vt_model::speed::Speed;
 
+use crate::services::looping::LooperLine;
 use crate::services::sampling::RecordWhat;
 use crate::services::writing::{EXPORT_WORDS, ExportKind};
+use vt_model::looper::LoopAction;
 
 /// What `:preset` does: a sound preset for the cursor's track, or on the FX page an effect preset
 /// for the slot under the cursor.
@@ -205,6 +207,8 @@ pub enum Line {
     RecordStop,
     /// Take the recording going on back.
     RecordCancel,
+    /// Tell the cursor's track's Looper what to do, keep its loop, or clear it (#289).
+    Looper(LooperLine),
     /// Put a kit's sounds on tracks, by name or path.
     KitTracks(PathBuf),
     /// Name this track, or clear its name.
@@ -689,6 +693,8 @@ pub enum LineError {
         ":record takes master, track, a track's number or input, and now, beat, bar or thr with a level in dBFS, or stop or cancel"
     )]
     Record,
+    #[error(":looper takes rec, dub, play, stop, keep or clear, or nothing for what Space L does")]
+    Looper,
     #[error(":track takes add [n] or del")]
     Track,
     #[error(
@@ -944,6 +950,25 @@ const SPEED_WORDS: [&str; 13] = [
 ];
 
 /// The words `:record` takes, beside a track's number.
+/// What `:looper` takes.
+const LOOPER_WORDS: &[&str] = &["rec", "dub", "play", "stop", "keep", "clear"];
+
+/// `:looper`: an action for the cursor's track's Looper, keeping its loop or clearing it, or with
+/// nothing, what `Space L` does next.
+fn looper(argument: &str) -> Result<Line, LineError> {
+    let line = match argument {
+        "" => LooperLine::Next,
+        "rec" | "record" => LooperLine::Do(LoopAction::Record),
+        "dub" | "overdub" => LooperLine::Do(LoopAction::Overdub),
+        "play" => LooperLine::Do(LoopAction::Play),
+        "stop" => LooperLine::Do(LoopAction::Stop),
+        "keep" => LooperLine::Keep,
+        "clear" => LooperLine::Clear,
+        _ => return Err(LineError::Looper),
+    };
+    Ok(Line::Looper(line))
+}
+
 const RECORD_WORDS: &[&str] = &[
     "master", "track", "input", "now", "beat", "bar", "thr", "stop", "cancel",
 ];
@@ -1154,7 +1179,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 59] = [
+pub(crate) const COMMANDS: [Command; 60] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1332,6 +1357,12 @@ pub(crate) const COMMANDS: [Command; 59] = [
         meaning: "Record the master, a track or the input into a new sample, now, on the beat or bar, or past a level",
         takes: Takes::Words(RECORD_WORDS),
         parse: record,
+    },
+    Command {
+        name: "looper",
+        meaning: "Tell this track's Looper to rec, dub, play or stop, keep its loop as a sample, or clear it",
+        takes: Takes::Words(LOOPER_WORDS),
+        parse: looper,
     },
     Command {
         name: "freeze",

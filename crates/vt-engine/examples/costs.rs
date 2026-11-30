@@ -145,6 +145,8 @@ fn machines(pool: &Arc<SamplePool>) {
         .map(|machine| Row {
             name: match machine {
                 Machine::Sampler => "Sampler".to_owned(),
+                // A Looper with no loop plays nothing, so it costs nothing to time here.
+                Machine::Looper => "Looper".to_owned(),
                 Machine::Plaits(voice) => voice.name().to_owned(),
             },
             ns: cost(&one(machine, true, |_| {}), pool) - base,

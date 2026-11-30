@@ -355,6 +355,7 @@ impl Engine {
             return;
         }
         self.recorder_line();
+        self.looper_lines();
         if self.past_reset(self.place) {
             self.realign();
         }

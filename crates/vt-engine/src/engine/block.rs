@@ -206,7 +206,8 @@ impl Engine {
                 lit[group] = true;
             }
             let previewing = self.previews.on_track(&previews, index);
-            if !track.sounding() && !previewing && !track.ringing(self.rate) {
+            let looping = track.looper.busy();
+            if !track.sounding() && !previewing && !looping && !track.ringing(self.rate) {
                 self.sidechains.frames[index] = [0.0; 2];
                 // Silent, a mute's fade has nothing to fade, so a note it plays later while a
                 // compressor hears it doesn't start with the end of one.
@@ -227,9 +228,15 @@ impl Engine {
             RecordSource::Track(index) => Some(index),
             RecordSource::Master | RecordSource::Input => None,
         };
-        // The input is read once a frame, for the recorder, the mix, or both.
+        // The input is read once a frame, for the recorder, the mix, a Looper, or all of them.
         let monitoring = self.monitoring();
-        let reads_input = monitoring || tap == RecordSource::Input;
+        let looping = playing[..count]
+            .iter()
+            .any(|&index| self.tracks[index].looper.listens());
+        let reads_input = monitoring || tap == RecordSource::Input || looping;
+        if !reads_input {
+            self.recorder.skip_input(out.len() / 2);
+        }
         if let Some(rest) = resting.master {
             // Nothing in the mix moves, so every frame of the run is the same, nearly always
             // silence.
@@ -272,12 +279,19 @@ impl Engine {
             for (&index, &route) in playing[..count].iter().zip(&routes[..count]) {
                 let track = &mut self.tracks[index];
                 let preview = self.previews.next(&previews, index, &samples, &self.files);
-                if !track.sounding() && preview.is_none() && !track.ringing(self.rate) {
+                let looping = track.looper.busy();
+                if !track.sounding() && preview.is_none() && !looping && !track.ringing(self.rate) {
                     self.sidechains.frames[index] = [0.0; 2];
                     self.stopwatch.lap(TimedPart::Voice(index));
                     continue;
                 }
-                let main = track.voice.next(samples.frames(track.voice.sample()));
+                let mut main = track.voice.next(samples.frames(track.voice.sample()));
+                if looping {
+                    let played = self.current.played_loop(index);
+                    let looped = track.looper.next(input, played, &samples);
+                    main[0] += looped[0];
+                    main[1] += looped[1];
+                }
                 let tail = track.tail.next(samples.frames(track.tail.sample()));
                 self.stopwatch.lap(TimedPart::Voice(index));
                 let preview = preview.unwrap_or([0.0; 2]);

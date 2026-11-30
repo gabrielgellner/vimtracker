@@ -36,6 +36,7 @@ impl Services {
                         .get(state.sample())
                         .map_or_else(String::new, BankEntry::title),
                     Machine::Plaits(voice) => voice.name().to_owned(),
+                    Machine::Looper => Machine::Looper.name().to_owned(),
                 };
                 let number = if state.is_sound() {
                     format!("{:02}", track + 1)

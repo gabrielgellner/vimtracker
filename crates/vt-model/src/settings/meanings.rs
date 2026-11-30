@@ -16,6 +16,8 @@ pub const CHOKE: &str = "a note here cuts off the other tracks in the same choke
 pub const GROUP: &str = "the group the track plays through, or straight to the master";
 pub const RESET: &str =
     "how many of the song's steps the track's chain plays before starting again";
+pub const LOOP_LENGTH: &str =
+    "how many of the song's steps a Looper's new loop records, or free from one press to the next";
 pub const LIMITER: &str = "whether the song's limiter keeps the master from clipping";
 pub const EFFECT: &str = "the effect in this slot";
 pub const NEW_GENERATOR: &str = "K makes another column of the phrase live";

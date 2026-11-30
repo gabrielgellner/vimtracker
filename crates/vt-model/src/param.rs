@@ -184,6 +184,8 @@ pub enum Reads {
     Glide,
     /// A track's `Reset`: steps, bars like `2bar`, or `off`.
     Reset,
+    /// A Looper's `Length`: steps, bars like `2bar`, or `free`.
+    LoopLength,
     /// An AHD's hold in ms, or `note`.
     Hold,
     /// A note by its name.
@@ -269,6 +271,9 @@ impl Reads {
             }
             Self::Reset => reset_named(text)
                 .map(|reset| reset.map_or(0, i32::from))
+                .ok_or_else(refused),
+            Self::LoopLength => crate::looper::length_named(text)
+                .map(|length| length.map_or(0, i32::from))
                 .ok_or_else(refused),
             // `Note` is below no time.
             Self::Hold => {

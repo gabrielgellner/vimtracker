@@ -265,6 +265,7 @@ pub fn family(control: Control, track: &Track) -> Family {
         | Control::Speed
         | Control::Groove
         | Control::Reset
+        | Control::LoopLength
         | Control::Glide
         | Control::Mod(
             _,

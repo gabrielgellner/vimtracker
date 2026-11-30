@@ -439,6 +439,14 @@ impl Recorder {
         }
     }
 
+    /// Pass over so many of the input's frames, unread, so the next read is the frame of the
+    /// next one rendered: a run nothing listens to still moves the input on, and one that starts
+    /// listening partway through a block hears its own frames (#289).
+    #[inline]
+    pub(crate) fn skip_input(&mut self, frames: usize) {
+        self.input_read = (self.input_read + frames).min(self.input_len.max(self.input_read));
+    }
+
     /// Hear the source's next frame: keep it for the margin, and write it if recording.
     #[inline]
     pub(crate) fn hear(&mut self, frame: [f32; 2]) {

@@ -106,6 +106,8 @@ pub enum Cmd {
     ToggleRecord,
     /// Record the master, a track or the input into a new sample, or stop.
     ToggleSampling,
+    /// What the cursor's track's Looper does next: record, play, overdub, play on.
+    Looper,
     Double,
     /// Move the loop by this many steps, times the count.
     SlideLoop(isize),
@@ -328,6 +330,11 @@ const EVERY_VIEW: &[(&str, Cmd, &str)] = &[
         "Space R",
         Cmd::ToggleSampling,
         "Record the master, a track or the input into a new sample, or stop",
+    ),
+    (
+        "Space L",
+        Cmd::Looper,
+        "This track's Looper: record, then play, overdub and play on",
     ),
     (
         "Space l",

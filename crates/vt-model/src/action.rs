@@ -418,6 +418,17 @@ pub enum Action {
         track: usize,
         reset: Option<u16>,
     },
+    /// Set how many of the song's steps a Looper's loop records, from 1 to `MOST_LOOP_STEPS`, or
+    /// `None` for `Free` (#289).
+    SetLoopLength {
+        track: usize,
+        length: Option<u16>,
+    },
+    /// Give a Looper its loop, a layer more or fewer, or none (#289).
+    SetLoop {
+        track: usize,
+        looped: Option<crate::looper::Loop>,
+    },
     /// Set how long a track's ties glide into the next note, on the `00` to `FF` scale of
     /// [`glide_ms`](crate::settings::glide_ms), where `00` is off.
     SetTrackGlide {
@@ -811,6 +822,11 @@ pub enum EditError {
     Reset,
     #[error("a track's reset is from 1 to {MAX_TRACK_RESET} steps, or off")]
     TrackReset,
+    #[error(
+        "a loop's length is from 1 to {} steps, or free",
+        crate::looper::MOST_LOOP_STEPS
+    )]
+    LoopLength,
     #[error("choke group {0} isn't one of 1 to {CHOKE_GROUPS}")]
     Choke(u8),
     #[error("group {0} isn't one of 1 to {MAX_GROUPS}")]
@@ -917,6 +933,8 @@ pub fn edit(song: &Arc<Song>, action: &Action) -> Result<Arc<Song>, EditError> {
         | Action::SetTrackPhase { .. }
         | Action::SetTrackVoiceMode { .. }
         | Action::SetTrackReset { .. }
+        | Action::SetLoopLength { .. }
+        | Action::SetLoop { .. }
         | Action::SetTrackGlide { .. }
         | Action::SetTrackGlideMode { .. }
         | Action::SetTrackSafe { .. }

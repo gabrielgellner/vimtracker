@@ -1,4 +1,5 @@
 Sampler | Sampler
+Looper | Looper
 Plaits(VirtualAnalog) | VA
 Plaits(VirtualAnalogVcf) | VA VCF
 Plaits(Acid) | Acid

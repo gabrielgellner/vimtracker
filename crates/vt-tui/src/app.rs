@@ -48,6 +48,7 @@ mod following;
 pub(crate) mod grammar;
 mod jumps;
 mod keys;
+mod looping;
 mod loops;
 pub mod recording;
 mod sampling;
@@ -177,6 +178,8 @@ pub struct App {
     pub(crate) recording: Option<Recording>,
     /// The recorder: what `Space R` records, and the recording going on.
     pub sampling: crate::services::sampling::Sampling,
+    /// The Loopers' buffers, given to the engine and being written (#289).
+    pub looping: crate::services::looping::Looping,
     /// The CPU and slowdown figures, and the scope's image.
     pub readouts: Readouts,
     pub should_quit: bool,
@@ -246,6 +249,7 @@ impl App {
             autosave: Autosave::default(),
             recording: None,
             sampling: crate::services::sampling::Sampling::default(),
+            looping: crate::services::looping::Looping::default(),
             readouts: Readouts::default(),
             should_quit: false,
             held: HeldKeys::default(),
@@ -271,6 +275,8 @@ impl App {
         self.services.handle = handle;
         // The engine recording is gone, and its recording with it.
         self.lose_sampling();
+        // So are the Loopers' buffers, and what they were writing.
+        self.lose_loopers();
         // An analysis is of the file at its own rate, so it's the same at the new one.
         let mut samples = SamplePool::clone(&samples);
         samples.keep_analyses(&self.services.samples);
@@ -456,6 +462,7 @@ impl App {
             self.services.reported.loop_waiting = report.loop_waiting;
             self.services.reported.realigning_tracks = report.realigning_tracks;
             self.services.reported.live = (report.watched == track).then_some(report.live);
+            self.services.reported.looper = (report.watched == track).then_some(report.looper);
             self.services.follow_version(report.version);
             self.services.reported.sounding = Some((report.version, report.sounding));
             self.services.follow_faders(&report.faders, now);
@@ -513,6 +520,7 @@ impl App {
         self.wheel_frame(now);
         self.follow_recording();
         self.follow_sampling();
+        self.follow_loopers();
         let working = self.overlays.explorer.loader.is_waiting()
             || self.services.analyst.is_waiting()
             || self.services.renderer.is_waiting();

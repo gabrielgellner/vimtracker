@@ -272,7 +272,7 @@
 <text x="702" y="280" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <text x="747" y="280" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="266" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="280" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│l      Fill on or off; held, until let go                                │</text>
+<text x="792" y="280" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│L      This track's Looper: record, then play, overdub and play on       │</text>
 <text x="0" y="299" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 9 </text>
 <text x="27" y="299" fill="#e5c890" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09</text>
 <text x="72" y="299" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -294,7 +294,7 @@
 <text x="702" y="299" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <text x="747" y="299" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="285" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="299" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│A      Realign every track on the launch grid, or take it back           │</text>
+<text x="792" y="299" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│l      Fill on or off; held, until let go                                │</text>
 <text x="0" y="318" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">10 </text>
 <text x="27" y="318" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0A</text>
 <text x="72" y="318" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -316,7 +316,7 @@
 <text x="702" y="318" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <text x="747" y="318" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="304" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="318" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│a      Realign this track on the launch grid, or take it back            │</text>
+<text x="792" y="318" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│A      Realign every track on the launch grid, or take it back           │</text>
 <text x="0" y="337" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">11 </text>
 <text x="27" y="337" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0B</text>
 <text x="72" y="337" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -338,7 +338,7 @@
 <text x="702" y="337" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <text x="747" y="337" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="323" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="337" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│o      Rotate the speeds round this group: each takes the next's         │</text>
+<text x="792" y="337" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│a      Realign this track on the launch grid, or take it back            │</text>
 <text x="0" y="356" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">12 </text>
 <text x="27" y="356" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0C</text>
 <text x="72" y="356" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -373,7 +373,7 @@
 <text x="702" y="356" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <text x="747" y="356" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="342" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="356" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│O      Rotate the speeds round every track: each takes the next's        │</text>
+<text x="792" y="356" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│o      Rotate the speeds round this group: each takes the next's         │</text>
 <text x="0" y="375" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">13 </text>
 <text x="27" y="375" fill="#e5c890" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0D</text>
 <text x="72" y="375" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -392,7 +392,7 @@
 <text x="594" y="375" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="612" y="375" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="361" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="375" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│e      Give this track's faders back to the steps' automation            │</text>
+<text x="792" y="375" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│O      Rotate the speeds round every track: each takes the next's        │</text>
 <text x="0" y="394" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">14 </text>
 <text x="27" y="394" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0E</text>
 <text x="72" y="394" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -411,7 +411,7 @@
 <text x="594" y="394" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="612" y="394" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="380" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="394" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│E      Give every track's faders back to the steps' automation           │</text>
+<text x="792" y="394" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│e      Give this track's faders back to the steps' automation            │</text>
 <text x="0" y="413" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">15 </text>
 <text x="27" y="413" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0F</text>
 <text x="72" y="413" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -430,42 +430,42 @@
 <text x="594" y="413" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="612" y="413" fill="#737994" textLength="36" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ---</text>
 <rect x="792" y="399" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="413" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│1      Song view                                                         │</text>
+<text x="792" y="413" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│E      Give every track's faders back to the steps' automation           │</text>
 <text x="0" y="432" fill="#51576d" textLength="603" lengthAdjust="spacingAndGlyphs" xml:space="preserve">        ╰─────────────────────────────────────────────────────────╯</text>
 <rect x="792" y="418" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="432" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│2      Chain view                                                        │</text>
+<text x="792" y="432" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│1      Song view                                                         │</text>
 <rect x="792" y="437" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="451" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│3      Phrase view                                                       │</text>
+<text x="792" y="451" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│2      Chain view                                                        │</text>
 <rect x="792" y="456" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="470" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│4      Mixer                                                             │</text>
+<text x="792" y="470" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│3      Phrase view                                                       │</text>
 <rect x="792" y="475" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="489" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│5      Sound page: machine, filter, output                               │</text>
+<text x="792" y="489" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│4      Mixer                                                             │</text>
 <rect x="792" y="494" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="508" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│6      Mod page: envelopes, LFOs, mods                                   │</text>
+<text x="792" y="508" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│5      Sound page: machine, filter, output                               │</text>
 <rect x="792" y="513" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="527" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│7      FX page: the track's effects                                      │</text>
+<text x="792" y="527" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│6      Mod page: envelopes, LFOs, mods                                   │</text>
 <rect x="792" y="532" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="546" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│8      Gen: the phrase's live generators                                 │</text>
+<text x="792" y="546" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│7      FX page: the track's effects                                      │</text>
 <rect x="792" y="551" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="565" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│9      Project: song settings, and audio                                 │</text>
+<text x="792" y="565" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│8      Gen: the phrase's live generators                                 │</text>
 <rect x="792" y="570" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="584" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│0      Sample page: the sample, big                                      │</text>
+<text x="792" y="584" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│9      Project: song settings, and audio                                 │</text>
 <rect x="792" y="589" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="603" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│Space  Open the view picker                                              │</text>
+<text x="792" y="603" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│0      Sample page: the sample, big                                      │</text>
 <rect x="792" y="608" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="622" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│f f    Open the view picker                                              │</text>
+<text x="792" y="622" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│Space  Open the view picker                                              │</text>
 <rect x="792" y="627" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="641" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│f b    Open the track picker                                             │</text>
+<text x="792" y="641" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│f f    Open the view picker                                              │</text>
 <rect x="792" y="646" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="660" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│?      Open a guide                                                      │</text>
+<text x="792" y="660" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│f b    Open the track picker                                             │</text>
 <rect x="792" y="665" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="679" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│/      Search the text of every guide                                    │</text>
+<text x="792" y="679" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│?      Open a guide                                                      │</text>
 <rect x="792" y="684" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="698" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│k      Show every key                                                    │</text>
+<text x="792" y="698" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│/      Search the text of every guide                                    │</text>
 <rect x="792" y="703" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="717" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│t      Show or hide the macro panel: this track's macros, at the bottom  │</text>
+<text x="792" y="717" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│k      Show every key                                                    │</text>
 <rect x="792" y="722" width="675" height="19" fill="#292c3c"/>
-<text x="792" y="736" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│T      Into the macro panel, showing it, to turn the macros              │</text>
+<text x="792" y="736" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│t      Show or hide the macro panel: this track's macros, at the bottom  │</text>
 <rect x="792" y="741" width="675" height="19" fill="#292c3c"/>
 <text x="792" y="755" fill="#c6d0f5" textLength="675" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╰─────────────────────────────────────────────────────────────────────────╯</text>
 <rect x="0" y="760" width="72" height="19" fill="#8caaee"/>

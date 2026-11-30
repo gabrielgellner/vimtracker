@@ -7,11 +7,12 @@ groups**.
 
 ## The synths
 
-`K` on the machine, in the title of the Sound page's Machine device, chooses `Sampler` or
-one of the synths, by typing its name. `Sampler` is first, on its own at the top of the
-list, and the synths follow by kind, each kind under a heading that opens and closes:
-`Analog`, `FM`, `Digital`, `Wavetable`, `Physical`, `Voice`, `Noise` and `Drums`, as
-below. Typing finds a synth under any of them. `-` and `=` on the machine, and the Roto's
+`K` on the machine, in the title of the Sound page's Machine device, chooses `Sampler`,
+`Looper` or one of the synths, by typing its name. `Sampler` is first and `Looper` second,
+on their own at the top of the list, `Looper` recording the audio input into a loop in
+layers: see **The Looper**. The synths follow by kind, each kind under a heading that
+opens and closes: `Analog`, `FM`, `Digital`, `Wavetable`, `Physical`, `Voice`, `Noise`
+and `Drums`, as below. Typing finds a synth under any of them. `-` and `=` on the machine, and the Roto's
 machine knob, go through them in the same order.
 
 Most come from Mutable Instruments' Plaits, and each has its own settings, in the Machine

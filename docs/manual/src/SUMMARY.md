@@ -30,5 +30,6 @@
 - [Generators in depth](guides/generators.md)
 - [Sounds, samples and kits](guides/sounds.md)
 - [The sample editor](guides/sample-editor.md)
+- [The Looper](guides/looper.md)
 - [The meter and the audio page](guides/meter.md)
 - [Saving and rendering](guides/saving.md)

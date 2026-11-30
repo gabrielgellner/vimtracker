@@ -103,6 +103,7 @@ impl Engine {
         if !Arc::ptr_eq(&old.bank, &self.current.bank) {
             self.follow_bank();
         }
+        self.follow_loopers();
         Handover {
             version: old,
             scratch,

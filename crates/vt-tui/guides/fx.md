@@ -713,6 +713,15 @@ A `REC` only records while nothing else does: a recording started with
 `Space R` goes on past it. A `CND` or a `CHA` that holds the row back holds the
 `REC` back too, so `REC 04` with `CND 1:4` resamples every fourth loop.
 
+### Looper events
+
+`LPR` tells a Looper what to do where its row lands, `DEL` and all, as `REC`
+does: `LPR 00` stops, `LPR 01` records a new loop of the track's `Length` from
+the row, `LPR 02` overdubs, a layer a time round, and `LPR 03` plays from the
+loop's top, or plays on from an overdub. It's listed with `K` on a Looper's
+rows, and only there. A `CND` or a `CHA` that holds the row back holds the
+`LPR` back too. See **The Looper**.
+
 ## Groove
 
 A groove is a track's feel: a short pattern of pushes, how late or early each

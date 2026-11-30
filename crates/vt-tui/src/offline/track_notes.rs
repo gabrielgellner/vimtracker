@@ -76,6 +76,7 @@ impl Choice {
 fn machine_key(machine: Machine) -> &'static str {
     match machine {
         Machine::Sampler => "sampler",
+        Machine::Looper => "looper",
         Machine::Plaits(voice) => voice_key(voice),
     }
 }

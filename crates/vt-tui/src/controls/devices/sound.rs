@@ -42,7 +42,7 @@ pub(super) fn devices(track: &Track) -> Vec<DeviceSpec> {
         // A synth's whether its oscillators start again on each note, as a sampler's sample does
         // anyway, then how the notes join and which of them glide.
         match track.machine {
-            Machine::Sampler => device(
+            Machine::Sampler | Machine::Looper => device(
                 "Play",
                 PLAY_TITLE,
                 &[
@@ -151,6 +151,7 @@ const PLAY: [&[Control]; 3] = [
 fn machine(machine: Machine) -> DeviceSpec {
     let kind = match machine {
         Machine::Sampler => Some(Control::Sample),
+        Machine::Looper => None,
         Machine::Plaits(_) => machine.type_param().map(Control::Setting),
     };
     let mut device = DeviceSpec::new(
@@ -166,6 +167,10 @@ fn machine(machine: Machine) -> DeviceSpec {
     if machine == Machine::Sampler {
         device.grid[0][SAMPLE_TUNING_COLUMN] = Some(Control::Tune);
         device.grid[1][SAMPLE_TUNING_COLUMN] = Some(Control::Cents);
+    }
+    // A Looper's own is how long a new loop records, the track's as `Reset` is (#289).
+    if machine == Machine::Looper {
+        device.grid[0][0] = Some(Control::LoopLength);
     }
     device
 }

@@ -101,6 +101,7 @@ Normal	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Normal	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Normal	Space M	ClearMutes	Clear all mutes and solos
 Normal	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Normal	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Normal	Space l	ToggleFill	Fill on or off; held, until let go
 Normal	Space A	Realign	Realign every track on the launch grid, or take it back
 Normal	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -186,6 +187,7 @@ Chain	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Chain	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Chain	Space M	ClearMutes	Clear all mutes and solos
 Chain	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Chain	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Chain	Space l	ToggleFill	Fill on or off; held, until let go
 Chain	Space A	Realign	Realign every track on the launch grid, or take it back
 Chain	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -278,6 +280,7 @@ Track	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Track	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Track	Space M	ClearMutes	Clear all mutes and solos
 Track	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Track	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Track	Space l	ToggleFill	Fill on or off; held, until let go
 Track	Space A	Realign	Realign every track on the launch grid, or take it back
 Track	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -371,6 +374,7 @@ Gen	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Gen	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Gen	Space M	ClearMutes	Clear all mutes and solos
 Gen	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Gen	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Gen	Space l	ToggleFill	Fill on or off; held, until let go
 Gen	Space A	Realign	Realign every track on the launch grid, or take it back
 Gen	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -451,6 +455,7 @@ Song	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Song	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Song	Space M	ClearMutes	Clear all mutes and solos
 Song	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Song	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Song	Space l	ToggleFill	Fill on or off; held, until let go
 Song	Space A	Realign	Realign every track on the launch grid, or take it back
 Song	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -525,6 +530,7 @@ Mixer	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Mixer	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Mixer	Space M	ClearMutes	Clear all mutes and solos
 Mixer	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Mixer	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Mixer	Space l	ToggleFill	Fill on or off; held, until let go
 Mixer	Space A	Realign	Realign every track on the launch grid, or take it back
 Mixer	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -587,6 +593,7 @@ Audio	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Audio	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Audio	Space M	ClearMutes	Clear all mutes and solos
 Audio	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Audio	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Audio	Space l	ToggleFill	Fill on or off; held, until let go
 Audio	Space A	Realign	Realign every track on the launch grid, or take it back
 Audio	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -658,6 +665,7 @@ Project	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Project	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Project	Space M	ClearMutes	Clear all mutes and solos
 Project	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Project	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Project	Space l	ToggleFill	Fill on or off; held, until let go
 Project	Space A	Realign	Realign every track on the launch grid, or take it back
 Project	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -777,6 +785,7 @@ Sample	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it back
 Sample	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 Sample	Space M	ClearMutes	Clear all mutes and solos
 Sample	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+Sample	Space L	Looper	This track's Looper: record, then play, overdub and play on
 Sample	Space l	ToggleFill	Fill on or off; held, until let go
 Sample	Space A	Realign	Realign every track on the launch grid, or take it back
 Sample	Space a	RealignTrack	Realign this track on the launch grid, or take it back
@@ -897,6 +906,7 @@ SampleVisual	Space g m	MuteOnGrid	Mute or unmute on the launch grid, or take it 
 SampleVisual	Space g s	SoloOnGrid	Solo or unsolo on the launch grid, or take it back
 SampleVisual	Space M	ClearMutes	Clear all mutes and solos
 SampleVisual	Space R	ToggleSampling	Record the master, a track or the input into a new sample, or stop
+SampleVisual	Space L	Looper	This track's Looper: record, then play, overdub and play on
 SampleVisual	Space l	ToggleFill	Fill on or off; held, until let go
 SampleVisual	Space A	Realign	Realign every track on the launch grid, or take it back
 SampleVisual	Space a	RealignTrack	Realign this track on the launch grid, or take it back

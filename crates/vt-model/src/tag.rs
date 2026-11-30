@@ -329,6 +329,7 @@ pub fn guess_heard(frames: u64, rate: u32, end: Option<u64>) -> Option<&'static 
 pub(crate) fn machine_tags(machine: Machine) -> Vec<String> {
     let voice = match machine {
         Machine::Sampler => return vec!["sampler".to_owned()],
+        Machine::Looper => return vec!["looper".to_owned()],
         Machine::Plaits(voice) => voice,
     };
     let drum = voice.kind() == "Drums";

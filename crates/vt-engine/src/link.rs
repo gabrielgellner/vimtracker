@@ -17,12 +17,14 @@ use vt_model::scale::Scale;
 use crate::dsp::effects::memory::{Memory, MemoryCount};
 use crate::engine::{Engine, PLAYHEADS, Playhead, SectionLoop, Sounding, TrackPlace, Transport};
 use crate::gens::GenReport;
+use crate::looper::{Blank, LooperEvent, LooperPress, LooperShown};
 use crate::mixer::Reading;
 use crate::published::{Handover, Published, Span};
 pub use crate::queues::INPUT_QUEUE;
 use crate::queues::{
-    COMMAND_QUEUE, FILE_QUEUE, GEN_HEARD_QUEUE, INPUT_MOST_WAITING, MEMORY_QUEUE, NOTE_PITCH_QUEUE,
-    PUBLISH_QUEUE, RECORDER_QUEUE, RETURN_QUEUE, SCOPE_QUEUE, TAKE_QUEUE, TELEMETRY_QUEUE,
+    BLANK_QUEUE, COMMAND_QUEUE, FILE_QUEUE, GEN_HEARD_QUEUE, INPUT_MOST_WAITING, LOOPER_QUEUE,
+    MEMORY_QUEUE, NOTE_PITCH_QUEUE, PUBLISH_QUEUE, RECORDER_QUEUE, RETURN_QUEUE, SCOPE_QUEUE,
+    TAKE_QUEUE, TELEMETRY_QUEUE,
 };
 use crate::recorder::{RecordQuantise, RecordSource, RecorderEvent};
 #[cfg(test)]
@@ -130,6 +132,8 @@ pub enum Command {
     CancelRecording,
     /// Hear the input through the output, or not.
     SetMonitor { on: bool },
+    /// `Space L` and `:looper`: tell a Looper what to do, or what one key does next (#289).
+    Looper { track: usize, press: LooperPress },
 }
 
 /// What one track is doing while jamming. The outer `None`s mean it's following its section and
@@ -181,6 +185,8 @@ pub struct Telemetry {
     /// The track being watched, and what it's playing with.
     pub watched: usize,
     pub live: LiveValues,
+    /// What the track watched's Looper is doing, if it's one.
+    pub looper: LooperShown,
     /// Where each voice playing a sample through the track watched is in it.
     pub playheads: [Option<Playhead>; PLAYHEADS],
     /// The samples any voice is playing, which the pool mustn't let go of yet.
@@ -210,6 +216,9 @@ pub struct Handle {
     /// Recordings to write into, and the recorder's starts and ends coming back.
     takes: Producer<Arc<Growing>>,
     recorded: Consumer<RecorderEvent>,
+    /// Buffers for the Loopers' passes, and what they say coming back.
+    blanks: Producer<(usize, Blank)>,
+    looped: Consumer<LooperEvent>,
     /// Long buffers that can't go until there's room in the queue. A version waits for them.
     unsent: Vec<Memory>,
     /// How many long buffers the callback has or is getting, beyond any it's been told to release.
@@ -234,6 +243,8 @@ pub struct Realtime {
     heard: Producer<Arc<SampleData>>,
     takes: Consumer<Arc<Growing>>,
     recorded: Producer<RecorderEvent>,
+    blanks: Consumer<(usize, Blank)>,
+    looped: Producer<LooperEvent>,
     /// The audio input's samples, interleaved stereo, if an input is open.
     input: Option<Consumer<f32>>,
     /// What the edit thread has been told about each track.
@@ -262,6 +273,8 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
     let (heard_tx, heard_rx) = RingBuffer::new(FILE_QUEUE + 1);
     let (take_tx, take_rx) = RingBuffer::new(TAKE_QUEUE);
     let (recorded_tx, recorded_rx) = RingBuffer::new(RECORDER_QUEUE);
+    let (blank_tx, blank_rx) = RingBuffer::new(BLANK_QUEUE);
+    let (looped_tx, looped_rx) = RingBuffer::new(LOOPER_QUEUE);
     let held = MemoryCount::of(&engine.current().song);
     let rate = engine.rate();
     (
@@ -281,6 +294,8 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
             heard: heard_rx,
             takes: take_tx,
             recorded: recorded_rx,
+            blanks: blank_tx,
+            looped: looped_rx,
             unsent: Vec::new(),
             held,
             rate,
@@ -301,6 +316,8 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
             heard: heard_tx,
             takes: take_rx,
             recorded: recorded_tx,
+            blanks: blank_rx,
+            looped: looped_tx,
             input: None,
             reported: [JamState::default(); MAX_TRACKS],
             watched: 0,
@@ -392,6 +409,23 @@ impl Handle {
         self.recorded.pop().ok()
     }
 
+    /// Give a Looper a buffer for a pass to come, made here so the callback never allocates. The
+    /// buffer's chunks must be made here too, with [`Growing::make_room`]. If the queue is full,
+    /// it's given back.
+    pub fn supply_looper(&mut self, track: usize, blank: Blank) -> Result<(), Blank> {
+        self.blanks
+            .push((track, blank))
+            .map_err(|error| match error {
+                rtrb::PushError::Full((_, blank)) => blank,
+            })
+    }
+
+    /// The next thing a Looper says: a pass started, a layer done, a pass let go of, or a buffer
+    /// to free.
+    pub fn looper_event(&mut self) -> Option<LooperEvent> {
+        self.looped.pop().ok()
+    }
+
     /// The newest report from the callback, if there is one. Its reading covers every report
     /// since the last call, so a meter doesn't miss a hit that fell between two frames.
     pub fn latest(&mut self) -> Option<Telemetry> {
@@ -454,6 +488,30 @@ impl Realtime {
     /// set before the callback starts.
     pub fn listen(&mut self, input: Consumer<f32>) {
         self.input = Some(input);
+    }
+
+    /// Pass the Loopers' events on, as far as there's room. What doesn't fit waits in the engine.
+    fn pass_looper_events(&mut self) {
+        while !self.looped.is_full()
+            && let Some(event) = self.engine.take_looper_event()
+        {
+            let _ = self.looped.push(event);
+        }
+    }
+
+    /// Give the Loopers the buffers that have come. One with no room goes back as let go of.
+    fn take_blanks(&mut self) {
+        while !self.looped.is_full()
+            && let Ok((track, blank)) = self.blanks.pop()
+        {
+            if let Some(back) = self.engine.supply_looper(track, blank) {
+                let _ = self.looped.push(LooperEvent::Dropped {
+                    track,
+                    id: back.id,
+                    take: back.take,
+                });
+            }
+        }
     }
 
     /// Pass the recorder's events on, as far as there's room. What doesn't fit waits in the engine.
@@ -585,8 +643,10 @@ impl Realtime {
                     self.pass_recorder_events();
                 }
                 Command::SetMonitor { on } => self.engine.set_monitor(on),
+                Command::Looper { track, press } => self.engine.press_looper(track, press),
             }
         }
+        self.take_blanks();
         while !self.freed.is_full()
             && let Some(memory) = self.engine.next_freed_memory()
         {
@@ -597,6 +657,7 @@ impl Realtime {
         self.engine.process(out);
         self.engine_time = started.elapsed();
         self.pass_recorder_events();
+        self.pass_looper_events();
         // The scope's tap. The callback can't wait for room, so what doesn't fit is dropped.
         let frames = out.len() / 2;
         if let Ok(room) = self
@@ -627,6 +688,7 @@ impl Realtime {
             version: self.engine.version(),
             watched: self.watched,
             live,
+            looper: self.engine.looper_shown(self.watched),
             playheads: self.engine.playheads(self.watched),
             sounding: self.engine.sounding(),
         });
@@ -2791,6 +2853,112 @@ mod tests {
         assert_eq!(violations, 0);
         assert!(ended >= 8, "{ended} recordings ended");
         assert!(trigged >= 1, "a `REC` started one");
+    }
+
+    #[test]
+    fn a_looper_recording_overdubbing_and_playing_never_allocates_in_the_callback() {
+        use crate::looper::{Blank, LooperEvent, LooperPress};
+        use vt_model::bank::Source;
+        use vt_model::looper::{Layer, Loop, LoopAction};
+        use vt_model::sample::SampleData;
+        use vt_model::song::Machine;
+        // Track 2 is a Looper of four steps: `LPR`s record on row 0, overdub on row 8 and play on
+        // row 12, and a hand presses its key now and then, with the input monitored.
+        let mut pool = SamplePool::clone(&samples());
+        let mut song = song(4, 16);
+        song.tracks[2].machine = Machine::Looper;
+        song.tracks[2].loop_length = Some(4);
+        for (row, text) in [
+            (0, "--- -- lpr:01"),
+            (8, "--- -- lpr:02"),
+            (12, "--- -- lpr:03"),
+        ] {
+            let phrase = Arc::make_mut(song.tracks[2].phrases.get_mut(&0).unwrap());
+            *phrase.step_mut(row).unwrap() = text.parse().unwrap();
+        }
+        let engine = Engine::new(48_000, published(song.clone(), &Arc::new(pool.clone())));
+        let (mut handle, mut rt) = connect(engine);
+        let (mut input, heard) = RingBuffer::new(INPUT_QUEUE);
+        rt.listen(heard);
+        assert!(handle.send(Command::SetMonitor { on: true }));
+        assert!(handle.send(Command::PlayFrom { step: 0 }));
+        // The edit thread's side: buffers made here, layers kept in the song and the pool.
+        let mut made = 0;
+        let mut supply = |handle: &mut Handle, pool: &mut SamplePool| {
+            let take = Arc::new(Growing::new(48_000 * 4));
+            take.make_room(48_000 * 4);
+            let id = pool.insert_growing(&format!("pass {made}"), Arc::clone(&take));
+            made += 1;
+            assert!(handle.supply_looper(2, Blank { id, take }).is_ok());
+        };
+        supply(&mut handle, &mut pool);
+        supply(&mut handle, &mut pool);
+        let mut violations = 0;
+        let (mut layers, mut spent) = (0, 0);
+        for round in 0..400 {
+            for at in 0..BLOCK * 2 {
+                let _ = input.push((at as f32 * 0.01).sin());
+            }
+            if round % 60 == 59 {
+                assert!(handle.send(Command::Looper {
+                    track: 2,
+                    press: LooperPress::Next,
+                }));
+            }
+            if round == 300 {
+                assert!(handle.send(Command::Looper {
+                    track: 2,
+                    press: LooperPress::Do(LoopAction::Stop),
+                }));
+            }
+            violations += blocks(&mut rt, 2);
+            handle.pump();
+            while let Some(event) = handle.looper_event() {
+                match event {
+                    LooperEvent::Took { .. } => supply(&mut handle, &mut pool),
+                    LooperEvent::Layer {
+                        id,
+                        take,
+                        shape,
+                        new_loop,
+                        ..
+                    } => {
+                        layers += 1;
+                        pool.finish_growing(
+                            id,
+                            SampleData {
+                                frames: take.to_frames(),
+                            },
+                        );
+                        let layer = Layer {
+                            source: Source {
+                                path: format!("pass {id}"),
+                                hash: Default::default(),
+                            },
+                            shape,
+                        };
+                        let track = &mut song.tracks[2];
+                        match (new_loop, &mut track.looped) {
+                            (Some(new_loop), _) => {
+                                track.looped = Some(Loop {
+                                    frames: new_loop.frames,
+                                    steps: new_loop.steps,
+                                    layers: vec![layer],
+                                });
+                            }
+                            (None, Some(looped)) => looped.layers.push(layer),
+                            (None, None) => {}
+                        }
+                        handle.publish(published(song.clone(), &Arc::new(pool.clone())));
+                    }
+                    LooperEvent::Spent { .. } => spent += 1,
+                    LooperEvent::Dropped { .. } => {}
+                }
+            }
+        }
+        assert_eq!(violations, 0);
+        assert!(layers >= 4, "{layers} layers");
+        assert!(spent >= 1, "{spent} spent");
     }
 
     /// A report is copied into its ring every block, so its size is watched. It's about 14 KB,

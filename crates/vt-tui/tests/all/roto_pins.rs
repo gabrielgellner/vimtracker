@@ -109,6 +109,7 @@ const PINS: &[(&str, &str, Option<u64>)] = &[
     ("machine/graincloud", "4656002739215a2c", None),
     ("machine/hat", "77677f4b51075e74", None),
     ("machine/kick", "0d770a5652594e4f", None),
+    ("machine/looper", "3d5b087b2a310766", None),
     ("machine/modal", "106a634f1f5d153b", None),
     ("machine/modem", "5c7028181b37581c", None),
     ("machine/morph", "564d54320b272a70", None),
