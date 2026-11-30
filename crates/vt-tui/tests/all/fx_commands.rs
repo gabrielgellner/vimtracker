@@ -1537,8 +1537,10 @@ fn k_lists_a_slots_bypass_with_its_effect_and_a_step_locks_it() {
     assert_eq!(listed(item), "1BYP  1 Bypass");
     assert_eq!(item.category, "FX 1 Delay", "with the slot's effect");
     special(&mut app, KeyCode::Enter);
-    assert_eq!(app.modes.mode, Mode::Replace);
-    press(&mut app, "01");
+    // A list, it goes on to its choices by name.
+    assert_eq!(app.modes.mode, Mode::Picker);
+    press(&mut app, "bypassed");
+    special(&mut app, KeyCode::Enter);
     let bypass = SettingId::bypass(0).unwrap();
     assert_eq!(slot(&app).command, Some(FxCommand::Set(bypass)));
     assert_eq!(slot(&app).coarse(), 0x01);
@@ -1612,4 +1614,200 @@ fn a_swing_lock_on_an_off_beat_row_says_it_comes_too_late_for_its_pair() {
     // In a pass of odd length the rows take turns, so nothing is said.
     let (mut odd, _realtime) = app_with(&rows[..3]);
     assert_eq!(at(&mut odd, 1), "66.0 %");
+}
+
+/// Every list setting a step can lock, from the settings table, but the sample and the slice,
+/// which list the bank and the slices.
+fn list_settings() -> Vec<SettingId> {
+    SettingId::all()
+        .filter(|id| id.lockable() && !id.entry().choices().is_empty())
+        .filter(|id| ![SettingId::SAMPLE, SettingId::SLICE].contains(id))
+        .collect()
+}
+
+/// With the list of `id`'s choices open, as choosing it from the FX commands list opens it on an
+/// empty slot, check it is that list, choose its last choice, and check that wrote the lock in one
+/// change, which one undo takes back to the empty slot.
+fn choose_the_last_choice(app: &mut App, row: usize, id: SettingId) {
+    use vt_model::step::FxCommand;
+    let key = id.key();
+    let choices = id.entry().choices();
+    let last = choices.len().min(0x100) - 1;
+    let slot = |app: &App| app.services.phrase_here().unwrap().steps()[row].fx[0];
+    let picker = app
+        .overlays
+        .picker
+        .as_ref()
+        .expect("its choices are listed");
+    assert_eq!(picker.title, id.entry().name, "{key}");
+    assert_eq!(
+        picker.focus,
+        vt_tui::overlays::picker::Focus::Search,
+        "{key}"
+    );
+    let labels: Vec<&str> = picker
+        .items()
+        .iter()
+        .map(|item| item.label.as_str())
+        .collect();
+    assert_eq!(labels, choices[..=last], "{key}");
+    assert!(slot(app).command.is_none(), "nothing written yet: {key}");
+    let wanted = Pick::LockChoice {
+        slot: 0,
+        setting: id,
+        value: last as u8,
+    };
+    let on_it = |app: &App| {
+        app.overlays
+            .picker
+            .as_ref()
+            .unwrap()
+            .current()
+            .map(|item| &item.pick)
+            == Some(&wanted)
+    };
+    for _ in 0..=last {
+        if on_it(app) {
+            break;
+        }
+        special(app, KeyCode::Down);
+    }
+    assert!(on_it(app), "{key}");
+    let depth = app.services.history.undo_depth();
+    special(app, KeyCode::Enter);
+    assert!(app.overlays.picker.is_none(), "{key}");
+    assert_eq!(app.modes.mode, Mode::Normal, "{key}");
+    assert_eq!(slot(app).command, Some(FxCommand::Set(id)), "{key}");
+    assert_eq!(usize::from(slot(app).coarse()), last, "{key}");
+    assert_eq!(
+        app.services.history.undo_depth(),
+        depth + 1,
+        "one change: {key}"
+    );
+    press(app, "u");
+    assert!(slot(app).command.is_none(), "one undo empties it: {key}");
+}
+
+#[test]
+fn k_chooses_a_list_setting_then_its_choice_from_a_list() {
+    use vt_model::selection::Field;
+    use vt_model::step::FxCommand;
+    let (mut app, _realtime) = app_with(&["C-3 -- --- --- ---", "C-3 -- cut:40 --- ---"]);
+    // Every list setting the track's own FX commands list holds.
+    let on_track = FxCommand::on_track(&app.song().tracks[0]);
+    let lists: Vec<SettingId> = list_settings()
+        .into_iter()
+        .filter(|id| on_track.contains(&FxCommand::Set(*id)))
+        .collect();
+    for wanted in [SettingId::THIN, SettingId::GROOVE, SettingId::CHANCE_TARGET] {
+        assert!(lists.contains(&wanted), "{lists:?}");
+    }
+    for id in lists {
+        let key = id.key();
+        let label = id.entry().label.unwrap();
+        app.services.cursor.step = 0;
+        app.services.cursor.field = Field::FxCommand(0);
+        press(&mut app, "K");
+        assert_eq!(app.overlays.picker.as_ref().unwrap().title, "FX commands");
+        press(&mut app, label);
+        let command = Pick::FxCommand {
+            slot: 0,
+            command: Some(FxCommand::Set(id)),
+        };
+        let on_it = |app: &App| {
+            app.overlays
+                .picker
+                .as_ref()
+                .unwrap()
+                .current()
+                .map(|item| &item.pick)
+                == Some(&command)
+        };
+        for _ in 0..20 {
+            if on_it(&app) {
+                break;
+            }
+            special(&mut app, KeyCode::Down);
+        }
+        assert!(on_it(&app), "{key}");
+        special(&mut app, KeyCode::Enter);
+        choose_the_last_choice(&mut app, 0, id);
+    }
+}
+
+#[test]
+fn every_list_setting_chosen_as_a_command_lists_its_choices() {
+    use vt_model::selection::Field;
+    use vt_model::step::FxCommand;
+    use vt_tui::overlays::picker::{Item, Picker};
+    // Many are only on a track with their machine, effect or mod, so each is chosen from an FX
+    // commands list holding just it.
+    let lists = list_settings();
+    assert!(lists.len() > 10, "{lists:?}");
+    let (mut app, _realtime) = app_with(&["C-3 -- --- --- ---", "C-3 -- cut:40 --- ---"]);
+    for id in lists {
+        app.services.cursor.step = 0;
+        app.services.cursor.field = Field::FxCommand(0);
+        let item = Item::new(
+            id.key(),
+            Pick::FxCommand {
+                slot: 0,
+                command: Some(FxCommand::Set(id)),
+            },
+        );
+        app.overlays.picker = Some(Picker::new("FX commands", vec![item]));
+        app.modes.mode = Mode::Picker;
+        special(&mut app, KeyCode::Enter);
+        choose_the_last_choice(&mut app, 0, id);
+    }
+}
+
+#[test]
+fn esc_in_a_list_settings_choices_leaves_the_slot_as_it_was() {
+    use vt_model::selection::Field;
+    // An empty slot stays empty, as `Esc` in a `CND`'s conditions leaves it.
+    let (mut app, _realtime) = app_with(&["C-3 -- --- --- ---", "C-3 -- cut:40 --- ---"]);
+    let depth = app.services.history.undo_depth();
+    app.services.cursor.field = Field::FxCommand(0);
+    press(&mut app, "Kthin");
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(app.overlays.picker.as_ref().unwrap().title, "Thin");
+    special(&mut app, KeyCode::Esc);
+    special(&mut app, KeyCode::Esc);
+    assert!(app.overlays.picker.is_none());
+    assert_eq!(app.modes.mode, Mode::Normal);
+    assert_eq!(steps(&app)[0], "C-3 -- --- --- ---");
+    assert_eq!(app.services.history.undo_depth(), depth, "nothing to undo");
+
+    // One holding another command whose value isn't a choice lists them, and `Esc` keeps it.
+    app.services.cursor.step = 1;
+    app.services.cursor.field = Field::FxCommand(0);
+    press(&mut app, "Kthin");
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(app.overlays.picker.as_ref().unwrap().title, "Thin");
+    special(&mut app, KeyCode::Esc);
+    special(&mut app, KeyCode::Esc);
+    assert_eq!(steps(&app)[1], "C-3 -- cut:40 --- ---");
+    assert_eq!(app.services.history.undo_depth(), depth);
+    // Choosing one replaces it in one change, which one undo takes back.
+    press(&mut app, "Kthin");
+    special(&mut app, KeyCode::Enter);
+    special(&mut app, KeyCode::Down);
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(steps(&app)[1], "C-3 -- thin:01 --- ---");
+    assert_eq!(app.services.history.undo_depth(), depth + 1);
+    press(&mut app, "u");
+    assert_eq!(steps(&app)[1], "C-3 -- cut:40 --- ---");
+}
+
+#[test]
+fn a_list_setting_chosen_over_a_value_that_is_one_of_its_choices_keeps_it() {
+    use vt_model::selection::Field;
+    // As a `CND` chosen over a value that is a condition keeps it.
+    let (mut app, _realtime) = app_with(&["C-3 -- cut:01 --- ---"]);
+    app.services.cursor.field = Field::FxCommand(0);
+    press(&mut app, "Kthin");
+    special(&mut app, KeyCode::Enter);
+    assert!(app.overlays.picker.is_none());
+    assert_eq!(steps(&app)[0], "C-3 -- thin:01 --- ---");
 }

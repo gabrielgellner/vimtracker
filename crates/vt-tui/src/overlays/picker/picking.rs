@@ -70,7 +70,8 @@ impl App {
 
     /// Put a chosen command in a slot. A slot with a value keeps it. An empty one waits for its value
     /// to be typed, as a command with no value yet doesn't take effect, and a `CND` lists its
-    /// conditions to choose from and an `ACU` its amounts, unless the slot's value already is one.
+    /// conditions to choose from, an `ACU` its amounts and a list setting its choices, unless the
+    /// slot's value already is one.
     fn pick_fx_command(&mut self, slot: usize, command: Option<FxCommand>) {
         let Some(command) = command else {
             self.set_field(FieldValue::Slot(slot, FxSlot::default()));
@@ -101,6 +102,18 @@ impl App {
         if command == FxCommand::Set(SettingId::SLICE) && !has_value {
             self.open_picker(PhraseView::slice_lock_picker(&self.services, slot));
             return;
+        }
+        // Any other list setting lists its choices by name, unless the slot's value already is
+        // one of them.
+        if let FxCommand::Set(id) = command {
+            let choices = id.entry().choices().len();
+            let has_choice = current
+                .filter(|s| s.command.is_some())
+                .is_some_and(|s| usize::from(s.coarse()) < choices);
+            if choices > 0 && !has_choice {
+                self.show_picker(PhraseView::lock_choice_picker(&self.services, slot, id));
+                return;
+            }
         }
         if let Some(value) = current.filter(|s| s.command.is_some()).map(|s| s.value) {
             self.set_field(FieldValue::Slot(
