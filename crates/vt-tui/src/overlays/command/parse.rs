@@ -159,6 +159,9 @@ pub enum Line {
     Bank,
     /// Remove the bank's samples nothing plays.
     BankClean,
+    /// Copy the sample this track plays into the bank's first free number, over the same files,
+    /// and have the track play the copy.
+    BankDup,
     /// Bring this track's sample to a peak level, in hundredths of a dBFS, or stop normalising it.
     Normalize(Option<i16>),
     /// Start and end this track's sample where its sound does.
@@ -620,7 +623,7 @@ pub enum LineError {
         ":bloom takes a number of branches from 1 to {MAX_BRANCHES}, then a mutation from 0 to {MAX_MUTATION}, and a path: forward, trunk, pendulum, ping-pong or shuffle"
     )]
     Bloom,
-    #[error(":bank takes clean, or nothing to list the bank")]
+    #[error(":bank takes clean or dup, or nothing to list the bank")]
     Bank,
     #[error(
         ":sample takes a file, or start, end, loop from to [crossfade] or off, reverse, fade in out, gain dB, tune st [ct], bars n or steps n or off, with times as 1.5 or 250ms"
@@ -1192,11 +1195,12 @@ pub(crate) const COMMANDS: [Command; 51] = [
     },
     Command {
         name: "bank",
-        meaning: "List the project's samples, or clean to remove those nothing plays",
-        takes: Takes::Words(&["clean"]),
+        meaning: "List the project's samples, clean to remove those nothing plays, or dup to copy this one",
+        takes: Takes::Words(&["clean", "dup"]),
         parse: |argument| match argument {
             "" => Ok(Line::Bank),
             "clean" => Ok(Line::BankClean),
+            "dup" => Ok(Line::BankDup),
             _ => Err(LineError::Bank),
         },
     },
@@ -1774,6 +1778,7 @@ mod tests {
             ("sample default now", Err(LineError::SampleChange)),
             ("bank", Ok(Line::Bank)),
             ("bank clean", Ok(Line::BankClean)),
+            ("bank dup", Ok(Line::BankDup)),
             ("bank all", Err(LineError::Bank)),
             ("normalize -0.3", Ok(Line::Normalize(Some(-30)))),
             ("normalize", Ok(Line::Normalize(Some(0)))),

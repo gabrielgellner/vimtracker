@@ -191,9 +191,10 @@ impl Services {
         }
     }
 
-    /// The analysis of an entry's file, waiting for it if it's on its way.
+    /// The analysis of what an entry plays, its file's, waiting for it if it's on its way, or its
+    /// composed timeline's, which is worked out as the timeline is composed.
     pub(crate) fn entry_analysis(&mut self, entry: &BankEntry) -> Option<Arc<Analysis>> {
-        let hash = entry.source()?.hash;
+        let hash = entry.played()?.hash;
         if self.samples.analysis(hash).is_none() {
             self.analyse_bank();
             self.finish_analysis();

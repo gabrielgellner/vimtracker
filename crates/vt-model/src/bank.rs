@@ -79,14 +79,48 @@ fn is_unknown(hash: &ContentHash) -> bool {
     !hash.is_known()
 }
 
-/// A stretch of one file. For now it's always the whole file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A stretch of one file, in its own frames at its own rate: the whole file, as almost every entry
+/// has, or a part of it that cutting and pasting left, played forward or back and at a gain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Segment {
     pub source: Source,
+    /// Its first frame of the file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start: u64,
+    /// How many frames of the file, or none for all of them from its start to the file's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub len: Option<u64>,
+    /// Whether it plays from its last frame back to its first, as `~` on a region turns it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reverse: bool,
+    /// In decibels, always a finite number.
+    #[serde(default, skip_serializing_if = "is_zero_gain")]
+    pub gain_db: f32,
 }
 
-/// What plays, in order: one segment over one whole file for every entry, until cutting and
-/// pasting come.
+// The gain is never a NaN, so a segment is equal to itself.
+impl Eq for Segment {}
+
+impl Segment {
+    /// All of a file, forward and as it is.
+    pub fn whole(source: Source) -> Self {
+        Self {
+            source,
+            start: 0,
+            len: None,
+            reverse: false,
+            gain_db: 0.0,
+        }
+    }
+
+    /// Whether it's all of its file, forward and as it is.
+    pub fn is_whole(&self) -> bool {
+        self.start == 0 && self.len.is_none() && !self.reverse && self.gain_db == 0.0
+    }
+}
+
+/// What plays, in order: one segment over one whole file for almost every entry, and the pieces
+/// cutting and pasting leave, over files that are never written (decision 489).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Timeline {
     pub segments: Vec<Segment>,
@@ -516,6 +550,232 @@ impl Points {
         marks
     }
 
+    /// The number each of these old slices has now, found by its id, or for one that's gone, the
+    /// number of the slice now holding a frame, as steps that chose it by number then play what
+    /// took its place. None if there were none before or are none now, so nothing to follow.
+    fn followed(&self, old: &[Slice], gone_to: u64) -> Option<Vec<u8>> {
+        if old.is_empty() || self.slices.is_empty() {
+            return None;
+        }
+        let fallback = self.slice_at(gone_to) as u8;
+        Some(
+            old.iter()
+                .map(|slice| {
+                    self.slices
+                        .iter()
+                        .position(|now| now.id == slice.id)
+                        .map_or(fallback, |at| at as u8)
+                })
+                .collect(),
+        )
+    }
+
+    /// A slice with a new id starting at a frame, playing as these settings say.
+    fn new_slice(&mut self, start: u64, over: SliceParams) -> Slice {
+        let id = self.next_id;
+        self.next_id += 1;
+        Slice { id, start, over }
+    }
+
+    /// Follow a cut of the frames in `range` from a timeline this long, which closes the gap, as
+    /// Vim's marks follow a delete: points after it move back by its length, and points inside it
+    /// go to where it was. A loop wholly inside it goes, and so do slices wholly inside it, with
+    /// their marks. A slice that starts inside it and carries on past it starts where it was. It
+    /// gives the number each old slice has now, as [`Points::reslice`] does, one that went taking
+    /// the number of the slice now holding the cut's place.
+    pub fn cut(&mut self, range: Range<u64>, length: u64) -> Option<Vec<u8>> {
+        let (from, to) = (range.start, range.end.max(range.start));
+        let gone = to - from;
+        let shift = |frame: u64| {
+            if frame >= to {
+                frame - gone
+            } else {
+                frame.min(from)
+            }
+        };
+        let end = self.end_in(length);
+        let old = std::mem::take(&mut self.slices);
+        for (at, slice) in old.iter().enumerate() {
+            let slice_end = old.get(at + 1).map_or(end, |next| next.start);
+            if slice.start >= from && slice_end <= to {
+                continue;
+            }
+            self.slices.push(Slice {
+                start: shift(slice.start),
+                ..*slice
+            });
+        }
+        self.slices.dedup_by_key(|slice| slice.start);
+        let kept: Vec<SliceId> = self.slices.iter().map(|slice| slice.id).collect();
+        self.marks.retain(|_, id| kept.contains(id));
+        self.start = shift(self.start);
+        self.end = self.end.map(shift);
+        self.loop_ = self
+            .loop_
+            .filter(|looped| !(looped.start >= from && looped.end <= to))
+            .map(|looped| Loop {
+                start: shift(looped.start),
+                end: shift(looped.end),
+                ..looped
+            })
+            .filter(|looped| looped.start < looped.end);
+        self.followed(&old, from)
+    }
+
+    /// Where slice points go for a timeline's joins at these frames: those inside the entry, from
+    /// its start up to its end in a timeline this long.
+    fn joins_inside(&self, joins: &[u64], length: u64) -> Vec<u64> {
+        let end = self.end_in(length);
+        joins
+            .iter()
+            .copied()
+            .filter(|join| (self.start..end).contains(join))
+            .collect()
+    }
+
+    /// Start slices at these frames, with these settings, where none starts already: an entry
+    /// with no slices is one from its start first, which they then cut.
+    fn add_starts(&mut self, starts: &[(u64, SliceParams)]) {
+        if starts.is_empty() {
+            return;
+        }
+        if self.slices.is_empty() {
+            let whole = self.new_slice(self.start, SliceParams::default());
+            self.slices.push(whole);
+        }
+        for (start, over) in starts {
+            if self.slices.iter().all(|slice| slice.start != *start) {
+                let slice = self.new_slice(*start, *over);
+                self.slices.push(slice);
+            }
+        }
+        self.slices.sort_by_key(|slice| slice.start);
+    }
+
+    /// Follow `len` frames pasted at a frame of a timeline that was `length` long, as Vim's
+    /// marks follow a put: points from there on move later by its length, but for the entry's
+    /// start, which stays to play what's pasted at it, and a loop's end right at it. A slice point
+    /// goes at each join, and at each of `inner`'s, the starts of the slices pasted, by where they
+    /// are in it, with their own settings. Marks stay on their slices. It gives the number each
+    /// old slice has now, as [`Points::reslice`] does.
+    pub fn open(
+        &mut self,
+        at: u64,
+        len: u64,
+        inner: &[(u64, SliceParams)],
+        length: u64,
+    ) -> Option<Vec<u8>> {
+        let old = self.slices.clone();
+        if self.start > at {
+            self.start += len;
+        }
+        self.end = self.end.map(|end| if end >= at { end + len } else { end });
+        self.loop_ = self.loop_.map(|looped| Loop {
+            start: looped.start + if looped.start >= at { len } else { 0 },
+            end: looped.end + if looped.end > at { len } else { 0 },
+            ..looped
+        });
+        // The slice at the first join plays as the one pasted at its start did, if one did.
+        let first = inner
+            .iter()
+            .find(|(offset, _)| *offset == 0)
+            .map_or(SliceParams::default(), |(_, over)| *over);
+        let mut starts: Vec<(u64, SliceParams)> = vec![(at, first)];
+        starts.extend(
+            inner
+                .iter()
+                .filter(|(offset, _)| (1..len).contains(offset))
+                .map(|(offset, over)| (at + offset, *over)),
+        );
+        starts.push((at + len, SliceParams::default()));
+        let inside = self.joins_inside(
+            &starts.iter().map(|(start, _)| *start).collect::<Vec<_>>(),
+            length + len,
+        );
+        starts.retain(|(start, _)| inside.contains(start));
+        if !starts.is_empty() && self.slices.is_empty() {
+            // The entry as one, from where it started, which the paste cuts.
+            let start = if self.start == at {
+                at + len
+            } else {
+                self.start
+            };
+            let whole = self.new_slice(start, SliceParams::default());
+            self.slices.push(whole);
+        } else {
+            for slice in &mut self.slices {
+                if slice.start >= at {
+                    slice.start += len;
+                }
+            }
+        }
+        self.add_starts(&starts);
+        self.followed(&old, at)
+    }
+
+    /// Follow the frames in `range` of a timeline this long being turned round, as `~` on a
+    /// region turns them: a slice point goes at each end of it, where it joins what's either
+    /// side, and the slices inside it are mirrored, each keeping its id, marks and settings, as
+    /// are the entry's start, end and a loop inside it.
+    pub fn reverse(&mut self, range: Range<u64>, length: u64) -> Option<Vec<u8>> {
+        let (from, to) = (range.start, range.end.max(range.start));
+        let old = self.slices.clone();
+        let mirror = |frame: u64| from + to - frame;
+        let inside = |frame: u64| frame > from && frame < to;
+        let joins = self.joins_inside(&[from, to], length);
+        let joins: Vec<(u64, SliceParams)> = joins
+            .into_iter()
+            .map(|join| (join, SliceParams::default()))
+            .collect();
+        self.add_starts(&joins);
+        let end = self.end_in(length);
+        let ends: Vec<u64> = (0..self.slices.len())
+            .map(|at| self.slices.get(at + 1).map_or(end, |next| next.start))
+            .collect();
+        for (slice, slice_end) in self.slices.iter_mut().zip(ends) {
+            if slice.start >= from && slice.start < to {
+                slice.start = mirror(slice_end.min(to));
+            }
+        }
+        self.slices.sort_by_key(|slice| slice.start);
+        if inside(self.start) {
+            self.start = mirror(self.start);
+        }
+        if let Some(end) = self.end.filter(|end| inside(*end)) {
+            self.end = Some(mirror(end));
+        }
+        if let Some(looped) = self.loop_
+            && looped.start >= from
+            && looped.end <= to
+        {
+            self.loop_ = Some(Loop {
+                start: mirror(looped.end),
+                end: mirror(looped.start),
+                ..looped
+            });
+        }
+        self.followed(&old, from)
+    }
+
+    /// Every point at another rate, as when the file a timeline is counted in changes for one at
+    /// another rate.
+    pub fn rescale(&mut self, from: u32, to: u32) {
+        if from == to || from == 0 {
+            return;
+        }
+        let at = |frame: u64| (u128::from(frame) * u128::from(to) / u128::from(from)) as u64;
+        self.start = at(self.start);
+        self.end = self.end.map(at);
+        if let Some(looped) = &mut self.loop_ {
+            looped.start = at(looped.start);
+            looped.end = at(looped.end);
+            looped.crossfade = at(u64::from(looped.crossfade)) as u32;
+        }
+        for slice in &mut self.slices {
+            slice.start = at(slice.start);
+        }
+    }
+
     /// Name a slice, by its number, with a letter, which leaves whatever slice it named before.
     /// Whether there's such a slice and the letter can name it.
     pub fn set_mark(&mut self, letter: char, number: usize) -> bool {
@@ -647,9 +907,7 @@ impl BankEntry {
             name,
             edit: SampleEdit {
                 timeline: Timeline {
-                    segments: vec![Segment {
-                        source: Source { path, hash },
-                    }],
+                    segments: vec![Segment::whole(Source { path, hash })],
                 },
                 points: Points::default(),
                 play: PlayParams::default(),
@@ -658,9 +916,16 @@ impl BankEntry {
         }
     }
 
-    /// The file it plays from first, which every entry has for now.
+    /// The file it plays from first.
     pub fn source(&self) -> Option<&Source> {
         self.sources().next()
+    }
+
+    /// What it plays as one sound: its file, while its timeline is one whole file, or else the
+    /// timeline composed from its pieces, which the pool holds under a name of its own, with an
+    /// analysis of its own, once [`compose_bank`](crate::timeline::compose_bank) has made it.
+    pub fn played(&self) -> Option<Source> {
+        self.edit.timeline.played()
     }
 
     /// Every file it plays from.
@@ -738,10 +1003,11 @@ impl Bank {
         self.entries.is_empty()
     }
 
-    /// The entry already playing this file, if one is.
+    /// The entry already playing this file whole, if one is: one whose timeline cutting and
+    /// pasting have changed plays something else, though it plays from the file.
     pub fn find(&self, source: &Source) -> Option<u8> {
         self.iter()
-            .find(|(_, entry)| entry.plays(source))
+            .find(|(_, entry)| entry.edit.timeline.is_plain() && entry.plays(source))
             .map(|(number, _)| number)
     }
 

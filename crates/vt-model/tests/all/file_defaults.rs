@@ -148,19 +148,15 @@ fn an_entry_over_several_files_saves_nothing_and_says_to_use_a_kit() {
     let defaults = folder();
     let mut entry = sliced("/a/break.wav");
     assert_eq!(file_count(&entry), 1);
-    entry.edit.timeline.segments.push(Segment {
-        source: Source {
-            path: "/a/break.wav".to_owned(),
-            hash: HASH,
-        },
-    });
+    entry.edit.timeline.segments.push(Segment::whole(Source {
+        path: "/a/break.wav".to_owned(),
+        hash: HASH,
+    }));
     assert_eq!(file_count(&entry), 1, "one file twice is one file");
-    entry.edit.timeline.segments.push(Segment {
-        source: Source {
-            path: "/a/fill.wav".to_owned(),
-            hash: ContentHash(3),
-        },
-    });
+    entry.edit.timeline.segments.push(Segment::whole(Source {
+        path: "/a/fill.wav".to_owned(),
+        hash: ContentHash(3),
+    }));
     assert_eq!(file_count(&entry), 2);
     let error = save_default(&defaults, &entry, HASH).unwrap_err();
     assert!(

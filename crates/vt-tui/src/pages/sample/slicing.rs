@@ -632,9 +632,15 @@ impl Services {
     }
 
     /// The rate an entry's file was recorded at, and its length in the file's frames, if it's
-    /// loaded.
+    /// loaded: of its timeline composed, at its first file's rate, if cutting and pasting have
+    /// changed it.
     pub(crate) fn file_of(&self, entry: &BankEntry) -> Option<(u32, u64)> {
-        let id = self.samples.id_of(&entry.source()?.path)?;
+        let played = entry.played()?;
+        if !entry.edit.timeline.is_plain() {
+            let analysis = self.samples.analysis(played.hash)?;
+            return Some((analysis.rate, analysis.frames()));
+        }
+        let id = self.samples.id_of(&played.path)?;
         let loaded = self.samples.get(id)?.frames.len() as u64;
         // One made at the program's rate, as a recording is, is at the program's rate.
         match self.samples.rates(id) {

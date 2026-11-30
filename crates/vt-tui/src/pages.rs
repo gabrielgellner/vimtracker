@@ -423,6 +423,10 @@ impl App {
             Err(_) => return false,
         }
         let times = self.modes.count.unwrap_or(1).max(1);
+        // A register `"` named is for the page's cuts, copies and pastes.
+        if let Some(register) = self.grammar.register.take() {
+            self.sample_page.register = Some(register);
+        }
         let mut ctx = CtxMut {
             services: &mut self.services,
             modes: &self.modes,

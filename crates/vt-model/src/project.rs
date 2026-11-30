@@ -254,7 +254,8 @@ fn hashes_in_project(folder: Option<&Path>) -> HashMap<ContentHash, String> {
 }
 
 /// Load each of the bank's files that isn't already in the pool, once however many tracks play
-/// it. Files that can't be read are reported, and the rest still load.
+/// it, and compose each timeline cutting and pasting have changed from them. Files that can't be
+/// read are reported, and the rest still load.
 pub fn load_samples(
     folder: Option<&Path>,
     song: &Song,
@@ -269,6 +270,10 @@ pub fn load_samples(
         if let Err(error) = pool.load(&source.path, &resolve_sample(folder, &source.path), rate) {
             errors.push(error);
         }
+    }
+    // A timeline cutting and pasting have changed plays its files composed, which needs them.
+    if let Some(composed) = crate::timeline::compose_bank(&song.bank, pool, rate) {
+        *pool = composed;
     }
     errors
 }

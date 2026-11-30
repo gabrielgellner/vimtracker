@@ -747,11 +747,17 @@ Sample	g l	Sample(SetPoint(LoopStart))	Start the loop here
 Sample	g L	Sample(SetPoint(LoopEnd))	End the loop here
 Sample	m	Sample(NameSlice)	Then a letter: name the slice here with it
 Sample	v	VisualField	Select frames, or end the selection
+Sample	V	VisualStep	Select whole slices, or end the selection
 Sample	g v	Reselect	Select the last selection again
+Sample	d	Operator(Clear)	Cut the selection, or then a motion: dd the slice, d'a up to a's
+Sample	y	Operator(Copy)	Copy the selection, or then a motion: yy the slice, y'a up to a's
+Sample	p	Paste	Paste after the cursor or slice, or over the selection
+Sample	P	Sample(PasteBefore)	Paste before the cursor or slice, or over the selection
+Sample	.	Repeat	Do the last cut, paste or reverse again here
 Sample	o	Sample(OtherEnd)	To the selection's other end
 Sample	>	Sample(GainUp)	The slice's gain up a dB
 Sample	<	Sample(GainDown)	The slice's gain down a dB
-Sample	~	Sample(Reverse)	Reverse the slice
+Sample	~	Sample(Reverse)	Reverse the slice, or turn the selection round
 Sample	R	ToggleSampling	Record into a new sample, as Space R, and show it once done
 Sample	K	PickValue	Choose a setting to change, or list its values
 Sample	u	Undo	Undo
@@ -857,11 +863,17 @@ SampleVisual	g l	Sample(SetPoint(LoopStart))	Start the loop here
 SampleVisual	g L	Sample(SetPoint(LoopEnd))	End the loop here
 SampleVisual	m	Sample(NameSlice)	Then a letter: name the slice here with it
 SampleVisual	v	VisualField	Select frames, or end the selection
+SampleVisual	V	VisualStep	Select whole slices, or end the selection
 SampleVisual	g v	Reselect	Select the last selection again
+SampleVisual	d	Operator(Clear)	Cut the selection, or then a motion: dd the slice, d'a up to a's
+SampleVisual	y	Operator(Copy)	Copy the selection, or then a motion: yy the slice, y'a up to a's
+SampleVisual	p	Paste	Paste after the cursor or slice, or over the selection
+SampleVisual	P	Sample(PasteBefore)	Paste before the cursor or slice, or over the selection
+SampleVisual	.	Repeat	Do the last cut, paste or reverse again here
 SampleVisual	o	Sample(OtherEnd)	To the selection's other end
 SampleVisual	>	Sample(GainUp)	The slice's gain up a dB
 SampleVisual	<	Sample(GainDown)	The slice's gain down a dB
-SampleVisual	~	Sample(Reverse)	Reverse the slice
+SampleVisual	~	Sample(Reverse)	Reverse the slice, or turn the selection round
 SampleVisual	R	ToggleSampling	Record into a new sample, as Space R, and show it once done
 SampleVisual	K	PickValue	Choose a setting to change, or list its values
 SampleVisual	i s	Sample(ThisSound)	This sound, from its start to where it decays

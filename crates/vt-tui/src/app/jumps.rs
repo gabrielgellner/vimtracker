@@ -142,6 +142,19 @@ impl App {
             self.services.status = "Marks are a to z: :marks lists them".to_owned();
             return;
         }
+        // `d'a` and `y'a`: up to the slice the letter names.
+        if wait == MarkWait::Jump && self.sample_page.operator_pending().is_some() {
+            if !is_mark(c) {
+                self.sample_page.operator = None;
+                self.services.status = "d' and y' take a letter, a to z".to_owned();
+                return;
+            }
+            if let Ok(shown) = self.sample_page_here() {
+                self.sample_page
+                    .operate_to_mark(c, &shown, &mut self.services);
+            }
+            return;
+        }
         match (wait, c) {
             (MarkWait::Name, c) if is_mark(c) => {
                 self.sample_page
