@@ -3594,10 +3594,13 @@ fn the_last_slot_lfo_and_envelope_are_set_locked_and_saved() {
     let item = app.overlays.picker.as_ref().unwrap().current().unwrap();
     assert_eq!(listed(item), format!("{INSERTS}BYP  {INSERTS} Bypass"));
     special(&mut app, KeyCode::Enter);
-    press(&mut app, "01");
+    // A list, it goes on to its choices by name.
+    press(&mut app, "bypassed");
+    special(&mut app, KeyCode::Enter);
     let bypass = SettingId::bypass(INSERTS - 1).unwrap();
     let step = &app.services.phrase_here().unwrap().steps()[0];
     assert_eq!(step.fx[0].command, Some(FxCommand::Set(bypass)));
+    assert_eq!(step.fx[0].coarse(), 0x01);
 
     // The last slot, an LFO, on the delay's feedback, and the last envelope on its depth.
     press(&mut app, " 6");
