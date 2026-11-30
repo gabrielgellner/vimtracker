@@ -14,6 +14,11 @@ is: the filter, the output, the voice, each slot's effect, then the events. It o
 searching, so `send b` or `decay` finds its command, and `Enter` takes it. `Esc`
 goes to the list, to browse the categories. Type the value next.
 
+A list's value is its choice's place in hex, so `K` on it, as on a `THIN`, a `GRV` or
+a filter's `FTYP`, lists the choices by name instead, each with its two digits and
+what it does where the setting says, and `Enter` writes it. The status line names
+the choice the value is.
+
 To type one instead, press `i` on the slot, type its label, such as `CUT` or
 `2FDBK`, and press `Enter`, then type the value, such as `40`. A label that isn't
 on the track opens `K`, searching for what you typed. A slot only takes effect

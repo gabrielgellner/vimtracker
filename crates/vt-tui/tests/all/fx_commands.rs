@@ -954,6 +954,127 @@ fn k_chooses_cnd_then_its_condition_from_a_list() {
 }
 
 #[test]
+fn k_on_a_list_settings_lock_lists_its_choices_by_name() {
+    use vt_model::selection::Field;
+    use vt_model::step::{FxCommand, FxSlot};
+    use vt_tui::screen::status::value_shown;
+    // Every list setting a step can lock, from the settings table, but the sample and the slice,
+    // which list the bank and the slices.
+    let lists: Vec<SettingId> = SettingId::all()
+        .filter(|id| id.lockable() && !id.entry().choices().is_empty())
+        .filter(|id| ![SettingId::SAMPLE, SettingId::SLICE].contains(id))
+        .collect();
+    assert!(lists.len() > 10, "{lists:?}");
+    // A row locking each, at its first choice.
+    let rows = lists.iter().map(|id| {
+        let mut step: Step = "C-3 -- cnd:00".parse().unwrap();
+        step.fx[0] = FxSlot {
+            command: Some(FxCommand::Set(*id)),
+            value: 0,
+            ..FxSlot::default()
+        };
+        step
+    });
+    let mut song = Song::new(1);
+    song.tracks[0]
+        .phrases
+        .insert(0, Arc::new(Phrase::from_steps(rows.collect())));
+    let (mut app, _realtime) = app_for(song);
+    for (row, id) in lists.into_iter().enumerate() {
+        let choices = id.entry().choices();
+        let last = choices.len().min(0x100) - 1;
+        app.services.cursor.step = row;
+        app.services.cursor.field = Field::FxValue(0);
+        press(&mut app, "K");
+        let key = id.key();
+        let picker = app.overlays.picker.as_ref().expect("a list opens");
+        assert_eq!(picker.title, id.entry().name, "{key}");
+        let labels: Vec<&str> = picker
+            .items()
+            .iter()
+            .map(|item| item.label.as_str())
+            .collect();
+        assert_eq!(labels, choices[..=last], "{key}");
+        for (at, item) in picker.items().iter().enumerate() {
+            assert_eq!(
+                item.pick,
+                Pick::LockChoice {
+                    slot: 0,
+                    setting: id,
+                    value: at as u8
+                },
+                "{key}"
+            );
+            assert!(item.meaning.starts_with(&format!("{at:02X}")), "{key}");
+        }
+        assert_eq!(picker.current().unwrap().label, choices[0], "{key}");
+        // Choosing the last, down the list, writes its place, in one change.
+        special(&mut app, KeyCode::Esc);
+        let wanted = Pick::LockChoice {
+            slot: 0,
+            setting: id,
+            value: last as u8,
+        };
+        let on_it = |app: &App| {
+            app.overlays
+                .picker
+                .as_ref()
+                .unwrap()
+                .current()
+                .map(|item| &item.pick)
+                == Some(&wanted)
+        };
+        for _ in 0..=last {
+            if on_it(&app) {
+                break;
+            }
+            press(&mut app, "j");
+        }
+        assert!(on_it(&app), "{key}");
+        let depth = app.services.history.undo_depth();
+        special(&mut app, KeyCode::Enter);
+        assert!(app.overlays.picker.is_none(), "{key}");
+        let slot = app.services.phrase_here().unwrap().steps()[row].fx[0];
+        assert_eq!(slot.command, Some(FxCommand::Set(id)), "{key}");
+        assert_eq!(usize::from(slot.coarse()), last, "{key}");
+        assert_eq!(app.services.history.undo_depth(), depth + 1, "{key}");
+        // `K` opens on it again.
+        press(&mut app, "K");
+        let picker = app.overlays.picker.as_ref().unwrap();
+        assert_eq!(picker.current().unwrap().label, choices[last], "{key}");
+        special(&mut app, KeyCode::Esc);
+        special(&mut app, KeyCode::Esc);
+        // The status line reads it by name, where the track has the setting.
+        if let Some(shown) = value_shown(&app) {
+            assert_eq!(shown, choices[last], "{key}");
+        }
+    }
+}
+
+#[test]
+fn a_lock_lists_its_choices_with_what_the_track_page_says_they_mean() {
+    let (mut app, _realtime) = app_with(&["C-3 -- chancetarget:00"]);
+    app.services.cursor.field = vt_model::selection::Field::FxValue(0);
+    press(&mut app, "K");
+    let picker = app.overlays.picker.as_ref().unwrap();
+    let meanings: Vec<&str> = picker
+        .items()
+        .iter()
+        .map(|item| item.meaning.as_str())
+        .collect();
+    assert!(meanings[1].starts_with("01  Pulse: "), "{meanings:?}");
+    special(&mut app, KeyCode::Esc);
+    press(&mut app, "j");
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(steps(&app)[0], "C-3 -- chancetarget:01");
+    // The grid keeps its two hex digits, and the status line names the choice.
+    assert_eq!(
+        vt_tui::screen::status::value_shown(&app).as_deref(),
+        Some("Pulse")
+    );
+}
+
+#[test]
 fn space_l_turns_fill_on_and_held_it_goes_back() {
     let (mut app, _realtime) = app();
     press(&mut app, " ");

@@ -193,6 +193,26 @@ impl App {
         ));
     }
 
+    /// Lock a list setting to one of its choices, by its place, keeping the slot's mark where it
+    /// already locks that setting.
+    fn pick_lock_choice(&mut self, slot: usize, setting: SettingId, value: u8) {
+        let command = Some(FxCommand::Set(setting));
+        let mark = self
+            .services
+            .current_slot(slot)
+            .filter(|cell| cell.command == command)
+            .map_or_else(|| self.mark_for_typed_value(slot), |cell| cell.mark);
+        self.services.cursor.field = Field::FxValue(slot);
+        self.set_field(FieldValue::Slot(
+            slot,
+            FxSlot {
+                command,
+                value: u16::from(value) << 8,
+                mark,
+            },
+        ));
+    }
+
     /// Give the open picker a key, through the overlays' seam, and settle what it asks for.
     pub(crate) fn picker_key(&mut self, key: Key, now: Instant) {
         let Some(picker) = self.overlays.picker.as_mut() else {
@@ -383,6 +403,11 @@ impl App {
             Pick::Gate(kind) => self.pick_gate(kind),
             Pick::Length(length) => self.set_length(length),
             Pick::Condition { slot, value } => self.pick_condition(slot, value),
+            Pick::LockChoice {
+                slot,
+                setting,
+                value,
+            } => self.pick_lock_choice(slot, setting, value),
             Pick::Amount { slot, value } => self.pick_amount(slot, value),
             Pick::Mod {
                 track,

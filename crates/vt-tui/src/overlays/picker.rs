@@ -128,6 +128,12 @@ pub enum Pick {
         track: usize,
         number: u8,
     },
+    /// One of a list setting's choices, by its place, for a step to lock in this FX column.
+    LockChoice {
+        slot: usize,
+        setting: SettingId,
+        value: u8,
+    },
     /// A bank entry for a step's `SMP` to lock, in this FX column.
     SampleLock {
         slot: usize,

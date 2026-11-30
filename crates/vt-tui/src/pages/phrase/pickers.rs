@@ -11,11 +11,34 @@ use vt_model::settings::{SettingId, gate_percent};
 use vt_model::song::FULL_GATE;
 use vt_model::step::{FxCommand, GateKind};
 
+use vt_model::param::Choice;
+
+use crate::controls::{Page, view};
 use crate::overlays::command::parse::Line;
 use crate::overlays::picker::{Item, Pick, Picker};
 use crate::pages::Outcome;
 use crate::pages::phrase::PhraseView;
 use crate::services::{Services, walked_order};
+
+/// The choices of the list setting `id` as its view on the cursor's track lists them, with what
+/// each means, where the track has it on one of its pages; none where it doesn't.
+fn described_choices(services: &Services, id: SettingId) -> Vec<Choice> {
+    let song = services.song();
+    let Some(track) = song.tracks.get(services.cursor.track) else {
+        return Vec::new();
+    };
+    Page::ALL
+        .iter()
+        .flat_map(|page| page.devices(track))
+        .find_map(|device| {
+            device
+                .controls()
+                .find(|control| control.setting_for_macro(track) == Some(id))
+        })
+        .and_then(|control| view(control, track, song, services.scale_here().on))
+        .map(|view| view.choices)
+        .unwrap_or_default()
+}
 
 /// The lengths `K` lists on a gate cell's length, as shares of its last pulse: from a click, through
 /// a 303's half, to all of it.
@@ -217,6 +240,13 @@ impl PhraseView {
             Field::FxValue(slot) if command(slot) == Some(FxCommand::Set(SettingId::SLICE)) => {
                 Self::slice_lock_picker(services, slot)
             }
+            // And any other list setting's lock is one of its choices, by name.
+            Field::FxValue(slot)
+                if let Some(FxCommand::Set(id)) = command(slot)
+                    && !id.entry().choices().is_empty() =>
+            {
+                Self::lock_choice_picker(services, slot, id)
+            }
             Field::FxCommand(slot) | Field::FxValue(slot) | Field::FxFine(slot) => {
                 Self::fx_picker(services, slot, "")
             }
@@ -227,6 +257,53 @@ impl PhraseView {
             }
         };
         Outcome::Open(Box::new(picker))
+    }
+
+    /// The choices a step's lock of the list setting `id` can hold, by name and in the setting's
+    /// order, each with its place in hex and what it means where the setting's own view on the
+    /// track page says, opening on the slot's own and on its search, as the conditions' list does.
+    pub(crate) fn lock_choice_picker(services: &Services, slot: usize, id: SettingId) -> Picker {
+        let entry = id.entry();
+        let current = services
+            .current_slot(slot)
+            .filter(|cell| cell.command == Some(FxCommand::Set(id)))
+            .map(|cell| usize::from(cell.coarse()));
+        let described = described_choices(services, id);
+        let items = entry
+            .choices()
+            .iter()
+            .take(0x100)
+            .enumerate()
+            .map(|(at, name)| {
+                let value = at as u8;
+                // The view's own choice at this place, or of this name where it orders them
+                // otherwise.
+                let choice = described
+                    .get(at)
+                    .filter(|choice| choice.name == *name)
+                    .or_else(|| described.iter().find(|choice| choice.name == *name));
+                let meaning = choice.map_or("", |choice| choice.meaning.as_ref());
+                let item = Item::new(
+                    *name,
+                    Pick::LockChoice {
+                        slot,
+                        setting: id,
+                        value,
+                    },
+                )
+                .meaning(match meaning {
+                    "" => format!("{value:02X}"),
+                    meaning => format!("{value:02X}  {meaning}"),
+                });
+                match choice {
+                    Some(choice) => item.category(choice.group.as_ref()),
+                    None => item,
+                }
+            })
+            .collect();
+        Picker::new(entry.name, items)
+            .opened_on(current)
+            .searching("")
     }
 
     /// The sample a step's `SMP` locks, from the bank, on the slot's own.
