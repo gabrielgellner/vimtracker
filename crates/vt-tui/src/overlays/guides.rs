@@ -640,17 +640,34 @@ fn inline(text: &str) -> Vec<Span<'static>> {
     spans
 }
 
+/// A table row's cells, split on its `|`s but not on a `\|`, which is a `|` in its cell, in a
+/// code span or not, as GitHub's and mdBook's Markdown read it.
+fn cells(row: &str) -> Vec<String> {
+    let row = row.trim();
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let row = row.strip_suffix('|').unwrap_or(row);
+    let mut cells = vec![String::new()];
+    let mut chars = row.chars().peekable();
+    while let Some(c) = chars.next() {
+        let cell = cells.last_mut().expect("a row has a cell");
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                chars.next();
+                cell.push('|');
+            }
+            '|' => cells.push(String::new()),
+            c => cell.push(c),
+        }
+    }
+    cells
+}
+
 /// Lay out table rows in aligned columns, with the first row as a heading.
 fn table_lines(rows: &[&str]) -> Vec<Line<'static>> {
     let cells: Vec<Vec<Vec<Span<'static>>>> = rows
         .iter()
         .filter(|row| !row.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')))
-        .map(|row| {
-            row.trim_matches('|')
-                .split('|')
-                .map(|c| inline(c.trim()))
-                .collect()
-        })
+        .map(|row| cells(row).iter().map(|c| inline(c.trim())).collect())
         .collect();
     let width = |cell: &[Span]| cell.iter().map(Span::width).sum::<usize>();
     let mut widths: Vec<usize> = Vec::new();
@@ -979,5 +996,18 @@ mod tests {
         assert!(lines[0].starts_with("Key      Does"));
         assert!(lines[1].starts_with("j        Down"));
         assert!(lines[2].starts_with("Space x  Pause"));
+    }
+
+    #[test]
+    fn an_escaped_bar_stays_in_its_cell_and_its_code_span() {
+        let guide = Guide {
+            source: "| Token | Means |\n|---|---|\n| `[a\\|b\\|c]` | One at random |\n",
+        };
+        let lines = guide.lines(ROOM);
+        assert_eq!(lines.len(), 2);
+        assert!(text(&lines[0]).starts_with("Token    Means"));
+        assert!(text(&lines[1]).starts_with("[a|b|c]  One at random"));
+        assert_eq!(lines[1].spans[0].content, "[a|b|c]");
+        assert_eq!(lines[1].spans[0].style, code());
     }
 }

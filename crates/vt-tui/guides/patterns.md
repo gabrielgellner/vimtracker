@@ -69,6 +69,7 @@ split over the rows instead.
 |---|---|
 | `[a b c]` | A group: its tokens share one place |
 | `<a b c>` | One of them each lap, in turn |
+| `[a\|b\|c]` | One of them at random each time round |
 | `a, b` | A stack: one line over another |
 
 A group splits its place: at `Step 4 rows`, `[C-3 D-3]` is `C-3` on the beat
@@ -82,9 +83,8 @@ second nudged `+8` and the third `-8`. Two hits on one row keep the first, and
 the status line says how many were dropped and which `Step` would keep them
 all: `2 hits share a row and dropped; Step 3 rows keeps them`.
 
-`[a|b|c]` picks one of its choices at random each time it comes round, as Tidal's
-`|` does, so `7F [40|60|20]` on Velocity gives the second beat one of three
-velocities. A choice is everything between two `|`s, so `[C-3 C-3|C-3 C-3 C-3]`
+A `|` in a group is Tidal's: `7F [40|60|20]` on Velocity gives the second beat
+one of three velocities. A choice is everything between two `|`s, so `[C-3 C-3|C-3 C-3 C-3]`
 is two notes or three, never a mix. It draws from the fill's seed, as a `?` on the
 other columns does: the same picks each pass until `Vary` draws again. A `|`
 goes only inside `[ ]`, and every choice needs something in it.
