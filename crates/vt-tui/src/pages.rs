@@ -743,7 +743,22 @@ impl<'a> Ctx<'a> {
     /// One of the track page's settings on a track of the song, as a widget draws it, with an
     /// accumulator's limits counted as the scale lock has them.
     pub(crate) fn param_view(&self, control: Control, track: &Track) -> Option<ParamView> {
-        crate::controls::view(control, track, self.song(), self.services.scale_here().on)
+        let mut view =
+            crate::controls::view(control, track, self.song(), self.services.scale_here().on)?;
+        // A sample whose recipe is still rendering plays its previous render or its dry sound.
+        if control == Control::Sample && self.render_pending(track.sample()) {
+            view.cell = format!("{} {}", view.cell, crate::widgets::glyphs::WAITING);
+            view.text = format!(
+                "{}, rendering: it plays as it did until it's done",
+                view.text
+            );
+        }
+        Some(view)
+    }
+
+    /// Whether a bank entry's recipe is still rendering.
+    pub(crate) fn render_pending(&self, number: u8) -> bool {
+        self.services.render_pending(number)
     }
 
     /// Whether the song plays, as the engine last said.

@@ -92,6 +92,8 @@ impl App {
             Line::BankDup => self.dup_bank(),
             Line::Normalize(level) => self.services.normalize_sample(level),
             Line::Trim => self.services.trim_sample(),
+            Line::Freeze { slots, tail_ms } => self.services.freeze_sample(slots, tail_ms),
+            Line::Unfreeze => self.services.unfreeze_sample(),
             Line::SampleDefault => self.services.save_sample_default(),
             Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),
             Line::Record { what, quantise } => self.record_command(what, quantise),
@@ -278,6 +280,7 @@ impl App {
     /// normalised sample renders the same however far they'd got.
     fn render(&mut self, path: &Path, rows: Option<usize>, tail: bool) {
         self.services.finish_analysis();
+        self.services.finish_renders();
         let version = Published::new(self.song_to_save(), Arc::clone(&self.services.samples));
         let options = RenderOptions {
             rows,
@@ -299,6 +302,7 @@ impl App {
     /// one per track if asked.
     fn render_stems(&mut self, folder: &Path, options: RenderOptions) {
         self.services.finish_analysis();
+        self.services.finish_renders();
         let version = Published::new(self.song_to_save(), Arc::clone(&self.services.samples));
         self.services.status =
             match crate::run::write_stems(&version, folder, self.services.rate, options) {

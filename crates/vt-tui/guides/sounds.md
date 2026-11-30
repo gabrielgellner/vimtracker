@@ -853,6 +853,39 @@ keeps from the first frame above -60 dBFS to the last, setting the start and end
 that `:sample start` and `:sample end` set, and leaves its loop where it is. The
 track's `Start` and `Length` then count from what it kept.
 
+## Freezing
+
+Freezing runs the track's sample through effects and plays what comes out, as
+Ableton's Freeze does, so a bitcrushed or reverbed sample plays that way on any
+track, with its slots free for other things. The file is never written: the
+sample keeps a recipe, the effects as they were set, and the sound is rendered
+in the background into the render cache, beside the analyses. `u` and `:unfreeze`
+take it back.
+
+| Command | Does |
+|---|---|
+| `:freeze` | Through every slot with an effect, with a 1000 ms tail |
+| `:freeze 2` | Through slot 2 only; `:freeze 13` through 1 and 3 |
+| `:freeze 2 250ms` | With a 250 ms tail, up to 60000 ms |
+| `:unfreeze` | Take the last freeze away |
+
+A sample can be frozen more than once, each freeze on top of the last. The
+track's own slots still play on top of the frozen sound, so switch off or clear
+the ones it was frozen through. Its points stay where they were, and the tail
+plays on past its end.
+
+While a render is on its way, the sample plays as it did before, its previous
+render or its own sound, and an hourglass marks it on the sample page, the
+Sound page's `File` row and the bank's list. `:render` and `vimtracker render`
+wait for every render, so a rendered song never depends on how far they got.
+
+Renders are kept in memory up to `render_memory_mb` in `settings.ron`, 512 MB
+unless it says, and on disk up to `render_disk_mb`, 4096 MB, in
+`~/Library/Caches/vimtracker/renders` (`$XDG_CACHE_HOME/vimtracker/renders` if
+that's set). The song's own are always kept in memory, and the least recently
+used of the rest go first, so undo, redo and opening the song again find them
+without rendering. They're never saved with the song.
+
 ## Slices
 
 A sample can be cut into slices, numbered from `00` by where they start, as

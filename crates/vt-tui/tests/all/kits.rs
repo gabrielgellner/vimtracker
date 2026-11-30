@@ -159,6 +159,7 @@ fn a_missing_kit_says_so_and_a_missing_kit_folder_isnt_listed() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "kit nothing-here");
     assert!(
@@ -204,6 +205,7 @@ fn kits_come_from_every_folder_in_the_settings_and_the_first_wins() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
 
     command(&mut app, "kit 808");

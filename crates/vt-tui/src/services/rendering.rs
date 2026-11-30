@@ -1,0 +1,550 @@
+//! Bank entries' recipes rendered on a thread of their own, a sibling of the analyst: each render
+//! read from the renders folder if it's there, or rendered with the engine's own DSP and kept
+//! there. The newest request for an entry wins, the one before it cancelled on the way.
+//!
+//! Renders, and the compositions of timelines, are held in the pool within a memory budget, least
+//! recently used going first and the song's never; the renders folder has a limit of its own, its
+//! oldest files going first. Both limits are settings in `settings.ron`. Nothing here is saved
+//! with the song.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use vt_engine::published::render_key;
+use vt_engine::recipes::render_recipe;
+use vt_model::action::Action;
+use vt_model::bank::{BankEntry, ContentHash};
+use vt_model::insert::Insert;
+use vt_model::recipe::{
+    MemoryTier, Recipe, Remade, RenderContext, RenderKey, Step, read_render, sound_bytes,
+    trim_renders, write_render,
+};
+use vt_model::sample::SampleData;
+use vt_model::samples::{Rates, SamplePool};
+use vt_model::song::Song;
+use vt_model::timeline::COMPOSED_PREFIX;
+
+use crate::services::Services;
+
+/// The longest the bank's renders are waited for by a render of the song.
+const WAIT: Duration = Duration::from_secs(120);
+
+/// A megabyte, as the settings give the limits in.
+const MB: u64 = 1024 * 1024;
+
+/// Everything a render needs, sent to the thread.
+#[derive(Debug)]
+struct Job {
+    key: RenderKey,
+    entry: u8,
+    dry: Arc<SampleData>,
+    rates: Rates,
+    recipe: Recipe,
+    context: RenderContext,
+    rate: u32,
+    cancel: Arc<AtomicBool>,
+}
+
+/// Where a render came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Made {
+    Cached,
+    Rendered,
+}
+
+/// One render, or none if it was cancelled.
+#[derive(Debug)]
+pub(crate) struct Rendered {
+    key: RenderKey,
+    entry: u8,
+    rates: Rates,
+    result: Option<(Arc<SampleData>, Made)>,
+}
+
+/// Where renders are kept on disk, and how much it may hold.
+#[derive(Debug, Clone)]
+struct Disk {
+    folder: PathBuf,
+    limit: u64,
+}
+
+/// Render one job: from the renders folder if it's there, or else with the engine's DSP, kept in
+/// the folder and the folder brought within its limit.
+fn run(job: &Job, disk: Option<&Disk>) -> Option<(Arc<SampleData>, Made)> {
+    if let Some(disk) = disk
+        && let Some(found) = read_render(&disk.folder, job.key, job.rate)
+    {
+        return Some((Arc::new(found), Made::Cached));
+    }
+    let frames = render_recipe(
+        &job.dry.frames,
+        &job.recipe,
+        job.rates,
+        job.rate,
+        job.context,
+        &job.cancel,
+    )?;
+    let data = SampleData { frames };
+    if let Some(disk) = disk
+        && write_render(&disk.folder, job.key, job.rate, &data).is_ok()
+    {
+        trim_renders(&disk.folder, disk.limit);
+    }
+    Some((Arc::new(data), Made::Rendered))
+}
+
+/// The thread that renders recipes, started when the first is asked for.
+pub struct Renderer {
+    disk: Option<Disk>,
+    requests: Option<Sender<Job>>,
+    results: Option<Receiver<Rendered>>,
+    /// The newest render asked for each entry and not in yet, with its cancel switch.
+    waiting: HashMap<u8, (RenderKey, Arc<AtomicBool>)>,
+    /// Couldn't be made, so not asked for again.
+    failed: HashSet<RenderKey>,
+    /// The renders and compositions the pool holds, by when each was last used.
+    pub tier: MemoryTier,
+    /// How many were rendered, and how many read from the renders folder.
+    pub rendered: usize,
+    pub cached: usize,
+}
+
+impl Renderer {
+    /// Ready to render, keeping renders in a folder of at most `disk_limit` bytes, or only in
+    /// memory with no folder, as tests do.
+    pub fn new(folder: Option<PathBuf>, disk_limit: u64) -> Self {
+        Self {
+            disk: folder.map(|folder| Disk {
+                folder,
+                limit: disk_limit,
+            }),
+            requests: None,
+            results: None,
+            waiting: HashMap::new(),
+            failed: HashSet::new(),
+            tier: MemoryTier::default(),
+            rendered: 0,
+            cached: 0,
+        }
+    }
+
+    /// Where renders are kept.
+    pub fn folder(&self) -> Option<&Path> {
+        self.disk.as_ref().map(|disk| disk.folder.as_path())
+    }
+
+    /// Whether any render asked for is still on its way.
+    pub fn is_waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
+    /// Whether an entry's render is on its way.
+    pub fn is_rendering(&self, entry: u8) -> bool {
+        self.waiting.contains_key(&entry)
+    }
+
+    /// Ask for a render, unless it's on its way or couldn't be made. One asked for the same entry
+    /// before, and not in yet, is cancelled: the newest wins.
+    fn want(&mut self, job: Job) {
+        if self.failed.contains(&job.key) {
+            return;
+        }
+        if let Some((key, cancel)) = self.waiting.get(&job.entry) {
+            if *key == job.key {
+                return;
+            }
+            cancel.store(true, Ordering::Relaxed);
+        }
+        let disk = self.disk.clone();
+        let requests = self.requests.get_or_insert_with(|| {
+            let (requests, asked) = mpsc::channel::<Job>();
+            let (send, results) = mpsc::channel();
+            self.results = Some(results);
+            std::thread::Builder::new()
+                .name("renderer".to_owned())
+                .spawn(move || {
+                    while let Ok(job) = asked.recv() {
+                        let result = if job.cancel.load(Ordering::Relaxed) {
+                            None
+                        } else {
+                            run(&job, disk.as_ref())
+                        };
+                        let rendered = Rendered {
+                            key: job.key,
+                            entry: job.entry,
+                            rates: job.rates,
+                            result,
+                        };
+                        if send.send(rendered).is_err() {
+                            return;
+                        }
+                    }
+                })
+                .expect("the render thread starts");
+            requests
+        });
+        let (key, entry, cancel) = (job.key, job.entry, Arc::clone(&job.cancel));
+        if requests.send(job).is_ok() {
+            self.waiting.insert(entry, (key, cancel));
+        }
+    }
+
+    /// Take in the renders done since last asked, the newest for each entry. A cancelled one, or
+    /// one a newer request has taken the place of, is passed over.
+    pub(crate) fn poll(&mut self) -> Vec<Rendered> {
+        let mut done = Vec::new();
+        while let Some(Ok(rendered)) = self.results.as_ref().map(Receiver::try_recv) {
+            self.count(rendered, &mut done);
+        }
+        done
+    }
+
+    /// Wait up to `limit` for every render asked for.
+    pub(crate) fn wait(&mut self, limit: Duration) -> Vec<Rendered> {
+        let until = Instant::now() + limit;
+        let mut done = self.poll();
+        while self.is_waiting() {
+            let Some(results) = self.results.as_ref() else {
+                break;
+            };
+            match results.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                Ok(rendered) => self.count(rendered, &mut done),
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        done
+    }
+
+    fn count(&mut self, rendered: Rendered, done: &mut Vec<Rendered>) {
+        let newest = self
+            .waiting
+            .get(&rendered.entry)
+            .is_some_and(|(key, _)| *key == rendered.key);
+        if !newest {
+            return;
+        }
+        self.waiting.remove(&rendered.entry);
+        match &rendered.result {
+            Some((_, Made::Cached)) => self.cached += 1,
+            Some((_, Made::Rendered)) => self.rendered += 1,
+            None => {
+                self.failed.insert(rendered.key);
+            }
+        }
+        done.push(rendered);
+    }
+}
+
+/// What rendering an entry's recipe needs from the song and the pool: its dry sound, its file's
+/// or its timeline's, and its rates, once they're in the pool.
+fn job_for(
+    song: &Song,
+    number: u8,
+    entry: &BankEntry,
+    pool: &SamplePool,
+    rate: u32,
+) -> Option<Job> {
+    let key = render_key(song, number, entry)?;
+    let played = entry.played()?;
+    let id = pool.id_of(&played.path)?;
+    Some(Job {
+        key,
+        entry: number,
+        dry: Arc::clone(pool.shared(id)?),
+        rates: pool.rates(id),
+        recipe: entry.edit.recipe.clone(),
+        context: RenderContext {
+            seed: song.seed,
+            millibpm: song.millibpm,
+            entry: number,
+        },
+        rate,
+        cancel: Arc::new(AtomicBool::new(false)),
+    })
+}
+
+/// Render every recipe in the song whose render isn't in the pool, here and now, reading the
+/// renders folder first and keeping what's rendered there, as a render of the song must so it
+/// never depends on how far work in the background had got. Gives what couldn't be rendered.
+pub fn render_missing(
+    song: &Song,
+    pool: &mut SamplePool,
+    rate: u32,
+    folder: Option<&Path>,
+    disk_limit: u64,
+) -> Vec<String> {
+    let disk = folder.map(|folder| Disk {
+        folder: folder.to_path_buf(),
+        limit: disk_limit,
+    });
+    let mut errors = Vec::new();
+    for (number, entry) in song.bank.iter() {
+        let Some(key) = render_key(song, number, entry) else {
+            continue;
+        };
+        if pool.render(key).is_some() {
+            continue;
+        }
+        let Some(job) = job_for(song, number, entry, pool, rate) else {
+            errors.push(format!(
+                "Sample {number:02X}'s recipe has no sound to render"
+            ));
+            continue;
+        };
+        match run(&job, disk.as_ref()) {
+            Some((data, _)) => {
+                pool.insert_render(key, data, job.rates);
+            }
+            None => errors.push(format!("Sample {number:02X}'s recipe couldn't be rendered")),
+        }
+    }
+    errors
+}
+
+impl Services {
+    /// Keep renders in a folder from now on, as the program does and tests needn't, within the
+    /// disk limit `settings.ron` gives.
+    pub fn use_render_cache(&mut self, folder: Option<PathBuf>) {
+        let limit = u64::from(self.settings.render_disk_mb) * MB;
+        let tier = std::mem::take(&mut self.renderer.tier);
+        self.renderer = Renderer::new(folder, limit);
+        self.renderer.tier = tier;
+        self.render_bank();
+    }
+
+    /// Ask for the render of each of the bank's recipes not in the pool, and note that the song's
+    /// renders and compositions are in use.
+    pub(crate) fn render_bank(&mut self) {
+        let song = Arc::clone(self.song());
+        // A render on its way that the entry no longer asks for is cancelled.
+        self.renderer.waiting.retain(|number, (key, cancel)| {
+            let wanted = song
+                .bank
+                .get(*number)
+                .and_then(|entry| render_key(&song, *number, entry));
+            let keep = wanted == Some(*key);
+            if !keep {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            keep
+        });
+        for (number, entry) in song.bank.iter() {
+            if let Some(played) = entry.played()
+                && played.path.starts_with(COMPOSED_PREFIX)
+                && let Some(id) = self.samples.id_of(&played.path)
+                && let Some(data) = self.samples.shared(id)
+            {
+                self.renderer
+                    .tier
+                    .touch(Remade::Composed(played.hash), sound_bytes(data));
+            }
+            let Some(key) = render_key(&song, number, entry) else {
+                continue;
+            };
+            match self.samples.render(key) {
+                Some(id) => {
+                    let bytes = self.samples.shared(id).map_or(0, |data| sound_bytes(data));
+                    self.renderer.tier.touch(Remade::Render(key), bytes);
+                }
+                None => {
+                    if let Some(job) = job_for(&song, number, entry, &self.samples, self.rate) {
+                        self.renderer.want(job);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Take in the renders done in the background, and play with them.
+    pub(crate) fn take_renders(&mut self) {
+        let done = self.renderer.poll();
+        self.keep_renders(done);
+    }
+
+    /// Wait for every render asked for, then render any still missing here, as a render of the
+    /// song must, so it's the same however far work in the background had got.
+    pub fn finish_renders(&mut self) {
+        self.render_bank();
+        let done = self.renderer.wait(WAIT);
+        self.keep_renders(done);
+        let mut pool = SamplePool::clone(&self.samples);
+        let limit = u64::from(self.settings.render_disk_mb) * MB;
+        let folder = self.renderer.folder().map(Path::to_path_buf);
+        let errors = render_missing(self.song(), &mut pool, self.rate, folder.as_deref(), limit);
+        if let Some(first) = errors.first() {
+            self.status = first.clone();
+        }
+        if pool.renders().count() != self.samples.renders().count() {
+            self.samples = Arc::new(pool);
+            self.publish();
+        }
+    }
+
+    /// Put renders in the pool and play with them.
+    fn keep_renders(&mut self, done: Vec<Rendered>) {
+        let mut pool = None;
+        for rendered in done {
+            if let Some((data, _)) = rendered.result {
+                self.renderer
+                    .tier
+                    .touch(Remade::Render(rendered.key), sound_bytes(&data));
+                pool.get_or_insert_with(|| SamplePool::clone(&self.samples))
+                    .insert_render(rendered.key, data, rendered.rates);
+            }
+        }
+        if let Some(pool) = pool {
+            self.samples = Arc::new(pool);
+            self.publish();
+        }
+    }
+
+    /// What the song plays that the memory budget mustn't let go of: each entry's render, or
+    /// the render it plays while its new one is pending, and each composed timeline.
+    fn pinned(&self) -> HashSet<Remade> {
+        let song = self.song();
+        let mut pinned = HashSet::new();
+        for (number, entry) in song.bank.iter() {
+            if let Some(key) = render_key(song, number, entry) {
+                pinned.insert(Remade::Render(key));
+            }
+            if let Some(played) = entry.played()
+                && played.path.starts_with(COMPOSED_PREFIX)
+            {
+                pinned.insert(Remade::Composed(played.hash));
+            }
+        }
+        if let Some(published) = &self.published {
+            for playable in published.bank.iter().flatten() {
+                if let Some(key) = playable.render {
+                    pinned.insert(Remade::Render(key));
+                }
+            }
+        }
+        pinned
+    }
+
+    /// Let go of the renders and compositions least recently used until the pool is within its
+    /// memory budget, never the song's, and never one a voice may still be playing: the engine
+    /// says which it's playing, and until it's taken the newest version, nothing goes.
+    pub(crate) fn trim_memory(&mut self) {
+        let limit = u64::from(self.settings.render_memory_mb) * MB;
+        if self.renderer.tier.bytes() <= limit {
+            return;
+        }
+        let pinned = self.pinned();
+        let newest = self.published.as_ref().map_or(0, |version| version.id);
+        let sounding = self
+            .reported
+            .sounding
+            .filter(|(version, _)| *version >= newest)
+            .map(|(_, sounding)| sounding);
+        let samples = &self.samples;
+        let id_of = |held: Remade| match held {
+            Remade::Render(key) => samples.render(key),
+            Remade::Composed(hash) => samples.id_of(&composed_path(hash)),
+        };
+        let kept = |held: Remade| match (&sounding, id_of(held)) {
+            (_, None) => false,
+            (None, Some(_)) => true,
+            (Some(sounding), Some(id)) => sounding.may_play(id),
+        };
+        let over = self.renderer.tier.over(limit, &pinned, kept);
+        if over.is_empty() {
+            return;
+        }
+        let mut pool = SamplePool::clone(&self.samples);
+        for held in over {
+            match held {
+                Remade::Render(key) => pool.drop_render(key),
+                Remade::Composed(hash) => pool.let_go(&composed_path(hash)),
+            };
+            self.renderer.tier.forget(held);
+        }
+        self.samples = Arc::new(pool);
+        self.publish();
+    }
+
+    /// Whether a bank entry's recipe is waiting for its render, so it plays its previous render
+    /// or its dry sound for now, as the sample page, the Sound page's `File` row and the bank's
+    /// picker say.
+    pub fn render_pending(&self, number: u8) -> bool {
+        let Some(entry) = self.song().bank.get(number) else {
+            return false;
+        };
+        render_key(self.song(), number, entry).is_some_and(|key| self.samples.render(key).is_none())
+    }
+
+    /// Freeze the current track's sample through some of its slots, by number from 1, or all of
+    /// them that hold an effect, with a tail in ms, as one undo step: a recipe step, rendered into
+    /// the cache, which `:unfreeze` takes away.
+    pub(crate) fn freeze_sample(&mut self, slots: Option<Vec<usize>>, tail_ms: u32) {
+        let (number, mut entry) = match self.track_entry() {
+            Ok(found) => found,
+            Err(error) => {
+                self.status = error;
+                return;
+            }
+        };
+        let track = &self.song().tracks[self.cursor.track];
+        let chosen: Vec<usize> = slots.unwrap_or_else(|| (0..track.inserts.len()).collect());
+        let chain: Vec<Insert> = chosen
+            .iter()
+            .filter_map(|slot| track.inserts.get(*slot).copied())
+            .filter(|insert| *insert != Insert::Empty)
+            .collect();
+        if chain.is_empty() {
+            self.status = format!(
+                "Track {:02} has no effect in those slots to freeze through",
+                self.cursor.track + 1
+            );
+            return;
+        }
+        let names: Vec<&str> = chain
+            .iter()
+            .filter_map(|insert| insert.kind().map(|kind| kind.spec().name))
+            .collect();
+        entry.edit.recipe.steps.push(Step::Freeze {
+            chain,
+            range: None,
+            tail_ms,
+        });
+        self.apply(&Action::SetBankEntry {
+            number,
+            entry: Some(entry),
+        });
+        self.status = format!(
+            "Sample {number:02X} frozen through {} with a {tail_ms} ms tail: :unfreeze or u to undo",
+            names.join(", ")
+        );
+    }
+
+    /// Take the current track's sample's last freeze away, as one undo step, so it plays as it
+    /// did before it.
+    pub(crate) fn unfreeze_sample(&mut self) {
+        let (number, mut entry) = match self.track_entry() {
+            Ok(found) => found,
+            Err(error) => {
+                self.status = error;
+                return;
+            }
+        };
+        if entry.edit.recipe.steps.pop().is_none() {
+            self.status = format!("Sample {number:02X} isn't frozen");
+            return;
+        }
+        self.apply(&Action::SetBankEntry {
+            number,
+            entry: Some(entry),
+        });
+        self.status = format!("Sample {number:02X} unfrozen: u to undo");
+    }
+}
+
+/// The path a composed timeline is held under in the pool.
+fn composed_path(hash: ContentHash) -> String {
+    format!("{COMPOSED_PREFIX}{hash}")
+}

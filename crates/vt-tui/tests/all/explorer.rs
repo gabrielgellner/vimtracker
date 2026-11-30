@@ -108,6 +108,7 @@ fn kit_explores_the_kit_folders_with_each_kits_sounds_beside_them() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "kit");
     assert_eq!(app.modes.mode, Mode::Picker);
@@ -190,6 +191,7 @@ fn a_kits_preview_draws_its_sounds_with_their_waveforms() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "kit");
     press(&mut app, "jj");
@@ -246,6 +248,7 @@ fn sample_explores_the_sample_folders_and_opens_on_the_tracks_own() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "sample");
     assert_eq!(
@@ -286,6 +289,7 @@ fn the_sample_explorer_starts_from_the_project_the_settings_here_and_home() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "sample");
     assert_eq!(app.modes.mode, Mode::Picker);
@@ -319,6 +323,7 @@ fn kits_in_folders_are_found_in_the_explorer_and_named_by_their_path() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "kit");
     assert_eq!(
@@ -352,6 +357,7 @@ fn the_sample_explorer_opens_a_kit_like_a_folder_and_plays_and_chooses_its_sound
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "sample");
     assert_eq!(explorer_roots(&app)[0].1, "kits");
@@ -445,6 +451,7 @@ fn a_kit_sound_opens_to_its_variants_and_layers_and_a_missing_one_says_so() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "sample");
     press(&mut app, "jjl");
@@ -599,6 +606,7 @@ fn the_explorer_shows_what_each_row_is_with_an_icon() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     command(&mut app, "sample");
     assert_eq!(
@@ -692,6 +700,7 @@ fn the_sample_explorer_lists_the_kits_and_the_library_and_no_other_ron_files() {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     app.overlays.explorer.library = Some(library.clone());
     command(&mut app, "sample");
@@ -734,6 +743,7 @@ fn sample_library(app: &mut App) -> PathBuf {
         presets: String::new(),
         defaults: String::new(),
         describe: false,
+        ..Settings::none()
     };
     library
 }

@@ -312,9 +312,15 @@ fn draw_whole(buffer: &mut Buffer, page: Rect, state: &SamplePage, ctx: &Ctx, sh
     } else {
         format!("zoom {frames}")
     };
+    // A recipe still rendering: the page shows, and the entry plays, what it did before.
+    let pending = match ctx.render_pending(shown.number) {
+        true => format!("  {} rendering", crate::widgets::glyphs::WAITING),
+        false => String::new(),
+    };
     let header = Line::from(vec![
         Span::styled(format!("Sample {:02X}  ", shown.number), bold),
         Span::styled(shown.entry.title(), bold),
+        Span::styled(pending, theme::dim()),
         Span::styled(
             format!(
                 "   {}  {}  {channels}  {zoom}",

@@ -7,7 +7,10 @@
 //! it's finished and its sound takes their place under the same ID, so a voice playing it carries
 //! on.
 //!
-//! It also keeps each file's analysis, by content, once it's read or worked out.
+//! It also keeps each file's analysis, by content, once it's read or worked out, and the renders
+//! of bank entries' recipes, by their keys. A render is the one thing the pool lets go of, to keep
+//! within its memory budget: its place is emptied in the next pool and its ID never given again,
+//! while the versions before still hold its sound for any voice that was playing it.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -16,6 +19,7 @@ use std::sync::Arc;
 use crate::analysis::Analysis;
 use crate::bank::ContentHash;
 use crate::growing::Growing;
+use crate::recipe::RenderKey;
 use crate::sample::{SampleData, SampleError, load_sample_with_info};
 
 /// A sample's stable place in the pool.
@@ -128,11 +132,14 @@ impl Frames<'_> {
 /// Every sample loaded this session.
 #[derive(Debug, Clone, Default)]
 pub struct SamplePool {
-    samples: Vec<Sound>,
+    /// Each sample's sound, or none for a render let go of.
+    samples: Vec<Option<Sound>>,
     /// Each sample's rates, in the same order.
     rates: Vec<Rates>,
     by_path: HashMap<String, SampleId>,
     analyses: HashMap<ContentHash, Arc<Analysis>>,
+    /// The renders of recipes held, by their keys.
+    renders: HashMap<RenderKey, SampleId>,
 }
 
 impl SamplePool {
@@ -182,18 +189,74 @@ impl SamplePool {
         if let Some(id) = self.by_path.get(path) {
             return *id;
         }
-        let id = self.samples.len() as SampleId;
-        self.samples.push(sound);
-        self.rates.push(rates);
+        let id = self.push(sound, rates);
         self.by_path.insert(path.to_owned(), id);
         id
+    }
+
+    fn push(&mut self, sound: Sound, rates: Rates) -> SampleId {
+        let id = self.samples.len() as SampleId;
+        self.samples.push(Some(sound));
+        self.rates.push(rates);
+        id
+    }
+
+    /// Add a recipe's render, at the program's rate, with the rates of the file it was rendered
+    /// from so the entry's points land where they did, or give the ID it's already under.
+    pub fn insert_render(
+        &mut self,
+        key: RenderKey,
+        data: Arc<SampleData>,
+        rates: Rates,
+    ) -> SampleId {
+        if let Some(id) = self.renders.get(&key) {
+            return *id;
+        }
+        let id = self.push(Sound::Loaded(data), rates);
+        self.renders.insert(key, id);
+        id
+    }
+
+    /// The ID a recipe's render is under, if it's held.
+    pub fn render(&self, key: RenderKey) -> Option<SampleId> {
+        self.renders.get(&key).copied()
+    }
+
+    /// Every render held, by its key.
+    pub fn renders(&self) -> impl Iterator<Item = (RenderKey, SampleId)> + '_ {
+        self.renders.iter().map(|(key, id)| (*key, *id))
+    }
+
+    /// Let go of a sound held under a path, as a timeline's composition is, which can be made
+    /// again: its place is emptied and its ID never given again. Whether it was held.
+    pub fn let_go(&mut self, path: &str) -> bool {
+        let Some(id) = self.by_path.remove(path) else {
+            return false;
+        };
+        if let Some(slot) = self.samples.get_mut(id as usize) {
+            *slot = None;
+        }
+        true
+    }
+
+    /// Let go of a render: its place is emptied and its ID never given again. A voice still
+    /// reading it must be playing from a version before this pool, which keeps it. Whether it was
+    /// held.
+    pub fn drop_render(&mut self, key: RenderKey) -> bool {
+        let Some(id) = self.renders.remove(&key) else {
+            return false;
+        };
+        if let Some(slot) = self.samples.get_mut(id as usize) {
+            *slot = None;
+        }
+        true
     }
 
     /// Put a growing sample's finished sound in its place, under the same ID, so a voice playing
     /// it carries on. Returns false if the ID isn't a growing sample.
     pub fn finish_growing(&mut self, id: SampleId, data: SampleData) -> bool {
         match self.samples.get_mut(id as usize) {
-            Some(sound @ Sound::Growing(_)) => {
+            Some(Some(sound @ Sound::Growing(_))) => {
                 *sound = Sound::Loaded(Arc::new(data));
                 true
             }
@@ -240,18 +303,18 @@ impl SamplePool {
     /// A sample by ID, shared, so whoever holds it can tell it from another later given the same
     /// ID, once it's loaded whole.
     pub fn shared(&self, id: SampleId) -> Option<&Arc<SampleData>> {
-        self.samples.get(id as usize)?.loaded()
+        self.samples.get(id as usize)?.as_ref()?.loaded()
     }
 
     /// A sample's sound by ID, loaded or growing.
     pub fn sound(&self, id: SampleId) -> Option<&Sound> {
-        self.samples.get(id as usize)
+        self.samples.get(id as usize)?.as_ref()
     }
 
     /// A sample's frames by ID, loaded or growing, as a voice reads them.
     #[inline]
     pub fn frames(&self, id: SampleId) -> Option<Frames<'_>> {
-        self.samples.get(id as usize).map(Sound::frames)
+        self.samples.get(id as usize)?.as_ref().map(Sound::frames)
     }
 
     /// The number of samples loaded.

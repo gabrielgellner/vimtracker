@@ -9,10 +9,12 @@ use vt_model::bank::{MAX_CENTS, MAX_SLICES, MIN_NORMALIZE, MOST_PAN, MOST_STEPS,
 use vt_model::bloom::{MAX_BRANCHES, PATH_WORDS, Path};
 use vt_model::constants::{MAX_GROUPS, MAX_LABEL_CHARS};
 use vt_model::groove::{GrooveId, SWING_PERCENTS};
+use vt_model::insert::INSERTS;
 use vt_model::kit::MAX_TUNE;
 use vt_model::label::{GROUP_NAME_CHARS, NAME_RULE, is_group_name, is_name};
 use vt_model::lane::MOST_DIVISION;
 use vt_model::order::Order;
+use vt_model::recipe::{DEFAULT_TAIL_MS, MAX_TAIL_MS};
 use vt_model::shape::MAX_MUTATION;
 use vt_model::song::{LAUNCH_WORDS, Launch};
 use vt_model::speed::Speed;
@@ -166,6 +168,14 @@ pub enum Line {
     Normalize(Option<i16>),
     /// Start and end this track's sample where its sound does.
     Trim,
+    /// Freeze this track's sample through some of its slots, by place from 0, or every one
+    /// holding an effect, with a tail in ms.
+    Freeze {
+        slots: Option<Vec<usize>>,
+        tail_ms: u32,
+    },
+    /// Take this track's sample's last freeze away.
+    Unfreeze,
     /// Record into a new sample: what, if it says, and when, if it says, else as set up last.
     Record {
         what: Option<RecordWhat>,
@@ -646,6 +656,10 @@ pub enum LineError {
     #[error(":normalize takes a peak level in dBFS from -60 to 0, such as -0.3, or off")]
     Normalize,
     #[error(
+        ":freeze takes the slots to freeze through, as 1 or 24, and a tail up to 60000 ms, as 1500ms"
+    )]
+    Freeze,
+    #[error(
         ":record takes master, track, a track's number or input, and now, beat or bar, or stop or cancel"
     )]
     Record,
@@ -946,6 +960,38 @@ pub struct Command {
     parse: fn(&str) -> Result<Line, LineError>,
 }
 
+/// `:freeze`'s slots, as their numbers from 1 run together, `24`, and its tail, as `1500ms`, each
+/// left out for every slot holding an effect and a tail of [`DEFAULT_TAIL_MS`].
+fn freeze(argument: &str) -> Result<Line, LineError> {
+    let mut slots = None;
+    let mut tail_ms = DEFAULT_TAIL_MS;
+    for word in argument.split_whitespace() {
+        if let Some(ms) = word.strip_suffix("ms") {
+            tail_ms = ms
+                .parse::<u32>()
+                .ok()
+                .filter(|ms| *ms <= MAX_TAIL_MS)
+                .ok_or(LineError::Freeze)?;
+        } else if slots.is_none() {
+            let mut chosen = Vec::new();
+            for digit in word.chars() {
+                let slot = digit
+                    .to_digit(10)
+                    .map(|slot| slot as usize)
+                    .filter(|slot| (1..=INSERTS).contains(slot))
+                    .ok_or(LineError::Freeze)?;
+                if !chosen.contains(&(slot - 1)) {
+                    chosen.push(slot - 1);
+                }
+            }
+            slots = Some(chosen);
+        } else {
+            return Err(LineError::Freeze);
+        }
+    }
+    Ok(Line::Freeze { slots, tail_ms })
+}
+
 /// A `:set` key: its name, what it sets, what its value is, and how the value is read.
 #[derive(Debug, Clone, Copy)]
 pub struct Setting {
@@ -1046,7 +1092,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 51] = [
+pub(crate) const COMMANDS: [Command; 53] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1224,6 +1270,21 @@ pub(crate) const COMMANDS: [Command; 51] = [
         meaning: "Record the master, a track or the input into a new sample, now or on the beat or bar",
         takes: Takes::Words(RECORD_WORDS),
         parse: record,
+    },
+    Command {
+        name: "freeze",
+        meaning: "Freeze this track's sample through its slots, or those given, with a tail in ms",
+        takes: Takes::Nothing,
+        parse: freeze,
+    },
+    Command {
+        name: "unfreeze",
+        meaning: "Take this track's sample's last freeze away",
+        takes: Takes::Nothing,
+        parse: |argument| match argument {
+            "" => Ok(Line::Unfreeze),
+            _ => Err(LineError::Freeze),
+        },
     },
     Command {
         name: "trim",
@@ -1787,6 +1848,32 @@ mod tests {
             ("normalize -61", Err(LineError::Normalize)),
             ("normalize loud", Err(LineError::Normalize)),
             ("trim", Ok(Line::Trim)),
+            (
+                "freeze",
+                Ok(Line::Freeze {
+                    slots: None,
+                    tail_ms: DEFAULT_TAIL_MS,
+                }),
+            ),
+            (
+                "freeze 31 250ms",
+                Ok(Line::Freeze {
+                    slots: Some(vec![2, 0]),
+                    tail_ms: 250,
+                }),
+            ),
+            (
+                "freeze 0ms",
+                Ok(Line::Freeze {
+                    slots: None,
+                    tail_ms: 0,
+                }),
+            ),
+            ("freeze 5", Err(LineError::Freeze)),
+            ("freeze 2 70000ms", Err(LineError::Freeze)),
+            ("freeze 2 3", Err(LineError::Freeze)),
+            ("unfreeze", Ok(Line::Unfreeze)),
+            ("unfreeze 1", Err(LineError::Freeze)),
             ("record", Ok(record(None, None))),
             (
                 "record bar 3",

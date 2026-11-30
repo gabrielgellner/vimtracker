@@ -269,15 +269,41 @@ impl MemoryPool {
             }),
             owed: MemoryCount::default(),
         };
-        let needed = MemoryCount::of(song);
+        pool.fill(MemoryCount::of(song), rate);
+        pool
+    }
+
+    /// A pool with what a chain of slots needs, as a recipe's freeze renders through, on the
+    /// render thread.
+    pub(crate) fn for_inserts(inserts: &[Insert], rate: u32) -> Self {
+        let mut pool = Self {
+            free: std::array::from_fn(|_| Vec::new()),
+            owed: MemoryCount::default(),
+        };
+        let mut needed = MemoryCount::default();
+        for insert in inserts {
+            if Memory::kept_by(*insert)
+                && let Some(kind) = insert.kind()
+            {
+                needed[kind] += 1;
+            }
+        }
+        for (held, count) in pool.free.iter_mut().zip(needed.0) {
+            held.reserve(usize::from(count));
+        }
+        pool.fill(needed, rate);
+        pool
+    }
+
+    /// Make what's needed.
+    fn fill(&mut self, needed: MemoryCount, rate: u32) {
         for kind in EffectKind::ALL {
             for _ in 0..needed[kind] {
                 if let Some(memory) = Memory::new(kind, rate) {
-                    pool.put(memory);
+                    self.put(memory);
                 }
             }
         }
-        pool
     }
 
     /// Keep what's no longer in use.

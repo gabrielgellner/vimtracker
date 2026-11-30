@@ -15,7 +15,7 @@ use vt_model::sample::SampleData;
 use vt_model::scale::Scale;
 
 use crate::dsp::effects::memory::{Memory, MemoryCount};
-use crate::engine::{Engine, PLAYHEADS, Playhead, SectionLoop, TrackPlace, Transport};
+use crate::engine::{Engine, PLAYHEADS, Playhead, SectionLoop, Sounding, TrackPlace, Transport};
 use crate::gens::GenReport;
 use crate::mixer::Reading;
 use crate::published::{Handover, Published, Span};
@@ -181,6 +181,8 @@ pub struct Telemetry {
     pub live: LiveValues,
     /// Where each voice playing a sample through the track watched is in it.
     pub playheads: [Option<Playhead>; PLAYHEADS],
+    /// The samples any voice is playing, which the pool mustn't let go of yet.
+    pub sounding: Sounding,
 }
 
 /// The edit thread's end.
@@ -623,6 +625,7 @@ impl Realtime {
             watched: self.watched,
             live,
             playheads: self.engine.playheads(self.watched),
+            sounding: self.engine.sounding(),
         });
         // What doesn't fit is dropped, as the app reads them every frame. A track reports the last
         // of its notes in a block, which is only ever one at any speed a row can play.

@@ -1270,8 +1270,15 @@ impl Services {
             let file = source.map_or("", |source| {
                 source.path.rsplit('/').next().unwrap_or(&source.path)
             });
-            let item =
-                Item::new(format!("{number:02X}  {}", entry.title()), pick(number)).meaning(file);
+            let pending = match self.render_pending(number) {
+                true => format!(" {}", crate::widgets::glyphs::WAITING),
+                false => String::new(),
+            };
+            let item = Item::new(
+                format!("{number:02X}  {}{pending}", entry.title()),
+                pick(number),
+            )
+            .meaning(file);
             match source {
                 Some(source) => item.preview(Preview::Sample(vt_model::project::resolve_sample(
                     self.folder.as_deref(),

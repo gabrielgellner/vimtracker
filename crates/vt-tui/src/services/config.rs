@@ -1,6 +1,7 @@
 //! The program's settings for this machine, kept in `settings.ron` beside `audio.ron`: where its
-//! kits, samples, presets and files' defaults are, and whether the line describing the setting
-//! under the cursor shows. They belong to the machine rather than to a song. The file is the user's to edit, and
+//! kits, samples, presets and files' defaults are, how much memory and disk renders may take, and
+//! whether the line describing the setting under the cursor shows. They belong to the machine
+//! rather than to a song. The file is the user's to edit, and
 //! the program writes back only that last one, as `Space d` or the Audio page switches it
 //! (decision 476), changing its one line so the rest stays as it was written.
 
@@ -22,10 +23,19 @@ const TEMPLATE: &str = r#"// vimtracker's settings for this machine. A path can 
     presets: "~/Music/vimtracker/presets",
     // The folder :sample default keeps each file's default in, by its content.
     defaults: "~/Music/vimtracker/defaults",
+    // How many megabytes of renders and composed samples are held in memory. The song's own
+    // are always held; the least recently used of the rest go first.
+    render_memory_mb: 512,
+    // How many megabytes of renders are kept on disk, in the cache folder. The oldest go first.
+    render_disk_mb: 4096,
     // Whether the line describing the setting under the cursor shows. Space d switches it.
     describe: false,
 )
 "#;
+
+/// How many megabytes of renders are held in memory, and kept on disk, unless `settings.ron` says.
+pub(crate) const DEFAULT_RENDER_MEMORY_MB: u32 = 512;
+pub(crate) const DEFAULT_RENDER_DISK_MB: u32 = 4096;
 
 /// The config folder: `$XDG_CONFIG_HOME/vimtracker`, or `~/.config/vimtracker`.
 pub(crate) fn config_folder() -> Option<PathBuf> {
@@ -67,6 +77,11 @@ pub struct Settings {
     /// The one folder of files' defaults, one per content hash, which `:sample default` writes
     /// and a file joining the bank reads (#278), made on the first save, or empty for none.
     pub defaults: String,
+    /// How many megabytes of recipes' renders and timelines' compositions the pool holds before
+    /// it lets go of the least recently used, never the song's (#281).
+    pub render_memory_mb: u32,
+    /// How many megabytes of renders the renders folder keeps before it takes away the oldest.
+    pub render_disk_mb: u32,
     /// Whether the line describing the setting under the cursor shows, `Space d`: off until
     /// turned on, then as it was left, in every project.
     pub describe: bool,
@@ -81,6 +96,8 @@ impl Default for Settings {
             samples: vec!["~/Music/vimtracker/samples".to_owned()],
             presets: "~/Music/vimtracker/presets".to_owned(),
             defaults: "~/Music/vimtracker/defaults".to_owned(),
+            render_memory_mb: DEFAULT_RENDER_MEMORY_MB,
+            render_disk_mb: DEFAULT_RENDER_DISK_MB,
             describe: false,
         }
     }
@@ -95,6 +112,8 @@ impl Settings {
             samples: Vec::new(),
             presets: String::new(),
             defaults: String::new(),
+            render_memory_mb: DEFAULT_RENDER_MEMORY_MB,
+            render_disk_mb: DEFAULT_RENDER_DISK_MB,
             describe: false,
         }
     }
@@ -170,6 +189,14 @@ impl Settings {
             .replace(r#"["~/Music/vimtracker/samples"]"#, &text(&self.samples))
             .replace(r#""~/Music/vimtracker/presets""#, &text(&self.presets))
             .replace(r#""~/Music/vimtracker/defaults""#, &text(&self.defaults))
+            .replace(
+                "render_memory_mb: 512",
+                &format!("render_memory_mb: {}", self.render_memory_mb),
+            )
+            .replace(
+                "render_disk_mb: 4096",
+                &format!("render_disk_mb: {}", self.render_disk_mb),
+            )
             .replace("describe: false", &format!("describe: {}", self.describe))
     }
 

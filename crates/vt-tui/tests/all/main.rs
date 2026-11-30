@@ -18,6 +18,7 @@ mod command_line;
 mod divisions;
 mod explorer;
 mod focus;
+mod freeze;
 mod fx_commands;
 mod fx_page;
 mod fx_zoom;

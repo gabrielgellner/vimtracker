@@ -15,6 +15,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::recipe::Recipe;
+
 /// How many entries the bank holds, numbered `01` to `FF`. `00` is no sample, as a Digitakt's
 /// `OFF` is, so a track or a step can choose silence and a new track plays nothing.
 pub(crate) const BANK_SIZE: usize = 255;
@@ -799,6 +801,10 @@ pub struct SampleEdit {
     pub play: PlayParams,
     #[serde(default, skip_serializing_if = "Hints::is_default")]
     pub hints: Hints,
+    /// What's rendered over the timeline into the cache, such as a freeze through slot effects:
+    /// empty for almost every entry, and left out of the song then.
+    #[serde(default, skip_serializing_if = "Recipe::is_empty")]
+    pub recipe: Recipe,
 }
 
 fn is_default_play(play: &PlayParams) -> bool {
@@ -912,6 +918,7 @@ impl BankEntry {
                 points: Points::default(),
                 play: PlayParams::default(),
                 hints: Hints::default(),
+                recipe: Recipe::default(),
             },
         }
     }

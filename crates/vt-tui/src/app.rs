@@ -456,6 +456,7 @@ impl App {
             self.services.reported.realigning_tracks = report.realigning_tracks;
             self.services.reported.live = (report.watched == track).then_some(report.live);
             self.services.follow_version(report.version);
+            self.services.reported.sounding = Some((report.version, report.sounding));
             self.services.follow_faders(&report.faders, now);
             self.services.reported.playheads = if report.watched == track {
                 report.playheads
@@ -505,12 +506,15 @@ impl App {
         }
         self.take_loaded();
         self.services.take_analyses();
+        self.services.take_renders();
+        self.services.trim_memory();
         self.tick_roto();
         self.wheel_frame(now);
         self.follow_recording();
         self.follow_sampling();
-        let working =
-            self.overlays.explorer.loader.is_waiting() || self.services.analyst.is_waiting();
+        let working = self.overlays.explorer.loader.is_waiting()
+            || self.services.analyst.is_waiting()
+            || self.services.renderer.is_waiting();
         self.work_since = working.then(|| self.work_since.unwrap_or(now));
         self.settle_sample_page();
     }
@@ -526,6 +530,8 @@ impl App {
         }
         let work = if self.services.analyst.is_waiting() {
             "Analysing"
+        } else if self.services.renderer.is_waiting() {
+            "Rendering"
         } else {
             "Loading"
         };
