@@ -891,6 +891,51 @@ that's set). The song's own are always kept in memory, and the least recently
 used of the rest go first, so undo, redo and opening the song again find them
 without rendering. They're never saved with the song.
 
+## Resampling, baking and exporting
+
+These are the only commands that write audio, and each writes a new file: nothing
+is ever written over one of your files. What they write is what the sample plays,
+its cuts and pastes and its freezes, at the program's rate.
+
+| Command | Does |
+|---|---|
+| `:resample` | A new sample of what this one plays, as it plays |
+| `:resample play` | The same, with its settings printed in |
+| `:bake` | Write what it plays into one new file, and play that |
+| `:export a.wav` | A WAV with a cue at each slice, as the M8 reads |
+| `:export ot a.wav` | A 44.1 kHz WAV and `a.ot` for the Octatrack |
+| `:export slices a` | One WAV per slice into folder `a` |
+| `:export!` | Any of these, over a file already there |
+| `:clean` | List the files in `samples/` nothing refers to |
+| `:clean!` | Delete them, or `:clean! b.wav` that one |
+
+`:resample` puts the new sample at the bank's first free number, and the track
+plays it; the first stays as it was. Its points and settings come along, so it
+plays the same, and a slice's `SLI` plays the same slice. `:resample play` prints
+each slice as a note at its root plays it, one after another, with a slice point
+at each, so the new sample plays plainly what the old one played dressed up.
+
+`:bake` keeps the sample's number: it plays the new file, with no freezes and no
+cuts left to work out, and its points stay on the same sounds. `u` brings back
+the freezes and the cuts, and the file stays. Both write into the project's
+`samples/` folder, named after the sample with a short code from what's in the
+file, as `amen-1a2b3c4d.wav`, and the same sound written again finds its file
+there. A song not saved yet keeps them in the system's temporary folder until `:w`
+copies them in, as it does its recordings. A read-only song writes nothing.
+
+`:export` writes outside the project, never inside it and never over a file the
+bank plays. The WAV's cue points are its slices, labelled with their marks, and
+its loop and root note go in its sampler chunk, so another tool, or this one, finds
+them; an `.ot` gives the Octatrack its trim, loop, gain, tempo and slices. Slices
+exported one per file are the sound from each slice's start to its end, as it
+is; `:resample play` first prints their settings in.
+
+`:clean` lists what in `samples/` nothing refers to, old bakes and resamples
+undone, with their sizes, as Ableton's File Manager does, and `Enter` on one asks
+to delete it. A file the undo history still plays, the saved song plays, or a
+recording is being written to is never listed, so nothing `u` could bring back is
+lost. Deleting can't be undone.
+
 ## Slices
 
 A sample can be cut into slices, numbered from `00` by where they start, as

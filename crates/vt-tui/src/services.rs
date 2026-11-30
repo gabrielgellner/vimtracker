@@ -24,6 +24,7 @@ pub mod meter;
 pub mod rendering;
 pub mod sampling;
 pub(crate) mod scope;
+pub mod writing;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;

@@ -317,11 +317,16 @@ impl App {
                     .add_factory_patch(&name, over, self.modes.view);
             }
             Pick::Prompt(text) => {
+                let deleting = text.starts_with("clean!");
                 self.overlays.command.line = text;
                 self.overlays.command.menu = None;
                 self.modes.mode = Mode::Command;
-                self.services.status =
-                    "Type a name, with folders before it if you like, then Enter".to_owned();
+                self.services.status = if deleting {
+                    "Enter deletes it for good, as nothing refers to it, and Esc keeps it"
+                } else {
+                    "Type a name, with folders before it if you like, then Enter"
+                }
+                .to_owned();
             }
             Pick::Project(folder) => {
                 self.note_place_of(Purpose::Project, &folder);

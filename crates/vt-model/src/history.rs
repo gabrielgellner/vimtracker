@@ -103,6 +103,15 @@ impl History {
         self.past.truncate(depth + 1);
     }
 
+    /// Every version held, to undo to, current and to redo, as `:clean` looks through them for the
+    /// files any of them plays.
+    pub fn versions(&self) -> impl Iterator<Item = &Arc<Song>> {
+        self.past
+            .iter()
+            .chain(std::iter::once(&self.current))
+            .chain(&self.future)
+    }
+
     /// How many undo steps are held.
     pub fn undo_depth(&self) -> usize {
         self.past.len()

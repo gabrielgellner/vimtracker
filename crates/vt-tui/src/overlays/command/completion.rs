@@ -15,6 +15,7 @@ use crate::overlays::command::parse::{
 };
 use crate::overlays::picker::{Item, Pick, Picker};
 use crate::services::config::expand_from;
+use crate::services::writing::EXPORT_WORDS;
 
 /// Where completion looks for files: the kit folders, and the home folder `~` stands for.
 #[derive(Debug, Clone, Copy)]
@@ -251,6 +252,7 @@ pub(crate) fn complete(line: &str, places: Places) -> Completions {
             },
         },
         Takes::Render => render(start, argument, places),
+        Takes::Export => export(start, argument, places),
         Takes::Kit => kit(start, argument, places),
         Takes::Preset | Takes::Patch => preset(start, argument, command.name, places),
         takes => value_of(takes, start, argument, command.name, places),
@@ -297,7 +299,7 @@ fn value_of(
         }
         Takes::Folder => paths(start, typed, places.home, Files::Folders),
         Takes::Sample => paths(start, typed, places.home, Files::Samples),
-        Takes::Render => paths(start, typed, places.home, Files::Wav),
+        Takes::Render | Takes::Export => paths(start, typed, places.home, Files::Wav),
         Takes::Kit => paths(start, typed, places.home, Files::Kits),
         Takes::Words(_) | Takes::Nothing | Takes::Setting | Takes::Preset | Takes::Patch => {
             Completions::none(start)
@@ -328,6 +330,26 @@ fn render(start: usize, argument: &str, places: Places) -> Completions {
         return Completions::none(start + last_start);
     }
     value_of(Takes::Render, start, argument, "render", places)
+}
+
+/// `:export`'s word, `ot` or `slices`, then its path: a WAV file, or a folder for slices. A path
+/// typed first is a WAV's.
+fn export(start: usize, argument: &str, places: Places) -> Completions {
+    if let Some((word, rest)) = argument.split_once(' ')
+        && EXPORT_WORDS.contains(&word)
+    {
+        let files = if word == "slices" {
+            Files::Folders
+        } else {
+            Files::Wav
+        };
+        return paths(start + word.len() + 1, rest, places.home, files);
+    }
+    let offered = words(start, "export", argument, EXPORT_WORDS);
+    if !offered.candidates.is_empty() {
+        return offered;
+    }
+    paths(start, argument, places.home, Files::Wav)
 }
 
 /// `:kit`'s kit, by name from the kit folders, or by path when it starts as one does, then `all`;

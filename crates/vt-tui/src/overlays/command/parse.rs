@@ -20,6 +20,7 @@ use vt_model::song::{LAUNCH_WORDS, Launch};
 use vt_model::speed::Speed;
 
 use crate::services::sampling::RecordWhat;
+use crate::services::writing::{EXPORT_WORDS, ExportKind};
 
 /// What `:preset` does: a sound preset for the cursor's track, or on the FX page an effect preset
 /// for the slot under the cursor.
@@ -176,6 +177,25 @@ pub enum Line {
     },
     /// Take this track's sample's last freeze away.
     Unfreeze,
+    /// What this track's sample plays, as a new sample over a new file in `samples/`, keeping its
+    /// settings, or with them printed in.
+    Resample {
+        print: bool,
+    },
+    /// Write what this track's sample plays into one new file in `samples/`, and play that.
+    Bake,
+    /// Write what this track's sample plays to a path outside the project, writing over a file
+    /// there only if forced.
+    Export {
+        kind: ExportKind,
+        path: Option<PathBuf>,
+        force: bool,
+    },
+    /// List the files in `samples/` nothing refers to, or delete them, or the one named.
+    Clean {
+        delete: bool,
+        name: Option<String>,
+    },
     /// Record into a new sample: what, if it says, and when, if it says, else as set up last.
     Record {
         what: Option<RecordWhat>,
@@ -659,6 +679,12 @@ pub enum LineError {
         ":freeze takes the slots to freeze through, as 1 or 24, and a tail up to 60000 ms, as 1500ms"
     )]
     Freeze,
+    #[error(":resample takes play, to print its settings in, or nothing")]
+    Resample,
+    #[error(":{0} takes nothing")]
+    Alone(&'static str),
+    #[error(":clean takes nothing, and :clean! a file's name in samples/ or nothing for every one")]
+    Clean,
     #[error(
         ":record takes master, track, a track's number or input, and now, beat, bar or thr with a level in dBFS, or stop or cancel"
     )]
@@ -891,6 +917,8 @@ pub enum Takes {
     Sample,
     /// A WAV file, or a folder for stems, then `:render`'s flags.
     Render,
+    /// `ot` or `slices`, then a WAV file, or a folder for slices.
+    Export,
     /// A kit by name, from the kit folders, or by path, then `all`.
     Kit,
     /// One of [`SETTINGS`], as `key=value`.
@@ -964,6 +992,24 @@ fn record(argument: &str) -> Result<Line, LineError> {
         quantise = quantise.or(said_when);
     }
     Ok(Line::Record { what, quantise })
+}
+
+/// `:export`'s argument: `ot` or `slices`, then a path, or a path alone for a WAV.
+fn export(argument: &str, force: bool) -> Result<Line, LineError> {
+    let [ot, slices] = EXPORT_WORDS;
+    let (word, rest) = argument
+        .split_once(char::is_whitespace)
+        .map_or((argument, ""), |(word, rest)| (word, rest.trim()));
+    let (kind, rest) = match word {
+        word if word == ot => (ExportKind::Ot, rest),
+        word if word == slices => (ExportKind::Slices, rest),
+        _ => (ExportKind::Wav, argument),
+    };
+    Ok(Line::Export {
+        kind,
+        path: optional_path(rest),
+        force,
+    })
 }
 
 /// A command: its name, what it does, what it takes, and how its argument is read.
@@ -1108,7 +1154,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 53] = [
+pub(crate) const COMMANDS: [Command; 59] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1300,6 +1346,60 @@ pub(crate) const COMMANDS: [Command; 53] = [
         parse: |argument| match argument {
             "" => Ok(Line::Unfreeze),
             _ => Err(LineError::Freeze),
+        },
+    },
+    Command {
+        name: "resample",
+        meaning: "This track's sample as a new one over a new file, or with play its settings printed in",
+        takes: Takes::Words(&["play"]),
+        parse: |argument| match argument {
+            "" => Ok(Line::Resample { print: false }),
+            "play" => Ok(Line::Resample { print: true }),
+            _ => Err(LineError::Resample),
+        },
+    },
+    Command {
+        name: "bake",
+        meaning: "Write what this track's sample plays into one new file, and play that",
+        takes: Takes::Nothing,
+        parse: |argument| match argument {
+            "" => Ok(Line::Bake),
+            _ => Err(LineError::Alone("bake")),
+        },
+    },
+    Command {
+        name: "export",
+        meaning: "Write this track's sample outside the project: a WAV with cues, ot, or slices",
+        takes: Takes::Export,
+        parse: |argument| export(argument, false),
+    },
+    Command {
+        name: "export!",
+        meaning: "Export, writing over a file already there",
+        takes: Takes::Export,
+        parse: |argument| export(argument, true),
+    },
+    Command {
+        name: "clean",
+        meaning: "List the files in samples/ that nothing refers to, to delete",
+        takes: Takes::Nothing,
+        parse: |argument| match argument {
+            "" => Ok(Line::Clean {
+                delete: false,
+                name: None,
+            }),
+            _ => Err(LineError::Clean),
+        },
+    },
+    Command {
+        name: "clean!",
+        meaning: "Delete the files in samples/ that nothing refers to, or the one named",
+        takes: Takes::Nothing,
+        parse: |argument| {
+            Ok(Line::Clean {
+                delete: true,
+                name: (!argument.is_empty()).then(|| argument.to_owned()),
+            })
         },
     },
     Command {
@@ -1890,6 +1990,50 @@ mod tests {
             ("freeze 2 3", Err(LineError::Freeze)),
             ("unfreeze", Ok(Line::Unfreeze)),
             ("unfreeze 1", Err(LineError::Freeze)),
+            ("resample", Ok(Line::Resample { print: false })),
+            ("resample play", Ok(Line::Resample { print: true })),
+            ("resample loud", Err(LineError::Resample)),
+            ("bake", Ok(Line::Bake)),
+            ("bake 2", Err(LineError::Alone("bake"))),
+            (
+                "export ~/out/amen.wav",
+                Ok(Line::Export {
+                    kind: ExportKind::Wav,
+                    path: Some(path("~/out/amen.wav")),
+                    force: false,
+                }),
+            ),
+            (
+                "export! ot /tmp/a b.wav",
+                Ok(Line::Export {
+                    kind: ExportKind::Ot,
+                    path: Some(PathBuf::from("/tmp/a b.wav")),
+                    force: true,
+                }),
+            ),
+            (
+                "export slices",
+                Ok(Line::Export {
+                    kind: ExportKind::Slices,
+                    path: None,
+                    force: false,
+                }),
+            ),
+            (
+                "clean",
+                Ok(Line::Clean {
+                    delete: false,
+                    name: None,
+                }),
+            ),
+            ("clean old.wav", Err(LineError::Clean)),
+            (
+                "clean! old take.wav",
+                Ok(Line::Clean {
+                    delete: true,
+                    name: Some("old take.wav".to_owned()),
+                }),
+            ),
             ("record", Ok(record(None, None))),
             (
                 "record bar 3",

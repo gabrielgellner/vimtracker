@@ -100,6 +100,10 @@ impl App {
                 Err(why) => self.services.status = why,
             },
             Line::Unfreeze => self.services.unfreeze_sample(),
+            line @ (Line::Resample { .. }
+            | Line::Bake
+            | Line::Export { .. }
+            | Line::Clean { .. }) => self.writing_line(line),
             Line::SampleDefault => self.services.save_sample_default(),
             Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),
             Line::Record { what, quantise } => self.record_command(what, quantise),

@@ -230,6 +230,22 @@ Freezes can overlap: the newest is on top, and `g d` and `g x` find it first.
 `;` and the pads play the frozen sound once it's rendered; the waveform still
 draws the sample as it is.
 
+When the pieces are right, `:bake` writes what the sample plays into one new file
+in `samples/`, with a cue at each slice, and the sample plays that, its points on
+the same sounds; `u` brings the pieces back, and the file stays. `:resample` does
+the same into a new sample, leaving this one as it was, and `:export` writes it
+outside the project, for the M8 or the Octatrack, or one file per slice. They're
+the only commands that write audio, always into a new file: see **Resampling,
+baking and exporting** in the sounds guide.
+
+| Command | Does |
+|---|---|
+| `:bake` | Write what it plays into one new file, and play that |
+| `:resample` | The same into a new sample, the track playing it |
+| `:export a.wav` | A WAV with a cue at each slice, outside the project |
+| `:export slices a` | One WAV per slice |
+| `:clean` | List what in `samples/` nothing refers to, to delete |
+
 ## Recording
 
 `Space R` records the master into a new sample, from any view, and `Space R` again

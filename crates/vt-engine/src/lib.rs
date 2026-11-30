@@ -13,6 +13,7 @@ pub mod mixer;
 pub mod parts;
 pub mod pictures;
 mod preview;
+pub mod printing;
 pub mod published;
 mod queues;
 pub(crate) mod reader;

@@ -54,6 +54,7 @@ mod sampling;
 pub(crate) mod tracks;
 pub(crate) mod tree;
 mod windows;
+mod writing;
 
 /// A run of steps and columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
