@@ -809,6 +809,23 @@ eighths. A track lines up again wherever its chain starts: at the song's start,
 a reset, a section that gives it a new chain, or a launch. LFOs keep to the
 song's time whatever the speed.
 
+### A phrase's own speed
+
+A phrase can have a speed of its own, `--` unless it's given one, which
+replaces its track's wherever it's chained: a fill written at `1/8` plays eighths
+on a `1/16` track and on a `1/4` one alike, and a `RATE` held with `h` gives
+way to it too once its note ends. `:speed 1/8` sets it, `:speed` alone lists them, `:speed off`
+follows the track's again, and on the Gen page it's `Speed` on the `Phrase`
+device, edited as the track's is: `=` and `-` through the list, `K` and `i` to
+choose, `x` back to `--`. The grid's title shows it beside the phrase's order.
+
+`RATE` on a step goes over it from that step for the rest of its note, as over
+a track's speed, and a lock lasts its note into the next phrase too, until a
+note there ends it. The phrase's steps keep to their speed's grid counted from
+where the chain started, so a `1/8` phrase after three sixteenths starts with a
+step cut short to the next eighth. A section lasts its longest chain with each
+phrase at its own speed: four sixteenths and then four eighths are 12.
+
 ### Rotating speeds
 
 `Space o` rotates the speeds round the tracks of the cursor's group, as the Rotate

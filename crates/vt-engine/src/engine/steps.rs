@@ -599,13 +599,32 @@ impl Engine {
         id: SettingId,
         lanes: &LaneReads,
     ) -> u8 {
+        self.chosen_ahead_over(index, running, row, id, lanes, None)
+    }
+
+    /// What a row chooses of a setting, as [`Engine::chosen_ahead`], with `own`, a speed the
+    /// row's phrase has of its own, in place of what the track holds, under any lock (decision
+    /// 486).
+    fn chosen_ahead_over(
+        &mut self,
+        index: usize,
+        running: i64,
+        row: Option<(ChainPosition, RowView)>,
+        id: SettingId,
+        lanes: &LaneReads,
+        own: Option<Speed>,
+    ) -> u8 {
+        let own = own.map(Speed::index);
         let Some((position, view)) = row else {
-            return self.tracks[index].held_choice(id, false);
+            return self.tracks[index].held_choice_over(id, false, own);
         };
         let first = position.pulse == 0;
         let chosen = self.slot_ahead(index, running, (position, view), FxCommand::Set(id), lanes);
         let note = first && matches!(view.note, Note::On(_)) && view.gate_kind() != GateKind::Rest;
-        chosen.map_or_else(|| self.tracks[index].held_choice(id, note), FxSlot::coarse)
+        chosen.map_or_else(
+            || self.tracks[index].held_choice_over(id, note, own),
+            FxSlot::coarse,
+        )
     }
 
     /// The slot of `command` a row has, read before it plays: on its row, on its first pulse, or
@@ -667,13 +686,22 @@ impl Engine {
             None
         };
         let groove = self.chosen_ahead(index, running, row, SettingId::GROOVE, lanes);
-        let speed = self.chosen_ahead(index, running, row, SettingId::SPEED, lanes);
+        // A phrase's own speed replaces what the track holds, so only a lock goes over it
+        // (decision 486).
+        let own = row.and_then(|(position, _)| self.own_speed(index, position.phrase));
+        let speed = self.chosen_ahead_over(index, running, row, SettingId::SPEED, lanes, own);
         let song = &self.current.song;
         let groove = match usize::from(groove).checked_sub(1) {
             Some(at) => GrooveId::from_index(at).unwrap_or(GrooveId::STRAIGHT),
             None => song.groove,
         };
         (song.groove(groove), Speed::from_index(usize::from(speed)))
+    }
+
+    /// The speed of a track's phrase's own, if it has one (decision 486).
+    fn own_speed(&self, index: usize, phrase: u32) -> Option<Speed> {
+        let owner = self.current.song.tracks.get(index)?;
+        owner.phrases.get(&phrase)?.speed()
     }
 
     /// Start or stop a track's note for a step, and run its FX left to right: all of it, or the

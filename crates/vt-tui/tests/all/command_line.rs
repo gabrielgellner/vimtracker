@@ -86,9 +86,11 @@ fn several_matches_list_above_the_command_line_and_ctrl_n_moves_through_them() {
     assert_eq!(
         menu(&app),
         (
-            ["sample", "slice", "set", "scale", "swing", "solo", "seed"]
-                .map(String::from)
-                .to_vec(),
+            [
+                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed"
+            ]
+            .map(String::from)
+            .to_vec(),
             "sample".to_owned()
         )
     );

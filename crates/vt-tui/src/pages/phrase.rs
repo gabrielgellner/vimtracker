@@ -36,6 +36,9 @@ use crate::widgets::value_bars::ValueBars;
 /// One beat, as a slide.
 const BEAT: isize = BEAT_STEPS as isize;
 
+/// A phrase's speed where it has none of its own and follows its track's (decision 486).
+pub(crate) const PHRASE_SPEED_OFF: &str = "--";
+
 /// The phrase view as a component: how it's scrolled and laid out, and the selection on it. Which
 /// step and field the cursor is on is the program's cursor, which every page shares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -777,7 +780,7 @@ impl crate::app::App {
             },
             Field::Velocity => ShapeColumn::Velocity,
             Field::Nudge => ShapeColumn::Nudge {
-                most: track.speed.most_nudge(),
+                most: track.phrase_speed(phrase).most_nudge(),
             },
             Field::GateLength => ShapeColumn::Length,
             Field::FxValue(slot) | Field::FxFine(slot) => {

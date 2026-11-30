@@ -370,12 +370,28 @@ impl App {
         self.services.reported.playhead = step;
         let tracks = self.song().tracks.len().min(MAX_TRACKS);
         for track in 0..tracks {
-            let speed = self.song().tracks[track].speed;
-            let ticks = speed.ticks();
+            let song = Arc::clone(self.song());
+            let owner = &song.tracks[track];
+            // At its phrases' own speeds along its chain where they have them (decision 486).
+            let chain = self
+                .services
+                .section_here()
+                .and_then(|section| section.chains.get(track).copied().flatten());
+            let tick = step as u64 * TICKS_PER_STEP;
+            let (count, speed) = match chain {
+                Some(chain) => {
+                    let count = owner.chain_step_at(chain, tick);
+                    let speed = owner
+                        .chain_position(chain, count, self.services.dealer(track), owner.walk())
+                        .map_or(owner.speed, |position| owner.phrase_speed(position.phrase));
+                    (count as i64, speed)
+                }
+                None => ((tick / owner.speed.ticks()) as i64, owner.speed),
+            };
             self.services.reported.places[track] = TrackPlace {
-                count: (step as u64 * TICKS_PER_STEP / ticks) as i64,
+                count,
                 progress: 0.0,
-                ticks: ticks as u32,
+                ticks: speed.ticks() as u32,
                 speed,
                 walk: self.song().tracks[track].walk(),
                 ..TrackPlace::default()

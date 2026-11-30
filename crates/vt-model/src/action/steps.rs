@@ -33,7 +33,7 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
             step,
             value,
         } => {
-            let most = most_nudge(next, *track)?;
+            let most = most_nudge(next, *track, *phrase)?;
             let target = step_mut(next, *track, *phrase, *step)?;
             match value {
                 FieldValue::Velocity(velocity) => target.velocity = *velocity,
@@ -111,7 +111,10 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
         } => {
             // An empty length moves from the track's `Gate`, as that's what it plays at.
             let owner = next.tracks.get(*track).ok_or(EditError::NoTrack(*track))?;
-            let (gate, most) = (owner.gate_length(), owner.speed.most_nudge());
+            let (gate, most) = (
+                owner.gate_length(),
+                owner.phrase_speed(*phrase).most_nudge(),
+            );
             for index in range.first..=range.last {
                 shift_step(
                     step_mut(next, *track, *phrase, index)?,
@@ -194,7 +197,7 @@ fn fill_range(
     range: StepRange,
     fill: &Fill,
 ) -> Result<(), EditError> {
-    let most = most_nudge(next, track)?;
+    let most = most_nudge(next, track, phrase)?;
     for index in range.first..=range.last {
         let target = step_mut(next, track, phrase, index)?;
         let has_note = matches!(target.note, Note::On(_));
@@ -249,10 +252,11 @@ fn fill_range(
     Ok(())
 }
 
-/// The furthest a track's nudges go at its speed, which a nudge written to it is kept within.
-fn most_nudge(song: &Song, track: usize) -> Result<i8, EditError> {
+/// The furthest a phrase's nudges go at its speed, its own or its track's, which a nudge written
+/// to it is kept within.
+fn most_nudge(song: &Song, track: usize, phrase: u32) -> Result<i8, EditError> {
     let owner = song.tracks.get(track).ok_or(EditError::NoTrack(track))?;
-    Ok(owner.speed.most_nudge())
+    Ok(owner.phrase_speed(phrase).most_nudge())
 }
 
 fn step_mut(

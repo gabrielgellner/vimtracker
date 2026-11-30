@@ -2074,7 +2074,8 @@ const GEN_LANE: DeviceLayout = live(
     )],
 );
 /// The track's settings that move its phrases' walks, its own device as on the Gen page
-/// (decisions 400 to 402), and on a second page its chain's (decisions 423 and 424).
+/// (decisions 400 to 402), with the phrase's own speed on knob 8 (decision 486), and on a second
+/// page its chain's (decisions 423 and 424).
 const GEN_PHRASE: DeviceLayout = live(
     "gen/phrase",
     &[
@@ -2088,7 +2089,7 @@ const GEN_PHRASE: DeviceLayout = live(
                 s("phraselength"),
                 s("phrasestart"),
                 s("cue"),
-                GAP,
+                s("phrasespeed"),
             ],
         ),
         knobs(

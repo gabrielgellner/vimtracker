@@ -291,6 +291,9 @@ impl TrackState {
                 run.hold = Some(value);
             }
         }
+        if id == SettingId::SPEED {
+            self.held_rate_note = mark == Mark::Hold;
+        }
         let layers = &mut self.values[id.index()];
         if layers.glide.take().is_some() {
             self.gliding -= 1;
@@ -433,6 +436,7 @@ impl TrackState {
 
     /// A note has started, so the locks it would have outlived are over. Glides carry on.
     pub(crate) fn end_locks(&mut self) {
+        self.held_rate_note = false;
         for id in SettingId::all() {
             let layers = &mut self.values[id.index()];
             if layers.lock.take().is_some() && layers.glide.is_none() {

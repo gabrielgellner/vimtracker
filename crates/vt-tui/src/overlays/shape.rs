@@ -397,10 +397,15 @@ impl ShapePanel {
         }
     }
 
-    /// The speed of the first track it shapes.
+    /// The speed of the first phrase it shapes: its own, or its track's (decision 486).
     pub fn speed(&self) -> Option<Speed> {
         let first = self.parts.first()?;
-        Some(self.base.tracks.get(first.track)?.speed)
+        Some(
+            self.base
+                .tracks
+                .get(first.track)?
+                .phrase_speed(first.phrase),
+        )
     }
 
     /// Why a `Variation` has nothing to learn from, if every part has too few notes.
@@ -574,6 +579,7 @@ impl Services {
     fn shape_column(
         &self,
         (index, track): (usize, &Track),
+        phrase: u32,
         steps: &[Step],
         range: StepRange,
         field: Field,
@@ -603,9 +609,9 @@ impl Services {
                 !notes,
             ),
             Field::Velocity => on_notes(ShapeColumn::Velocity)?,
-            // As far as the track's nudges go at its speed.
+            // As far as the phrase's nudges go at its speed, its own or its track's.
             Field::Nudge => on_notes(ShapeColumn::Nudge {
-                most: track.speed.most_nudge(),
+                most: track.phrase_speed(phrase).most_nudge(),
             })?,
             Field::GateLength => on_notes(ShapeColumn::Length)?,
             Field::FxCommand(slot) | Field::FxValue(slot) | Field::FxFine(slot) => {
@@ -667,7 +673,7 @@ impl Services {
                 continue;
             };
             let steps = sound.phrases.get(&phrase).map_or(&[][..], |p| p.steps());
-            match self.shape_column((track, sound), steps, range, field, command) {
+            match self.shape_column((track, sound), phrase, steps, range, field, command) {
                 Ok((column, generate)) => parts.push(Part {
                     track,
                     phrase,
@@ -967,7 +973,7 @@ impl ShapePanel {
         shape.divisions.channel = alone.then_some(Channel::A);
         shape.divisions = shape
             .divisions
-            .for_step(base.tracks[first.track].speed.ticks());
+            .for_step(base.tracks[first.track].phrase_speed(first.phrase).ticks());
         // A `Tonnetz` on the `Chord` voice writes its chords for it, and on any other its roots;
         // across tracks, each takes a voice of the triad.
         shape.tonnetz.voice = alone.then(|| match base.tracks[first.track].machine {

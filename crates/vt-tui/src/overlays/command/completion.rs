@@ -587,7 +587,9 @@ mod tests {
         assert_eq!(found.title, "Commands");
         assert_eq!(
             texts(&found),
-            ["sample", "slice", "set", "scale", "swing", "solo", "seed"]
+            [
+                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed"
+            ]
         );
         assert_eq!(
             found.candidates[0].meaning,

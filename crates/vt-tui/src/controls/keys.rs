@@ -24,6 +24,7 @@ pub fn key(control: Control, track: &Track) -> &'static str {
     match control {
         Control::Gen { param, .. } => param.key(),
         Control::NewGenerator(_) => "empty",
+        Control::PhraseSpeed(_) => "phrasespeed",
         Control::Machine => "machine",
         Control::Sample => "sample",
         Control::Tune => "tune",

@@ -391,6 +391,7 @@
 <text x="927" y="280" fill="#c6d0f5" textLength="108" lengthAdjust="spacingAndGlyphs" xml:space="preserve">0           </text>
 <text x="1035" y="280" fill="#949cbb" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Cue       </text>
 <use href="#sf204" transform="matrix(0.0087890625 0 0 -0.0087890625 1125 280.89648)" fill="#737994"/>
+<text x="1233" y="280" fill="#949cbb" textLength="108" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Speed     --</text>
 <text x="1458" y="280" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="0" y="299" fill="#737994" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve">13 </text>
 <text x="27" y="299" fill="#b5bfe2" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 0D</text>

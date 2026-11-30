@@ -65,6 +65,7 @@ mod pedals;
 mod phase;
 mod phrase_jump;
 mod phrase_order;
+mod phrase_speed;
 mod play_order;
 mod play_start;
 mod quantise;

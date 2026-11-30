@@ -75,10 +75,8 @@ impl Engine {
                 continue;
             }
             let last = first + (at - 1 - first) / every * every;
-            let ticks = self.speed_ticks(index);
-            let track = &mut self.tracks[index];
-            track.clock.skip_to(last, ticks);
-            track.restart_at(last);
+            self.skip_track_to(index, last);
+            self.tracks[index].restart_at(last);
         }
     }
 
@@ -208,8 +206,44 @@ impl Engine {
     /// it had played at its own speed.
     fn skip_tracks_to(&mut self, at: u64) {
         for index in 0..MAX_TRACKS {
-            let ticks = self.speed_ticks(index);
+            self.skip_track_to(index, at);
+        }
+    }
+
+    /// Count a track on to the first of its steps at or after this place on the grid, as if it
+    /// had played at its own speed, or at each phrase's own along its chain where they have one
+    /// (decision 486), its steps counted from where its chain started.
+    fn skip_track_to(&mut self, index: usize, at: u64) {
+        let ticks = self.speed_ticks(index);
+        let state = &self.tracks[index];
+        let chain = state.launched.unwrap_or(state.playing);
+        let owner = self.current.song.tracks.get(index);
+        let walked = owner.filter(|owner| owner.has_phrase_speeds()).zip(chain);
+        let Some((owner, chain)) = walked else {
             self.tracks[index].clock.skip_to(at, ticks);
+            return;
+        };
+        let clock = state.clock;
+        if at <= clock.beat {
+            return;
+        }
+        let place = (clock.count - state.started).max(0) as usize;
+        let from = (at as i64 - clock.anchor).max(0) as u64;
+        let (steps, start) = owner.chain_step_from(chain, from);
+        if steps > place {
+            let clock = &mut self.tracks[index].clock;
+            clock.count += (steps - place) as i64;
+            clock.beat = (clock.anchor + start as i64) as u64;
+        }
+    }
+
+    /// Where a track's step of its chain starts, in ticks from the chain's start, at each of its
+    /// phrases' speeds (decision 486).
+    fn chain_ticks(&self, index: usize, chain: Option<u32>, steps: usize) -> u64 {
+        let owner = self.current.song.tracks.get(index);
+        match owner.zip(chain) {
+            Some((owner, chain)) => owner.chain_ticks(chain, steps),
+            None => steps as u64 * self.speed_ticks(index),
         }
     }
 
@@ -282,13 +316,16 @@ impl Engine {
     /// the others where they are.
     pub fn place_track(&mut self, track: usize, step: usize) {
         let at = self.next_step * TICKS_PER_STEP;
-        let ticks = self.speed_ticks(track) as i64;
-        if let Some(state) = self.tracks.get_mut(track) {
-            state.clock.line_up(at);
-            state.restart(state.clock.count - step as i64);
-            // Its own reset counts from where its chain would have started, on the same grid.
-            state.clock.anchor -= step as i64 * ticks;
-        }
+        let Some(state) = self.tracks.get(track) else {
+            return;
+        };
+        let chain = state.launched.unwrap_or(state.playing);
+        let before = self.chain_ticks(track, chain, step) as i64;
+        let state = &mut self.tracks[track];
+        state.clock.line_up(at);
+        state.restart(state.clock.count - step as i64);
+        // Its own reset counts from where its chain would have started, on the same grid.
+        state.clock.anchor -= before;
     }
 
     /// Start at a step within a section, or at a step of a track's own with that track's chain
@@ -298,7 +335,13 @@ impl Engine {
             self.play_section(section, step);
             return;
         };
-        let song_step = step as u64 * self.speed_ticks(track) / TICKS_PER_STEP;
+        let chain = self
+            .current
+            .song
+            .sections
+            .get(section)
+            .and_then(|row| row.chains.get(track).copied().flatten());
+        let song_step = self.chain_ticks(track, chain, step) / TICKS_PER_STEP;
         self.play_section(section, song_step as usize);
         self.place_track(track, step);
     }
