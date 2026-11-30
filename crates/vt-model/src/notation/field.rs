@@ -10,6 +10,9 @@ use std::ops::Range;
 use super::{Around, Bad, Bracket, Grammar, GrammarId, Kind, Offer, Spot, Token, is_rest, split};
 use crate::shape::ShapeColumn;
 
+/// Why a key that acts on a token does nothing on a line with no tokens.
+const NOTHING: &str = "Nothing here";
+
 /// A move of the cursor among the tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
@@ -416,6 +419,15 @@ impl Field {
         }
     }
 
+    /// Why an object finds nothing: a line with no tokens has nothing at all, and otherwise there's
+    /// no such group around the cursor.
+    fn no_object(&self) -> &'static str {
+        match self.tokens.is_empty() {
+            true => NOTHING,
+            false => "No such group here",
+        }
+    }
+
     /// The bytes of a run of tokens: between the brackets, where it's none inside a group.
     fn bytes(&self, tokens: &Range<usize>) -> Range<usize> {
         match tokens.is_empty() {
@@ -441,7 +453,7 @@ impl Field {
 
     /// `=` `-` `+` `_`: the token turned in its own units.
     pub fn turn(&mut self, at: usize, sign: i16, large: bool) -> Result<(), &'static str> {
-        let token = self.tokens.get(at).ok_or("Nothing to turn")?;
+        let token = self.tokens.get(at).ok_or(NOTHING)?;
         let text = &self.text[token.at.clone()];
         let turned = (self.grammar.turn)(token.kind, text, sign, large, self.column, &self.names)
             .ok_or("It doesn't turn")?;
@@ -462,7 +474,7 @@ impl Field {
 
     /// `~`: the token rested, or a rest given back what it was while the field has been open.
     pub fn rest(&mut self, at: usize) -> Result<(), &'static str> {
-        let token = self.tokens.get(at).ok_or("Nothing to rest")?;
+        let token = self.tokens.get(at).ok_or(NOTHING)?;
         if self.grammar.rest.is_empty() {
             return Err("Nothing rests here: x takes it away");
         }
@@ -490,7 +502,7 @@ impl Field {
     /// `d`: what an object covers taken away, and kept for `p`; on a field of fixed length, each
     /// token back to what it starts as. Where the cursor goes after.
     pub fn delete(&mut self, at: usize, object: Object) -> Result<usize, &'static str> {
-        let tokens = self.object(at, object).ok_or("No such group here")?;
+        let tokens = self.object(at, object).ok_or(self.no_object())?;
         if tokens.is_empty() {
             return Err("Nothing inside it");
         }
@@ -529,7 +541,7 @@ impl Field {
     /// `c`: what an object covers taken away, kept for `p`, and typed in its place; on a field of
     /// fixed length, only a token, typed over.
     pub fn change(&mut self, at: usize, object: Object) -> Result<(), &'static str> {
-        let tokens = self.object(at, object).ok_or("No such group here")?;
+        let tokens = self.object(at, object).ok_or(self.no_object())?;
         if self.fixed().is_some() {
             if tokens.len() != 1 {
                 return Err("A field of fixed length changes a token at a time");
@@ -553,7 +565,7 @@ impl Field {
 
     /// `y`: what an object covers, kept for `p`.
     pub fn yank(&mut self, at: usize, object: Object) -> Result<(), &'static str> {
-        let tokens = self.object(at, object).ok_or("No such group here")?;
+        let tokens = self.object(at, object).ok_or(self.no_object())?;
         if tokens.is_empty() {
             return Err("Nothing inside it");
         }

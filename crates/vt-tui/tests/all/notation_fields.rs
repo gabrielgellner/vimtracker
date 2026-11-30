@@ -228,3 +228,28 @@ fn a_live_lists_values_are_turned_on_the_gen_page() {
     let text = fx_page_text(&app).join("\n");
     assert!(text.contains("Values    C-3 D#4"), "{text}");
 }
+
+/// A Gen page cell's field with every token taken away says how to type one, as the pattern's
+/// line does, and `x` on it finds nothing here (#1156).
+#[test]
+fn an_emptied_gen_cell_says_how_to_type_one() {
+    let (mut app, _realtime) = app_with(&[NOTES; 16]);
+    keys(&mut app, "vGSK/mini<Enter>L 8");
+    to_cell(&mut app, GenParam::MiniText);
+    keys(&mut app, "<Enter>0D");
+    let field = &app.gen_page.tokens.as_ref().unwrap().tokens.field;
+    assert_eq!(field.text(), "");
+    assert!(
+        app.services
+            .status
+            .starts_with("Empty: i or a types a line, u brings it back"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "x");
+    assert!(
+        app.services.status.contains("Nothing here"),
+        "{}",
+        app.services.status
+    );
+}
