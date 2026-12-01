@@ -58,15 +58,44 @@ pub enum Step {
         range: Option<FrameRange>,
         /// How long its effects ring on after the region, in ms.
         tail_ms: u32,
-        /// Whether the region goes through the chain back to front, for a reverse reverb that
-        /// swells into the sound. Left out of the file while it's off.
-        #[serde(default, skip_serializing_if = "is_false")]
-        reverse: bool,
+        /// What's turned round: nothing, the sound before the chain, or the effect, the sound
+        /// turned round, through the chain and back. Left out of the file while it's off.
+        #[serde(default, skip_serializing_if = "Reverse::is_off")]
+        reverse: Reverse,
     },
 }
 
-fn is_false(value: &bool) -> bool {
-    !*value
+/// What a freeze turns round (decision 497), as its strip's `Reverse` chooses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reverse {
+    /// Nothing: the region through the chain, the tail ringing on after it.
+    #[default]
+    Off,
+    /// The sound: the region read back to front into the chain, which rings on after it, so the
+    /// sound plays backwards and a reverb's tail follows it forwards.
+    Sound,
+    /// The effect: the region turned round, through the chain with its tail, and the whole turned
+    /// back, so the sound plays forwards and a reverb's tail swells up into it from before the
+    /// region, the classic reverse reverb.
+    Effect,
+}
+
+impl Reverse {
+    /// In the order the strip's `=` goes through them.
+    pub const ALL: [Self; 3] = [Self::Off, Self::Sound, Self::Effect];
+
+    pub fn is_off(&self) -> bool {
+        *self == Self::Off
+    }
+
+    /// Its name, as the strip shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Sound => "Sound",
+            Self::Effect => "Effect",
+        }
+    }
 }
 
 impl Recipe {
@@ -113,9 +142,14 @@ impl Step {
     }
 
     /// How many frames the sound has after the step, from how many it had, at `rate`: a freeze
-    /// reaching the end adds its tail.
+    /// reaching the end adds its tail, unless its effect is turned round, when the tail is before
+    /// the region.
     pub fn length_after(&self, frames: u64, rate: u32) -> u64 {
         match self {
+            Self::Freeze {
+                reverse: Reverse::Effect,
+                ..
+            } => frames,
             Self::Freeze { range, tail_ms, .. } => {
                 let end = range.map_or(frames, |range| range.end.min(frames));
                 frames.max(end + tail_frames(*tail_ms, rate))
@@ -422,7 +456,7 @@ mod tests {
             chain: vec![Insert::Empty],
             range: None,
             tail_ms,
-            reverse: false,
+            reverse: Reverse::Off,
         });
         edit
     }
@@ -472,12 +506,20 @@ mod tests {
             chain: Vec::new(),
             range: Some(FrameRange { start: 0, end: 100 }),
             tail_ms: 1,
-            reverse: false,
+            reverse: Reverse::Off,
         };
         assert_eq!(
             inside.length_after(48_000, 48_000),
             48_000,
             "the tail is inside"
+        );
+        let mut swelled = step.clone();
+        let Step::Freeze { reverse, .. } = &mut swelled;
+        *reverse = Reverse::Effect;
+        assert_eq!(
+            swelled.length_after(48_000, 48_000),
+            48_000,
+            "the effect turned round puts its tail before the region"
         );
     }
 
@@ -487,7 +529,7 @@ mod tests {
             chain: Vec::new(),
             range: Some(FrameRange { start, end }),
             tail_ms: 0,
-            reverse: false,
+            reverse: Reverse::Off,
         };
         let recipe = Recipe {
             steps: vec![region(0, 100), region(50, 150)],
@@ -500,21 +542,27 @@ mod tests {
     }
 
     #[test]
-    fn reverse_is_left_out_of_the_file_while_its_off_and_renders_again_when_on() {
+    fn reverse_is_left_out_of_the_file_while_its_off_and_each_other_renders_again() {
         let edit = frozen(10);
         let written = ron::to_string(&edit.recipe).unwrap();
         assert!(!written.contains("reverse"), "{written}");
         assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), edit.recipe);
-        let mut reversed = edit.clone();
-        let Step::Freeze { reverse, .. } = &mut reversed.recipe.steps[0];
-        *reverse = true;
-        let written = ron::to_string(&reversed.recipe).unwrap();
-        assert!(written.contains("reverse:true"), "{written}");
-        assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), reversed.recipe);
-        assert_ne!(
-            RenderKey::of(&reversed, CONTEXT),
-            RenderKey::of(&edit, CONTEXT)
-        );
+        let mut keys = vec![RenderKey::of(&edit, CONTEXT)];
+        for (turned, text) in [
+            (Reverse::Sound, "reverse:Sound"),
+            (Reverse::Effect, "reverse:Effect"),
+        ] {
+            let mut reversed = edit.clone();
+            let Step::Freeze { reverse, .. } = &mut reversed.recipe.steps[0];
+            *reverse = turned;
+            let written = ron::to_string(&reversed.recipe).unwrap();
+            assert!(written.contains(text), "{written}");
+            assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), reversed.recipe);
+            keys.push(RenderKey::of(&reversed, CONTEXT));
+        }
+        assert_ne!(keys[0], keys[1]);
+        assert_ne!(keys[1], keys[2]);
+        assert_ne!(keys[0], keys[2]);
     }
 
     #[test]

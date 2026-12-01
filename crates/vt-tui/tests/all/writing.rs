@@ -17,7 +17,7 @@ use vt_engine::published::{Published, render_key};
 use vt_model::bank::{BankEntry, ContentHash, PlayParams, Segment, Source, Timeline};
 use vt_model::insert::{Distort, Insert};
 use vt_model::playable::{Playable, Span};
-use vt_model::recipe::Step;
+use vt_model::recipe::{Reverse, Step};
 use vt_model::sample::load_sample;
 use vt_model::samples::{Rates, SamplePool};
 use vt_model::seeding;
@@ -143,7 +143,7 @@ fn frozen(entry: &mut BankEntry) {
         chain: vec![crushed()],
         range: None,
         tail_ms: 50,
-        reverse: false,
+        reverse: Reverse::Off,
     });
 }
 

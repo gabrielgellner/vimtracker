@@ -5,8 +5,9 @@
 //! `!` over a selection, or then a motion, `!!` for the slice or `!'a` up to the slice `a` names,
 //! lists the chains to run it through, as `K` lists a slot's effects: the cursor's track's slots
 //! together, or any one effect as a slot starts it. A strip of the chain's settings follows, where
-//! the settings rows are: `Reverse`, which turns the region round before the chain, for a reverse
-//! reverb, its `Tail`, and each effect's settings. `;` hears it, rendered on the render thread and
+//! the settings rows are: `Reverse`, `Off`, `Sound`, the region turned round before the chain, or
+//! `Effect`, turned round, through the chain and back, the classic reverse reverb (decision 497),
+//! its `Tail`, and each effect's settings. `;` hears it, rendered on the render thread and
 //! kept in the cache, so `Enter` keeps the step at once, the same render, as one undo step. `g d`
 //! on a frozen region opens its step on the strip again, `g x` takes it away, and `.` freezes the
 //! same stretch from the cursor through the same chain.
@@ -17,7 +18,9 @@ use vt_model::action::Action;
 use vt_model::bank::BankEntry;
 use vt_model::insert::{Insert, MAX_PARAMS};
 use vt_model::playable::{Playable, Span};
-use vt_model::recipe::{DEFAULT_TAIL_MS, FrameRange, MAX_TAIL_MS, RenderKey, Step, tail_frames};
+use vt_model::recipe::{
+    DEFAULT_TAIL_MS, FrameRange, MAX_TAIL_MS, RenderKey, Reverse, Step, tail_frames,
+};
 
 use crate::input::bindings::Cmd;
 use crate::overlays::picker::{Item, Pick, Picker};
@@ -51,7 +54,7 @@ pub enum ChainChoice {
 pub struct FreezeSpec {
     pub chain: Vec<Insert>,
     pub tail_ms: u32,
-    pub reverse: bool,
+    pub reverse: Reverse,
 }
 
 impl FreezeSpec {
@@ -99,7 +102,7 @@ impl FreezeSpec {
 /// One of the strip's settings, which the focus goes along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StripField {
-    /// Whether the region is turned round before the chain.
+    /// What's turned round: nothing, the sound before the chain, or the effect (decision 497).
     Reverse,
     /// How long the chain rings on after it.
     Tail,
@@ -164,10 +167,7 @@ impl FreezeStrip {
     /// A setting's name and its value as the strip shows it.
     pub fn field_text(&self, field: StripField) -> (String, String) {
         match field {
-            StripField::Reverse => (
-                "Reverse".to_owned(),
-                if self.spec.reverse { "on" } else { "off" }.to_owned(),
-            ),
+            StripField::Reverse => ("Reverse".to_owned(), self.spec.reverse.name().to_owned()),
             StripField::Tail => ("Tail".to_owned(), format!("{} ms", self.spec.tail_ms)),
             StripField::Param { slot, param } => {
                 let insert = self.spec.chain[slot];
@@ -190,7 +190,19 @@ impl FreezeStrip {
     /// Change the setting the focus is on, a step or a jump up or down, `times` over.
     fn change(&mut self, up: bool, large: bool, times: u64) {
         match self.focused() {
-            StripField::Reverse => self.spec.reverse = !self.spec.reverse,
+            StripField::Reverse => {
+                let at = Reverse::ALL
+                    .iter()
+                    .position(|reverse| *reverse == self.spec.reverse)
+                    .unwrap_or(0);
+                let by = times.min(Reverse::ALL.len() as u64) as usize;
+                let to = if up {
+                    (at + by).min(Reverse::ALL.len() - 1)
+                } else {
+                    at.saturating_sub(by)
+                };
+                self.spec.reverse = Reverse::ALL[to];
+            }
             StripField::Tail => {
                 let by = if large { TAIL_JUMP_MS } else { TAIL_STEP_MS };
                 let by = by.saturating_mul(times.min(u64::from(u32::MAX)) as u32);
@@ -223,7 +235,7 @@ impl FreezeStrip {
     /// Put the setting the focus is on back as it starts.
     fn reset(&mut self) {
         match self.focused() {
-            StripField::Reverse => self.spec.reverse = false,
+            StripField::Reverse => self.spec.reverse = Reverse::Off,
             StripField::Tail => self.spec.tail_ms = DEFAULT_TAIL_MS,
             StripField::Param { slot, param } => {
                 let insert = self.spec.chain[slot];
@@ -310,7 +322,7 @@ impl SamplePage {
                 spec: FreezeSpec {
                     chain,
                     tail_ms: DEFAULT_TAIL_MS,
-                    reverse: false,
+                    reverse: Reverse::Off,
                 },
                 reach,
                 focus: 0,
@@ -429,10 +441,18 @@ impl SamplePage {
         let playable = Playable::rendered(&entry, &services.samples, Some(key), None)?;
         let whole = playable.whole;
         let (start, end) = match strip.range {
-            Some(range) => (
-                rates.loaded_frame(range.start),
-                rates.loaded_frame(range.end) + tail_frames(strip.spec.tail_ms, services.rate),
-            ),
+            Some(range) => {
+                let tail = tail_frames(strip.spec.tail_ms, services.rate);
+                let (start, end) = (
+                    rates.loaded_frame(range.start),
+                    rates.loaded_frame(range.end),
+                );
+                // The effect turned round rings before the region, and swells into it.
+                match strip.spec.reverse {
+                    Reverse::Effect => (start.saturating_sub(tail), end),
+                    Reverse::Off | Reverse::Sound => (start, end + tail),
+                }
+            }
             None => (0, whole.frames),
         };
         let start = start.min(whole.frames);
@@ -595,7 +615,7 @@ fn chain_picker(region: (u64, u64), reach: Reach, services: &Services) -> Picker
         let spec = FreezeSpec {
             chain: slots,
             tail_ms: 0,
-            reverse: false,
+            reverse: Reverse::Off,
         };
         items.push(
             Item::new(

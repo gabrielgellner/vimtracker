@@ -452,7 +452,7 @@ mod tests {
             chain: vec![Insert::Empty],
             range: None,
             tail_ms: 100,
-            reverse: false,
+            reverse: crate::recipe::Reverse::Off,
         });
         let rates = Rates {
             file: 44_100,

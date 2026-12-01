@@ -200,8 +200,9 @@ background and kept as a recipe with the sample, so the file stays as it is.
 *   **The second quarter crushed.** `!!` on slice `b` freezes the slice, through `Distort` from
     the list of effects, `Type` `Crush`, `Bits` `4`.
 *   **A beat turned round into a reverb.** The first beat of slice `d`, from 2.880 s to 3.360 s,
-    selected and frozen with `!` through `Reverb`, `Decay` `A0`, with the strip's `Reverse` `On`.
-    The beat plays backwards into the reverb, and the reverb's tail rings on over the last beat.
+    selected and frozen with `!` through `Reverb`, `Decay` `A0`, with the strip's `Reverse`
+    `Sound`. The beat plays backwards into the reverb, and the reverb's tail rings on over the
+    last beat.
 
 `Tail` stays at the 1000 ms it starts at for both: the crusher has nothing to ring on, and the
 reverb's tail is heard over the beat after its region.
@@ -219,10 +220,12 @@ dry; `;` plays it frozen.
 *   **Song, track 1 and phrase:** as `region-edits`.
 *   **Sample page:** `:slice 4`, named `a` to `d`; slice `b` frozen through `Distort`, `Type`
     `Crush`, `Bits` `4`; from 2.880 s to 3.360 s frozen through `Reverb`, `Decay` `A0`, `Reverse`
-    `On`.
+    `Sound`.
 
-**Try next.** `g d` on a frozen region opens it on the strip again, to change its settings and
-render it again; `g x` takes it away.
+**Try next.** `g d` on the reversed beat opens it on the strip again: `Reverse` `Effect` is
+the classic reverse reverb, the beat turned round through the reverb and turned back, so it plays
+forwards and the reverb swells up into its first hit from the beat before it. `g x` takes a
+freeze away.
 
 ## Record the result and slice that
 

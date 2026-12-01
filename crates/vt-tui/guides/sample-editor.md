@@ -206,10 +206,23 @@ freeze's strip where the settings rows are, and the badge says `FREEZE`:
 | `K` | Another chain, keeping the rest |
 | `Esc` | Leave, keeping nothing |
 
-The strip's settings are `Reverse`, which turns the region round before the
-effects, so a reverb swells into the sound rather than out of it, `Tail`, how
-long the effects ring on after the region, 1000 ms to start with, and then each
-effect's own. The render starts as the strip opens and again as each setting
+The strip's settings are `Reverse`, what's turned round, `Tail`, how long the
+effects ring on, 1000 ms to start with, and then each effect's own. `Reverse`
+is one of three:
+
+| `Reverse` | The region plays | The tail |
+|---|---|---|
+| `Off` | Forwards | After it |
+| `Sound` | Backwards, turned round first | After it |
+| `Effect` | Forwards, turned round and back | Before it, swelling up |
+
+`Effect` is the classic reverse reverb: through `Reverb` or `Delay`, the tail
+rises out of nothing into the region's first hit. Its tail lays over what's
+before the region, and the sample keeps its length, so a region at the very
+start has no room for it: the tail is cut where the sample starts, and fades in
+there. `;` on the strip plays the tail and the region together.
+
+The render starts as the strip opens and again as each setting
 changes, and the strip says `rendered` once it's in, so `;` plays at once.
 `Enter` keeps the render `;` played, so the freeze plays straight away, and `u`
 takes it back.

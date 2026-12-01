@@ -11,7 +11,7 @@ use vt_engine::link::{Realtime, connect};
 use vt_engine::published::{Published, render_key};
 use vt_model::bank::{BankEntry, ContentHash};
 use vt_model::insert::{Distort, Insert};
-use vt_model::recipe::Step;
+use vt_model::recipe::{Reverse, Step};
 use vt_model::sample::SampleData;
 use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
@@ -49,7 +49,7 @@ fn song(frozen: bool) -> Song {
             chain: vec![crushed()],
             range: None,
             tail_ms: 100,
-            reverse: false,
+            reverse: Reverse::Off,
         });
     }
     song.bank.set(1, Some(entry));
