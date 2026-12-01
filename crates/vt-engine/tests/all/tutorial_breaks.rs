@@ -19,7 +19,7 @@ use vt_engine::recipes::render_recipe;
 use vt_model::action::{Action, edit};
 use vt_model::bank::{BankEntry, ContentHash, Segment, Source};
 use vt_model::insert::{Distort, DistortType, Insert, Reverb};
-use vt_model::recipe::{DEFAULT_TAIL_MS, FrameRange, RenderContext, Step as RecipeStep};
+use vt_model::recipe::{DEFAULT_TAIL_MS, FrameRange, RenderContext, Reverse, Step as RecipeStep};
 use vt_model::samples::SamplePool;
 use vt_model::scale::{Scale, ScaleKind};
 use vt_model::settings::SettingId;
@@ -282,7 +282,7 @@ fn freeze() -> Song {
             end: crushed.end,
         }),
         tail_ms: DEFAULT_TAIL_MS,
-        reverse: false,
+        reverse: Reverse::Off,
     });
     entry.edit.recipe.steps.push(RecipeStep::Freeze {
         chain: vec![Insert::Reverb(Reverb {
@@ -294,7 +294,7 @@ fn freeze() -> Song {
             end: TURNED.end,
         }),
         tail_ms: DEFAULT_TAIL_MS,
-        reverse: true,
+        reverse: Reverse::Sound,
     });
     put(song, entry)
 }

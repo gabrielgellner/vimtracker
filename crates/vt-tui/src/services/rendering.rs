@@ -20,7 +20,7 @@ use vt_model::action::Action;
 use vt_model::bank::{BankEntry, ContentHash};
 use vt_model::insert::Insert;
 use vt_model::recipe::{
-    MemoryTier, Recipe, Remade, RenderContext, RenderKey, Step, read_render, sound_bytes,
+    MemoryTier, Recipe, Remade, RenderContext, RenderKey, Reverse, Step, read_render, sound_bytes,
     trim_renders, write_render,
 };
 use vt_model::sample::SampleData;
@@ -59,13 +59,16 @@ pub enum Made {
     Rendered,
 }
 
-/// One render, or none if it was cancelled.
+/// One render, or none if it was cancelled or couldn't be made.
 #[derive(Debug)]
 pub(crate) struct Rendered {
     key: RenderKey,
     entry: u8,
     rates: Rates,
     result: Option<(Arc<SampleData>, Made)>,
+    /// Whether a newer request took its place, so it's passed over: a request for the same key
+    /// made again, as `=` and `-` going back to a setting make it, is a job of its own.
+    cancelled: bool,
 }
 
 /// Where renders are kept on disk, and how much it may hold.
@@ -223,6 +226,7 @@ impl Renderer {
                             entry: job.entry,
                             rates: job.rates,
                             result,
+                            cancelled: job.cancel.load(Ordering::Relaxed),
                         };
                         if send.send(rendered).is_err() {
                             return;
@@ -270,6 +274,9 @@ impl Renderer {
     }
 
     fn count(&mut self, rendered: Rendered, done: &mut Vec<Rendered>) {
+        if rendered.cancelled {
+            return;
+        }
         let newest = self
             .waiting
             .get(&rendered.entry)
@@ -656,7 +663,7 @@ impl Services {
             chain,
             range: None,
             tail_ms,
-            reverse: false,
+            reverse: Reverse::Off,
         });
         self.apply(&Action::SetBankEntry {
             number,

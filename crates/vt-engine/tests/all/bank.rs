@@ -239,7 +239,7 @@ fn frozen(song: &mut Song, tail_ms: u32) -> vt_model::recipe::RenderKey {
         chain: vec![vt_model::insert::Insert::Empty],
         range: None,
         tail_ms,
-        reverse: false,
+        reverse: vt_model::recipe::Reverse::Off,
     }];
     song.bank.set(4, Some(entry.clone()));
     vt_engine::published::render_key(song, 4, &entry).unwrap()

@@ -13,7 +13,7 @@ use vt_engine::published::{Published, render_key};
 use vt_model::analysis::Analysis;
 use vt_model::bank::{BankEntry, ContentHash};
 use vt_model::insert::{Distort, EffectKind, Insert};
-use vt_model::recipe::{FrameRange, Step};
+use vt_model::recipe::{FrameRange, Reverse, Step};
 use vt_model::sample::{Decoded, SampleData};
 use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
@@ -186,7 +186,7 @@ fn bang_over_a_region_adds_one_step_with_that_range_and_undo_takes_it_away() {
             chain: vec![crushed()],
             range: region(QUARTER, 2 * QUARTER),
             tail_ms: 1000,
-            reverse: false,
+            reverse: Reverse::Off,
         }],
         "one step, over the region"
     );
@@ -256,10 +256,10 @@ fn dot_repeats_the_last_freeze_on_a_new_region_with_the_same_chain() {
     keys(&mut app, "j V !");
     typed(&mut app, "reverb");
     keys(&mut app, "Enter");
-    // `Reverse` on, and the tail half a second longer.
+    // `Reverse` `Sound`, and the tail half a second longer.
     keys(&mut app, "= l +");
     let strip = app.sample_page.freeze.clone().unwrap();
-    assert!(strip.spec.reverse);
+    assert_eq!(strip.spec.reverse, Reverse::Sound);
     assert_eq!(strip.spec.tail_ms, 1500);
     keys(&mut app, "Enter");
     let first = steps(&app)[0].clone();
@@ -277,7 +277,7 @@ fn dot_repeats_the_last_freeze_on_a_new_region_with_the_same_chain() {
         chain: first_chain, ..
     } = &first;
     assert_eq!(chain, first_chain, "the same chain");
-    assert_eq!((*tail_ms, *reverse), (1500, true));
+    assert_eq!((*tail_ms, *reverse), (1500, Reverse::Sound));
     assert_eq!(
         *range,
         region(2 * QUARTER, 3 * QUARTER),
@@ -285,6 +285,55 @@ fn dot_repeats_the_last_freeze_on_a_new_region_with_the_same_chain() {
     );
     keys(&mut app, "u");
     assert_eq!(steps(&app), vec![first], "u takes the repeat back alone");
+}
+
+#[test]
+fn reverse_effect_swells_the_tail_into_the_region_from_before_it() {
+    let (mut app, _realtime) = on_page();
+    keys(&mut app, "j V !");
+    typed(&mut app, "reverb");
+    keys(&mut app, "Enter");
+    let reverse = |app: &App| app.sample_page.freeze.as_ref().unwrap().spec.reverse;
+    // `=` goes Off, Sound, Effect and stops there, `-` back, and `x` puts it Off.
+    keys(&mut app, "=");
+    assert_eq!(reverse(&app), Reverse::Sound);
+    keys(&mut app, "= =");
+    assert_eq!(reverse(&app), Reverse::Effect);
+    keys(&mut app, "-");
+    assert_eq!(reverse(&app), Reverse::Sound);
+    keys(&mut app, "x");
+    assert_eq!(reverse(&app), Reverse::Off);
+    keys(&mut app, "2 =");
+    assert_eq!(reverse(&app), Reverse::Effect);
+    let strip = app.sample_page.freeze.as_ref().unwrap();
+    assert_eq!(
+        strip.field_text(strip.fields()[0]),
+        ("Reverse".to_owned(), "Effect".to_owned())
+    );
+    keys(&mut app, ";");
+    app.services.finish_renders();
+    // Effect was asked for twice on the way, its first render cancelled when `-` went back:
+    // the second is in all the same.
+    let heard = strip_render(&mut app).expect("rendered");
+    keys(&mut app, "Enter");
+    let Step::Freeze { reverse, .. } = &steps(&app)[0];
+    assert_eq!(*reverse, Reverse::Effect, "kept with the step");
+    let entry = app.song().bank.get(1).unwrap().clone();
+    let kept = render_bits(&app, &entry).expect("the entry plays its render");
+    assert_eq!(heard, kept, "the same bytes as the preview");
+    // The sound keeps its length: the tail, a second, is before the region, over the first
+    // slice, cut at the sound's start where it fades in from nothing.
+    let dry: Vec<u32> = noise().samples.iter().map(|s| s.to_bits()).collect();
+    assert_eq!(kept.len(), dry.len(), "no longer");
+    let (start, end) = (2 * QUARTER as usize, 4 * QUARTER as usize);
+    assert_eq!(kept[..2], dry[..2], "faded in from nothing");
+    assert_ne!(kept[..start], dry[..start], "the swell before the region");
+    assert_ne!(
+        kept[start..end],
+        dry[start..end],
+        "the region through the reverb"
+    );
+    assert_eq!(kept[end..], dry[end..], "after it, as it was");
 }
 
 #[test]
@@ -351,7 +400,7 @@ fn the_ruler_shows_frozen_regions_and_the_strip_its_settings() {
         .collect();
     let strip = text
         .iter()
-        .find(|line| line.contains("Reverse off"))
+        .find(|line| line.contains("Reverse Off"))
         .expect("the strip's settings");
     assert!(strip.contains("Tail 1000 ms"), "{strip}");
     assert!(strip.contains("Distort"), "{strip}");
