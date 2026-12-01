@@ -935,23 +935,12 @@ impl Voice {
     /// The next stereo frame, with reads bounds-checked. A voice past its sample's end stops.
     #[cfg(test)]
     pub(crate) fn next(&mut self, data: Option<Frames<'_>>) -> [f32; 2] {
-        self.next_with(data, None, None)
+        self.next_warped(data, None, None, None)
     }
 
-    /// The same, with its sample's percussiveness for the live stretcher, if it has it, and the
-    /// pool of spectral stretchers, if there is one.
-    #[inline]
-    pub(crate) fn next_with(
-        &mut self,
-        data: Option<Frames<'_>>,
-        perc: Option<&PercMap>,
-        pool: Option<&mut SpectralPool>,
-    ) -> [f32; 2] {
-        self.next_warped(data, perc, pool, None)
-    }
-
-    /// The same, with its entry's time map through its warp markers, which a sample keeps time by
-    /// under `Play`'s `Tempo`, if it has one.
+    /// The same, with its sample's percussiveness for the live stretcher, if it has it, the pool
+    /// of spectral stretchers, if there is one, and its entry's time map through its warp markers,
+    /// which a sample keeps time by under `Play`'s `Tempo`, if it has one.
     #[inline]
     #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
     pub(crate) fn next_warped(

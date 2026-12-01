@@ -277,6 +277,26 @@ fn markers_only_pin_the_sound_under_tempo() {
 }
 
 #[test]
+fn a_note_heard_from_the_keys_under_tempo_follows_the_markers_as_the_tracks_own_do() {
+    let pool = pool();
+    let heard = |markers: &[(u64, u64)]| {
+        let mut song = song("hits", Warp::Repitch, 120_000, markers);
+        let phrase = Arc::make_mut(song.tracks[0].phrases.get_mut(&0).unwrap());
+        *phrase.step_mut(0).unwrap() = vt_model::step::Step::default();
+        let mut engine = Engine::new(
+            RATE,
+            Arc::new(Published::new(Arc::new(song), Arc::clone(&pool))),
+        );
+        engine.hold_preview(0, 60, 127);
+        furthest(&run(&mut engine, LENGTH * 2), OUT_STEP)
+    };
+    let loose = heard(&[]);
+    assert!(loose >= 700, "without markers, off the grid: {loose}");
+    let pinned = heard(&markers());
+    assert!(pinned <= 24, "with them, on its steps: {pinned}");
+}
+
+#[test]
 fn renders_with_markers_repeat_bit_for_bit() {
     let pool = pool();
     for warp in Warp::ALL {

@@ -18,7 +18,8 @@ empty.
 The start is marked in teal, the end in red, the loop in blue, and each slice's
 start in peach, with its number in the ruler above, and each warp marker in
 yellow, dashed, with its step. The rows under the waveform
-are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, the slice
+are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, with `Quality`
+at `Spectral`, the slice
 under the cursor with its settings, and the cursor's time, frame and slice.
 
 ## Moving and zooming
@@ -117,7 +118,7 @@ it.
 
 ## The settings rows
 
-`K` lists the settings: `Snap`, `Sens`, `Steps` and `Warp`, for the whole
+`K` lists the settings: `Snap`, `Sens`, `Steps`, `Warp` and, at `Spectral`, `Quality`, for the whole
 sample, and the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and `Fade out`. Choosing
 one puts the focus on it. There `h` and `l` go along the settings, `0` and `$` to their ends, `=`
 `-` change it a small step and `+` `_` a large one, Cmd with `l` `h` `k` `j` as
@@ -138,6 +139,10 @@ stretched live:
 | `Stretch` | Drums sped up or shifted down, cheap |
 | `Spectral` | Anything slower; lines, chords, pads |
 
+At `Spectral`, `Quality` follows `Warp` on the row: `Normal` unless moved,
+`Fast` for about two thirds of the work, and `High`, the render's finest hop,
+for twice the work, so half as many voices stretch it at once.
+
 A sound that stays at one speed and pitch can be rendered instead, with the
 `STRETCH` strip, `:stretch` and `:shift`, at its finest. See **Loop to tempo**
 and **Pitch and speed apart** in the sounds guide. Each value `K` lists for
@@ -152,8 +157,13 @@ the steps between them, faster or slower than the rest. A loop played loosely
 then plays tight, every hit on its step, at any tempo. The sample's start and
 end pin its first and last steps, so `Steps` has to say how long it is first.
 
-Markers are yellow dashed lines, with the step each pins in the ruler, as
-`16` or `16 +12`, twelve ticks late, 240 ticks to a step.
+Markers are yellow dashed lines, in the waveform and the overview under it,
+with the step each pins in the ruler, as `16` or `16 +12`, twelve ticks late,
+240 ticks to a step. While there are markers, the row above the ruler counts
+bars and beats in dim yellow, `3` for bar 3 and `3.2` for its second beat,
+where each lands through the markers: the waveform stays as recorded, and the
+grid bends over it, crowding where the markers squeeze the sound and opening
+out where they spread it.
 
 | Keys | Does |
 |---|---|
@@ -180,9 +190,16 @@ one stretch to the next, `Beats` starts each marked sound on its step, and
 | `:warp take 1` | The loop's feel as played, as the groove `Custom 1` |
 | `:warp snap` | Every marker onto its nearest step |
 | `:warp clear` | Every marker taken away |
+| `:warp auto` | Its `Steps` and `Warp` guessed, as auto-warp |
 
 So a loop locks to a groove either way: `:warp groove` bends the loop to the
-track's groove, and `:warp take` gives the other tracks the loop's own feel.
+track's groove, and `:warp take` gives the other tracks the loop's own feel,
+averaged over as many steps as that groove has on the project page: a bar as it
+starts, or set its `Steps` to 2 first to take a swing.
+
+A note played from the keys on a track at `Tempo` follows the markers as the
+track's own notes do. `;` plays a slice at its own speed rather than to the
+tempo, so they change nothing there.
 
 ## Selecting
 

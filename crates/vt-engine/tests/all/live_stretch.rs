@@ -8,7 +8,7 @@ use std::sync::Arc;
 use vt_engine::engine::Engine;
 use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
-use vt_model::bank::{BankEntry, ContentHash, Warp};
+use vt_model::bank::{BankEntry, ContentHash, LiveQuality, Warp};
 use vt_model::constants::{TICKS_PER_QUARTER, TICKS_PER_STEP};
 use vt_model::random::SplitMix64;
 use vt_model::sample::{Decoded, SampleData};
@@ -220,6 +220,30 @@ fn a_stretched_tone_moves_its_pitch_and_keeps_its_length() {
             assert!(left[LENGTH * 3 / 4..].iter().any(|level| level.abs() > 0.1));
         }
     }
+}
+
+#[test]
+fn each_spectral_preset_moves_the_pitch_and_keeps_the_length_by_its_own_windows() {
+    let mut renders = Vec::new();
+    for quality in LiveQuality::ALL {
+        let mut song = song("tone", Warp::Spectral, PlayMode::OneShot, &note(7), 120_000);
+        let mut entry = song.bank.get(1).unwrap().clone();
+        entry.edit.play.quality = quality;
+        song.bank.set(1, Some(entry));
+        let out = run(&mut engine(song), LENGTH);
+        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+        let found = crossings(&left[LENGTH / 4..LENGTH * 3 / 4]) as f64 * 2.0;
+        let expected = TONE * 2_f64.powf(7.0 / 12.0);
+        assert!(
+            (found / expected - 1.0).abs() < 0.01,
+            "{quality:?}: {found} Hz, not {expected}"
+        );
+        assert!(left[LENGTH * 3 / 4..].iter().any(|level| level.abs() > 0.1));
+        renders.push(out);
+    }
+    // Each preset's windows make a sound of their own.
+    assert_ne!(renders[0], renders[1]);
+    assert_ne!(renders[1], renders[2]);
 }
 
 /// How many frames a step lasts at a tempo.

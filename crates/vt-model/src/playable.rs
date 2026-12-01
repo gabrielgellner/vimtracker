@@ -13,7 +13,9 @@
 
 use std::sync::Arc;
 
-use crate::bank::{BankEntry, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index};
+use crate::bank::{
+    BankEntry, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index,
+};
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
 use crate::warp::WarpMap;
@@ -80,6 +82,12 @@ impl PercMap {
     pub fn values(&self, reversed: bool) -> &[u8] {
         self.analysis.perc.way(reversed)
     }
+
+    /// Whether its file has one channel, which the pool holds as two the same, so a stretcher
+    /// can work on one.
+    pub fn is_mono(&self) -> bool {
+        self.analysis.channels() == 1
+    }
 }
 
 /// A stretch of a sample and how it plays, in the pool's frames, at the program's rate.
@@ -116,6 +124,8 @@ pub struct Span {
     /// Whether it's stretched spectrally, its warp `Spectral`, rather than in the time domain: its
     /// pitch and speed are apart as with `stretch`, which is set too.
     pub spectral: bool,
+    /// How carefully it's stretched spectrally, by its stretcher's windows.
+    pub quality: LiveQuality,
 }
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
@@ -145,6 +155,7 @@ impl Span {
             beats: false,
             stretch: false,
             spectral: false,
+            quality: LiveQuality::Normal,
         }
     }
 
@@ -261,6 +272,7 @@ impl Playable {
                 beats,
                 stretch,
                 spectral,
+                quality: play.quality,
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {

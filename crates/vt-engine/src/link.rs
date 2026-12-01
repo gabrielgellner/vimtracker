@@ -224,8 +224,8 @@ pub struct Handle {
     /// How many long buffers the callback has or is getting, beyond any it's been told to release.
     held: MemoryCount,
     rate: u32,
-    /// Whether the callback has, or is getting, the pool of spectral stretchers, which it keeps.
-    spectral_sent: bool,
+    /// The presets the callback has, or is getting, spectral stretchers of, which it keeps.
+    spectral_sent: crate::reader::Presets,
 }
 
 /// The callback's end. Nothing here allocates, frees or locks.
@@ -279,7 +279,7 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
     let (looped_tx, looped_rx) = RingBuffer::new(LOOPER_QUEUE);
     let held = MemoryCount::of(&engine.current().song);
     let rate = engine.rate();
-    let spectral_sent = engine.has_spectral_pool();
+    let spectral_sent = engine.spectral_presets();
     (
         Handle {
             versions: version_tx,
@@ -334,19 +334,22 @@ impl Handle {
     /// Send a new version. If an unsent one is waiting, this replaces it, and it is freed here.
     pub fn publish(&mut self, version: Arc<Published>) {
         self.meet_memory_needs(MemoryCount::of(&version.song));
-        // The pool of spectral stretchers goes with the first version that needs it, or stays
-        // with the one it was going with if that's replaced before it's sent.
+        // The spectral stretchers of a preset go with the first version that needs them, or stay
+        // with the one they were going with if that's replaced before it's sent.
         let carried = self.pending.take().and_then(|pending| pending.spectral);
-        let mut handover = if carried.is_none()
-            && !self.spectral_sent
-            && crate::published::stretches_spectrally(&version.song)
-        {
-            Handover::with_spectral(version, self.rate)
-        } else {
-            Handover::new(version)
+        let mut handover = Handover::with_spectral(version, self.rate, self.spectral_sent);
+        handover.spectral = match (carried, handover.spectral.take()) {
+            (Some(mut carried), Some(mut more)) => {
+                carried.merge(&mut more);
+                Some(carried)
+            }
+            (carried, more) => carried.or(more),
         };
-        handover.spectral = handover.spectral.take().or(carried);
-        self.spectral_sent |= handover.spectral.is_some();
+        if let Some(pool) = &handover.spectral {
+            for (sent, has) in self.spectral_sent.iter_mut().zip(pool.presets()) {
+                *sent |= has;
+            }
+        }
         self.pending = Some(handover);
         self.pump();
     }

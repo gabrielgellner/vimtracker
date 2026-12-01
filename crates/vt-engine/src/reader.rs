@@ -36,7 +36,7 @@ use vt_model::samples::Frames;
 use vt_model::settings::PlayMode;
 use vt_model::warp::WarpMap;
 
-pub(crate) use spectral::{SpectralPool, Ticket};
+pub(crate) use spectral::{Presets, SpectralPool, Ticket};
 use stretch::{Ground, Stretcher};
 
 /// The shortest a fade at a cut can be, in frames, so a cut into the sound doesn't click.
@@ -885,15 +885,18 @@ impl Reader {
         };
         let rate = self.tempo.and_then(|tempo| tempo.rate).unwrap_or(1.0);
         let time = rate * self.pace(warp);
+        let quality = self.span.map(|span| span.quality).unwrap_or_default();
         // With a time map, the stretcher is fed what the voice will reach by the time it's heard,
         // through the markers ahead, so each lands on its step.
         let lead = warp.map(|warp| {
-            let frames = pool.lookahead(pitch).max(1.0);
+            let frames = pool.lookahead(quality, pitch).max(1.0);
             (self.warped_on(warp, self.place, rate * frames) - self.place).max(0.0) / frames
         });
+        // A sound from a mono file is stretched as one channel, its two being the same.
+        let mono = perc.is_some_and(PercMap::is_mono);
         let ticket = match spectral.ticket {
             Some(ticket) => ticket,
-            None => match pool.start(self, data, spectral.seed, pitch, time, lead) {
+            None => match pool.start(self, data, spectral.seed, pitch, time, lead, quality, mono) {
                 Some(ticket) => {
                     self.spectral = Some(Spectral {
                         ticket: Some(ticket),
@@ -1682,7 +1685,12 @@ mod tests {
     fn spectrally_it_stays_bounded_and_never_allocates() {
         let data = harsh(48_000);
         let mut pool = SpectralPool::new(48_000).unwrap();
-        for mode in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot] {
+        let samples: Vec<f32> = data.frames.iter().map(|frame| frame[0]).collect();
+        let one = perc_of(&samples, 1);
+        for (mode, perc) in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot]
+            .into_iter()
+            .flat_map(|mode| [(mode, None), (mode, Some(&one))])
+        {
             for pitch in [0.5, 1.0, 1.498, 3.7] {
                 pool.keep([]);
                 let mut reader = spectral(&data, mode);
@@ -1690,7 +1698,7 @@ mod tests {
                     let mut most = 0.0_f32;
                     for _ in 0..96_000 {
                         let Some(frame) =
-                            reader.next_with((&data).into(), None, Some(&mut pool), pitch)
+                            reader.next_with((&data).into(), perc, Some(&mut pool), pitch)
                         else {
                             break;
                         };
@@ -1708,6 +1716,119 @@ mod tests {
                     "{mode:?} at {pitch}: {most}"
                 );
             }
+        }
+    }
+
+    /// A file's percussiveness and channels as a voice has them, from a sound of one channel or
+    /// two.
+    fn perc_of(samples: &[f32], channels: u16) -> PercMap {
+        let decoded = vt_model::sample::Decoded {
+            samples: samples.to_vec(),
+            channels,
+            rate: 48_000,
+        };
+        PercMap {
+            analysis: std::sync::Arc::new(vt_model::analysis::Analysis::of(
+                vt_model::bank::ContentHash(1),
+                &decoded,
+            )),
+            to_file: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_mono_file_stretches_spectrally_through_one_channel_as_two_would() {
+        // A ringing tone with a hit in it, the same in both channels, as a mono file loads.
+        let mono: Vec<f32> = (0..30_000)
+            .map(|at| {
+                let t = at as f32 / 48_000.0;
+                let hit = if at % 12_000 < 200 { 0.5 } else { 0.0 };
+                0.3 * (t * 2.0 * std::f32::consts::PI * 330.0).sin() + hit
+            })
+            .collect();
+        let data = SampleData {
+            frames: mono.iter().map(|value| [*value; 2]).collect(),
+        };
+        let one = perc_of(&mono, 1);
+        let two = perc_of(&data.frames.concat(), 2);
+        assert!(one.is_mono() && !two.is_mono());
+        let play = |perc: &PercMap| {
+            let mut pool = SpectralPool::new(48_000).unwrap();
+            let mut reader = spectral(&data, PlayMode::OneShot);
+            let mut frames = Vec::new();
+            while let Some(frame) =
+                reader.next_with((&data).into(), Some(perc), Some(&mut pool), 1.25)
+            {
+                frames.push(frame);
+                if !reader.advance(1.25) || frames.len() > 60_000 {
+                    break;
+                }
+            }
+            assert!(reader.ticket().is_some(), "it took a stretcher");
+            frames
+        };
+        let (mono_out, stereo_out) = (play(&one), play(&two));
+        assert_eq!(mono_out.len(), stereo_out.len());
+        assert!(
+            mono_out
+                .iter()
+                .all(|[left, right]| left.to_bits() == right.to_bits())
+        );
+        // The library spreads the channels' phases together, so they're near, not the same bits.
+        let power =
+            |frames: &[[f32; 2]]| frames.iter().map(|f| f64::from(f[0]).powi(2)).sum::<f64>();
+        let diff: f64 = mono_out
+            .iter()
+            .zip(&stereo_out)
+            .map(|(a, b)| f64::from(a[0] - b[0]).powi(2))
+            .sum();
+        let ratio = power(&mono_out) / power(&stereo_out);
+        assert!((0.9..1.1).contains(&ratio), "{ratio}");
+        assert!(diff < 0.05 * power(&stereo_out), "{diff}");
+    }
+
+    #[test]
+    fn mono_and_stereo_stretchers_share_the_pools_work() {
+        let data = harsh(30_000);
+        let samples: Vec<f32> = data.frames.iter().map(|frame| frame[0]).collect();
+        let one = perc_of(&samples, 1);
+        let mut pool = SpectralPool::new(48_000).unwrap();
+        let keep = |pool: &mut SpectralPool, held: &[Reader]| {
+            pool.keep(
+                held.iter()
+                    .filter_map(|reader| Some((reader.ticket()?, false))),
+            );
+        };
+        let start = |pool: &mut SpectralPool, perc: Option<&PercMap>| {
+            let mut reader = spectral(&data, PlayMode::Loop);
+            reader.next_with((&data).into(), perc, Some(pool), 1.0);
+            reader
+        };
+        // Eight in stereo fill it, and then not even a mono one fits.
+        let mut held: Vec<Reader> = Vec::new();
+        while held.len() < spectral::VOICES {
+            keep(&mut pool, &held);
+            held.push(start(&mut pool, None));
+            assert!(held.last().unwrap().ticket().is_some());
+        }
+        keep(&mut pool, &held);
+        assert_eq!(pool.taken(), spectral::VOICES);
+        assert!(start(&mut pool, Some(&one)).ticket().is_none());
+        assert!(start(&mut pool, None).ticket().is_none());
+        // Seven in stereo leave room for one mono, as it's less work, but not two.
+        held.pop();
+        keep(&mut pool, &held);
+        let mono = start(&mut pool, Some(&one));
+        assert!(mono.ticket().is_some());
+        held.push(mono);
+        keep(&mut pool, &held);
+        assert!(start(&mut pool, Some(&one)).ticket().is_none());
+        // Mono alone, as many play as the pool keeps of them.
+        held.clear();
+        while held.len() < spectral::VOICES {
+            keep(&mut pool, &held);
+            held.push(start(&mut pool, Some(&one)));
+            assert!(held.last().unwrap().ticket().is_some());
         }
     }
 
@@ -1740,6 +1861,57 @@ mod tests {
         }
         assert!(reader.stretch.is_some() && reader.spectral.is_none());
         assert!((30_000..30_000 + 70).contains(&frames), "{frames}");
+    }
+
+    #[test]
+    fn a_dearer_preset_lets_fewer_voices_play_and_start_and_one_not_in_the_pool_falls_back() {
+        use vt_model::bank::LiveQuality;
+        let data = harsh(30_000);
+        let at = |quality: LiveQuality| {
+            let mut reader = spectral(&data, PlayMode::Loop);
+            if let Some(span) = &mut reader.span {
+                span.quality = quality;
+            }
+            reader
+        };
+        let mut pool = SpectralPool::with_presets(48_000, [true, false, true]).unwrap();
+        // `Normal` isn't in this pool, so its note plays through the live stretcher.
+        let mut normal = at(LiveQuality::Normal);
+        normal.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(normal.ticket().is_none() && normal.stretch.is_some());
+        // `High` is twice the work: two start in a run, and four play at once.
+        let mut held: Vec<Reader> = Vec::new();
+        for run in 0..3 {
+            pool.keep(
+                held.iter()
+                    .filter_map(|reader| Some((reader.ticket()?, false))),
+            );
+            for _ in 0..3 {
+                let mut reader = at(LiveQuality::High);
+                reader.next_with((&data).into(), None, Some(&mut pool), 1.0);
+                if reader.ticket().is_some() {
+                    held.push(reader);
+                }
+            }
+            assert_eq!(held.len(), (2 * (run + 1)).min(4), "run {run}");
+        }
+        // With four `High` playing, a `Fast` doesn't fit, though `Fast` has stretchers free.
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        let mut fast = at(LiveQuality::Fast);
+        fast.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(fast.ticket().is_none());
+        // With two, it does.
+        held.truncate(2);
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        let mut fast = at(LiveQuality::Fast);
+        fast.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(fast.ticket().is_some());
     }
 
     #[test]

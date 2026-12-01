@@ -771,6 +771,31 @@ A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
 next note rather than part way through.
 
+### Auto-warp
+
+A loop joining the bank that doesn't say how long it is is auto-warped, as
+Ableton's Auto-Warp does: its `Steps` and `Warp` are guessed, and come in as an
+undo step of their own after the file, so `u` straight after leaves them out. A
+file is a loop if a folder of its is named for loops, its name has `loop` or a
+tempo, as `Break 125 bpm.wav`, or its chunks give a tempo or a length; an ACID
+chunk saying it's a one-shot leaves it alone, as does a file nothing says is a
+loop.
+
+| From | Guesses |
+|---|---|
+| A tempo in its name, `.ot` or ACID chunk | `Steps` at it, if whole beats |
+| Its sounds | `Steps`, a power of two of beats |
+| How its sounds fall away | `Beats`, or `Spectral` if held |
+
+From its sounds alone, the length is the one whose tempo, between 60 and 200
+BPM, puts its sounds on its steps and is nearest the song's.
+
+`auto_warp: false` in `settings.ron` turns it off. `:warp auto` does it on
+asking, to the track's sample whenever it's in the bank: its `Steps` if it
+doesn't say them, and its warp whatever it is. An entry already in the bank is
+never changed by itself. Auto-warp puts no markers; `g W` does, on the sample
+page.
+
 ## The bank
 
 The samples a project plays are its bank, numbered `01` to `FF`. A file joins it when
@@ -864,6 +889,8 @@ bank:
   loop, gain and slices in place of the WAV's. Slices with ends of their own play to
   the next one's start.
 - **The tempo** an `.ot` gives is kept for `Tempo` and `:bpm sample`: see **Loop to tempo**.
+- **An ACID chunk,** as ACID, Live and most sample packs write into a loop, gives
+  its length in beats, kept as its `Steps`, and its tempo where no `.ot` does.
 - **The root note** of a WAV's sampler or instrument chunk is kept for later.
 
 They come in as an undo step of their own, and the status line names them, so `u`
@@ -1017,11 +1044,25 @@ backwards, as a reversed sample reads.
 
 It costs about 1.6% of a core a voice at the sample's own pitch, on the
 author's Mac, more as the note goes up, as there's that much more to stretch:
-2.4% a fifth up, 3.3% an octave up. Eight voices can stretch spectrally at once,
+2.4% a fifth up, 3.3% an octave up. A sample from a mono file is stretched as
+one channel, about 30% less work. Eight voices can stretch spectrally at once,
 and four can start at the same moment, each start working out its first windows,
 about a millisecond. A note past either plays through `Stretch` instead, its
 pitch and speed still apart; a note fading out gives its stretcher up to a newer
 one.
+
+`Quality`, after `Warp` on the sample page's settings row at `Spectral`, chooses
+the stretcher's windows, as the render's `Quality` does:
+
+| Quality | Windows | Work | Voices at once |
+|---|---|---|---|
+| `Fast` | 100 ms, 40 ms apart | About two thirds | Eight |
+| `Normal` | 120 ms, 30 ms apart | As above | Eight |
+| `High` | 120 ms, 15 ms apart | About twice | Four |
+
+The eight voices are a budget of work: a `High` voice counts as two, a mono
+one as less than one, so the most `Spectral` can cost stays the same whichever
+is chosen. A note keeps the preset it started with.
 
 The warps and the renders go together: a sample stretched by `:stretch 0.8`
 plays its render, and `Warp` at `Stretch` or `Spectral` then keeps that render's

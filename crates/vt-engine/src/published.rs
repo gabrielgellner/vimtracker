@@ -18,7 +18,7 @@ use vt_model::step::{FxCommand, most_nudge};
 
 use crate::gens::{GenScratch, Unders, Wait, waits};
 use crate::looper::PlayLoop;
-use crate::reader::SpectralPool;
+use crate::reader::{Presets, SpectralPool};
 
 /// Each bank number's entry, `00` to `FF`, worked out on the edit thread so the callback only has
 /// to look it up, if it has one and its file loaded.
@@ -106,8 +106,9 @@ struct TrackRows {
 /// scratch without a lock.
 ///
 /// The first version with an entry at the `Spectral` warp brings the engine its pool of spectral
-/// stretchers, made here, which it keeps from then on; one it doesn't need goes back with the old
-/// version.
+/// stretchers, made here, which it keeps from then on, and the first to ask for another preset
+/// brings that preset's, which the engine moves into its pool; what it doesn't need goes back with
+/// the old version.
 #[derive(Debug)]
 pub struct Handover {
     pub version: Arc<Published>,
@@ -126,10 +127,10 @@ impl Handover {
         }
     }
 
-    /// The same, with the pool of spectral stretchers at the program's rate, if the version
-    /// stretches spectrally.
-    pub(crate) fn with_spectral(version: Arc<Published>, rate: u32) -> Self {
-        let spectral = spectral_pool(&version.song, rate);
+    /// The same, with the spectral stretchers at the program's rate of each preset the version
+    /// stretches with that isn't among those already had.
+    pub(crate) fn with_spectral(version: Arc<Published>, rate: u32, had: Presets) -> Self {
+        let spectral = spectral_pool(&version.song, rate, had);
         Self {
             spectral,
             ..Self::new(version)
@@ -137,18 +138,24 @@ impl Handover {
     }
 }
 
-/// Whether any of a song's entries is stretched spectrally live, under the `Spectral` warp.
-pub(crate) fn stretches_spectrally(song: &Song) -> bool {
-    song.bank
-        .iter()
-        .any(|(_, entry)| entry.edit.play.warp == vt_model::bank::Warp::Spectral)
+/// The presets a song's entries are stretched spectrally live with, under the `Spectral` warp.
+pub(crate) fn spectral_presets(song: &Song) -> Presets {
+    let mut presets = [false; 3];
+    for (_, entry) in song.bank.iter() {
+        let play = entry.edit.play;
+        if play.warp == vt_model::bank::Warp::Spectral {
+            presets[play.quality.index()] = true;
+        }
+    }
+    presets
 }
 
-/// The pool of spectral stretchers a song needs at a rate, made here, if it needs one.
-pub(crate) fn spectral_pool(song: &Song, rate: u32) -> Option<Box<SpectralPool>> {
-    stretches_spectrally(song)
-        .then(|| SpectralPool::new(rate).map(Box::new))
-        .flatten()
+/// The spectral stretchers a song needs at a rate of each preset not among those `had`, made
+/// here, if it needs any.
+pub(crate) fn spectral_pool(song: &Song, rate: u32, had: Presets) -> Option<Box<SpectralPool>> {
+    let wanted = spectral_presets(song);
+    let lacking = std::array::from_fn(|at| wanted[at] && !had[at]);
+    SpectralPool::with_presets(rate, lacking).map(Box::new)
 }
 
 /// The group tracks whose macros hold settings on the tracks of their group, and those tracks,

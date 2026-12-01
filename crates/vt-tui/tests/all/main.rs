@@ -11,6 +11,7 @@ mod ableton;
 mod analysis;
 mod audio_page;
 mod automation;
+mod autowarp;
 mod bits;
 mod cells;
 mod chain;

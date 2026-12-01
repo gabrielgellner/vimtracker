@@ -32,6 +32,9 @@ const TEMPLATE: &str = r#"// vimtracker's settings for this machine. A path can 
     render_disk_mb: 4096,
     // Whether the line describing the setting under the cursor shows. Space d switches it.
     describe: false,
+    // Whether a loop joining the bank that doesn't say how long it is gets a length in steps and
+    // a warp guessed from its sounds, as an undo step of its own. :warp auto does it on asking.
+    auto_warp: true,
 )
 "#;
 
@@ -89,6 +92,10 @@ pub struct Settings {
     /// Whether the line describing the setting under the cursor shows, `Space d`: off until
     /// turned on, then as it was left, in every project.
     pub describe: bool,
+    /// Whether a file joining the bank that its folders, name or chunks say is a loop, and that
+    /// doesn't say how many steps it lasts, is auto-warped: its length and warp guessed from its
+    /// sounds, as Ableton's Auto-Warp Long Samples does, as an undo step of its own (#290).
+    pub auto_warp: bool,
 }
 
 impl Default for Settings {
@@ -103,13 +110,15 @@ impl Default for Settings {
             memory_mb: DEFAULT_MEMORY_MB,
             render_disk_mb: DEFAULT_RENDER_DISK_MB,
             describe: false,
+            auto_warp: true,
         }
     }
 }
 
 impl Settings {
     /// No folders at all, as the program starts before its settings are read, and as tests
-    /// use so nothing on this machine is found.
+    /// use so nothing on this machine is found, and no auto-warp, so a test's loop joins the bank
+    /// as it is unless the test asks for it.
     pub fn none() -> Self {
         Self {
             kits: Vec::new(),
@@ -119,6 +128,7 @@ impl Settings {
             memory_mb: DEFAULT_MEMORY_MB,
             render_disk_mb: DEFAULT_RENDER_DISK_MB,
             describe: false,
+            auto_warp: false,
         }
     }
 
@@ -199,6 +209,7 @@ impl Settings {
                 &format!("render_disk_mb: {}", self.render_disk_mb),
             )
             .replace("describe: false", &format!("describe: {}", self.describe))
+            .replace("auto_warp: true", &format!("auto_warp: {}", self.auto_warp))
     }
 
     /// The folders to find kits in, with `~/` expanded.

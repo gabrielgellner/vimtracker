@@ -7,6 +7,7 @@ mod support;
 
 mod accumulators;
 mod arps;
+mod autowarp;
 mod bank;
 mod beads;
 mod bypassed_amp;

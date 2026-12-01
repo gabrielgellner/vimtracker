@@ -715,7 +715,7 @@ pub enum LineError {
     )]
     Mark,
     #[error(
-        ":warp takes sounds, groove, take and a groove of the project's own from 1 to 8 (1 alone), snap or clear"
+        ":warp takes sounds, groove, take and a groove of the project's own from 1 to 8 (1 alone), snap, clear or auto"
     )]
     Warp,
     #[error("A range is % or marks, as 'a,'b or '<,'>")]
@@ -1464,7 +1464,7 @@ pub(crate) const COMMANDS: [Command; 64] = [
     },
     Command {
         name: "warp",
-        meaning: "Warp markers on this track's sample: sounds, groove, take, snap or clear",
+        meaning: "Warp this track's sample: markers by sounds, groove, take, snap or clear, or auto",
         takes: Takes::Words(&WARP_WORDS),
         parse: |argument| {
             let change = match argument.split_whitespace().collect::<Vec<_>>()[..] {
@@ -1474,6 +1474,7 @@ pub(crate) const COMMANDS: [Command; 64] = [
                 ["take", number] => WarpChange::Take(number.parse().map_err(|_| LineError::Warp)?),
                 ["snap"] => WarpChange::Snap,
                 ["clear"] => WarpChange::Clear,
+                ["auto"] => WarpChange::Auto,
                 _ => return Err(LineError::Warp),
             };
             Ok(Line::Warp(change))
@@ -2477,6 +2478,7 @@ mod tests {
         assert_eq!(parse("warp groove"), Ok(Line::Warp(WarpChange::Groove)));
         assert_eq!(parse("warp take"), Ok(Line::Warp(WarpChange::Take(1))));
         assert_eq!(parse("warp take 3"), Ok(Line::Warp(WarpChange::Take(3))));
+        assert_eq!(parse("warp auto"), Ok(Line::Warp(WarpChange::Auto)));
         assert_eq!(parse("warp snap"), Ok(Line::Warp(WarpChange::Snap)));
         assert_eq!(parse("warp clear"), Ok(Line::Warp(WarpChange::Clear)));
         assert_eq!(parse("warp"), Err(LineError::Warp));

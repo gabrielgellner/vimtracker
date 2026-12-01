@@ -227,7 +227,7 @@ pub(crate) fn label_tags(label: &str) -> &'static [&'static str] {
 /// nearest folder named for loops or one-shots decides, as Ableton's library has `Loops` and
 /// `One Shots`, whose one-shots can have a tempo in their names. Otherwise `loop` in its name,
 /// or a tempo, such as `Break 120 bpm.wav`, makes it a loop, as sample packs name them.
-pub(crate) fn loop_by_name(path: &Path) -> Option<bool> {
+pub fn loop_by_name(path: &Path) -> Option<bool> {
     for folder in path.ancestors().skip(1) {
         let Some(name) = folder.file_name() else {
             continue;
@@ -249,18 +249,32 @@ pub(crate) fn loop_by_name(path: &Path) -> Option<bool> {
     if words.iter().any(|word| word == "loop" || word == "loops") {
         return Some(true);
     }
+    named_tempo(&words).map(|_| true)
+}
+
+/// The tempo a name's words give, in BPM, as `120 bpm` or `120bpm`, between 40 and 300.
+fn named_tempo(words: &[String]) -> Option<u32> {
     let tempo = |word: &str| {
-        (2..=3).contains(&word.len())
-            && word
-                .parse::<u32>()
-                .is_ok_and(|bpm| (40..=300).contains(&bpm))
+        Some(word)
+            .filter(|word| (2..=3).contains(&word.len()))
+            .and_then(|word| word.parse::<u32>().ok())
+            .filter(|bpm| (40..=300).contains(bpm))
     };
-    let named = words.iter().enumerate().any(|(at, word)| {
-        let joined = word.strip_suffix("bpm").is_some_and(tempo);
-        let apart = word == "bpm" && at > 0 && tempo(&words[at - 1]);
-        joined || apart
-    });
-    named.then_some(true)
+    words.iter().enumerate().find_map(|(at, word)| {
+        let joined = word.strip_suffix("bpm").and_then(tempo);
+        let apart = (word == "bpm" && at > 0)
+            .then(|| tempo(&words[at - 1]))
+            .flatten();
+        joined.or(apart)
+    })
+}
+
+/// The tempo a sample's file name gives, in thousandths of a BPM, as sample packs and Live's
+/// library name loops, `Jazz Break 125 bpm.aif`: a whole number of beats a minute before `bpm`.
+/// Only the name's own, as a folder's tempo may be another loop's.
+pub fn tempo_by_name(path: &Path) -> Option<u32> {
+    let stem = path.file_stem()?;
+    named_tempo(&words(&stem.to_string_lossy())).map(|bpm| bpm * 1000)
 }
 
 /// The tags guessed for a sample file, and for one of a kit's sounds what its label says too:
@@ -625,6 +639,20 @@ mod tests {
         ] {
             assert_eq!(guessed(path, label), tags, "{path} {label}");
         }
+    }
+
+    #[test]
+    fn a_tempo_is_read_from_the_files_own_name() {
+        let tempo = |path: &str| tempo_by_name(Path::new(path));
+        assert_eq!(tempo("/a/Jazz Break 125 bpm.aif"), Some(125_000));
+        assert_eq!(tempo("/a/break_174bpm.wav"), Some(174_000));
+        assert_eq!(
+            tempo("/a/BPM 120/kick.wav"),
+            None,
+            "a folder's isn't the file's"
+        );
+        assert_eq!(tempo("/a/take 2.wav"), None);
+        assert_eq!(tempo("/a/hum 1000 bpm.wav"), None, "out of range");
     }
 
     #[test]

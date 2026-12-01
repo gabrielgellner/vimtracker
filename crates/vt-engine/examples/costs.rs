@@ -49,6 +49,10 @@ const NOTES: [&str; 4] = [
 /// The hash the tone's analysis is kept under, for an entry stretching it live.
 const STRETCHED: ContentHash = ContentHash(1);
 
+/// The same for the tone as a mono file, whose two channels are the same, which the spectral
+/// stretcher stretches as one.
+const MONO: ContentHash = ContentHash(2);
+
 fn pool() -> Arc<SamplePool> {
     let mut pool = SamplePool::default();
     let mut phase = 0.0_f32;
@@ -68,7 +72,15 @@ fn pool() -> Arc<SamplePool> {
     pool.insert_analysis(Arc::new(vt_model::analysis::Analysis::of(
         STRETCHED, &decoded,
     )));
+    let mono = vt_model::sample::Decoded {
+        samples: tone.iter().map(|frame| frame[0]).collect(),
+        channels: 1,
+        rate: RATE,
+    };
+    pool.insert_analysis(Arc::new(vt_model::analysis::Analysis::of(MONO, &mono)));
+    let mono_tone = tone.iter().map(|frame| [frame[0]; 2]).collect();
     pool.insert("tone", SampleData { frames: tone });
+    pool.insert("mono tone", SampleData { frames: mono_tone });
     Arc::new(pool)
 }
 
@@ -167,16 +179,40 @@ fn machines(pool: &Arc<SamplePool>) {
     // The sampler with its pitch and speed apart, stretching each note live, in the time domain
     // (#285) and spectrally (#290), its notes from the sound's own pitch to an octave up, which
     // the spectral stretcher makes as many frames for as it moves the pitch.
-    for warp in [
-        vt_model::bank::Warp::Stretch,
-        vt_model::bank::Warp::Spectral,
+    // A mono file stretches spectrally through one channel, and each preset by its own windows.
+    use vt_model::bank::{LiveQuality, Warp};
+    for (warp, quality, file, hash, what) in [
+        (Warp::Stretch, LiveQuality::Normal, "tone", STRETCHED, ""),
+        (Warp::Spectral, LiveQuality::Normal, "tone", STRETCHED, ""),
+        (
+            Warp::Spectral,
+            LiveQuality::Normal,
+            "mono tone",
+            MONO,
+            " mono",
+        ),
+        (
+            Warp::Spectral,
+            LiveQuality::Fast,
+            "tone",
+            STRETCHED,
+            " Fast",
+        ),
+        (
+            Warp::Spectral,
+            LiveQuality::High,
+            "tone",
+            STRETCHED,
+            " High",
+        ),
     ] {
         let mut stretched = one(Machine::Sampler, true, |_| {});
-        let mut entry = BankEntry::of_file("tone", STRETCHED);
+        let mut entry = BankEntry::of_file(file, hash);
         entry.edit.play.warp = warp;
+        entry.edit.play.quality = quality;
         stretched.bank.set(1, Some(entry));
         rows.push(Row {
-            name: format!("Sampler, {}", warp.name()),
+            name: format!("Sampler, {}{what}", warp.name()),
             ns: cost(&stretched, pool) - base,
         });
     }

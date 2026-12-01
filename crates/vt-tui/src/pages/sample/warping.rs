@@ -11,13 +11,20 @@
 //! put back on its nearest step by `x`. `:warp` does the same from anywhere, with `groove`, `take`,
 //! `snap` and `clear`. Each is one undo step on the bank entry.
 
+use std::path::Path;
+
 use vt_model::action::Action;
-use vt_model::bank::BankEntry;
-use vt_model::groove::{CUSTOM_GROOVES, Groove, swing_ticks};
+use vt_model::analysis::Analysis;
+use vt_model::autowarp;
+use vt_model::bank::{BankEntry, Warp};
+use vt_model::groove::{CUSTOM_GROOVES, Groove, GrooveId, MAX_GROOVE_STEPS, swing_ticks};
+use vt_model::seeding;
+use vt_model::tag::tempo_by_name;
 use vt_model::warp::{STEP_TICKS, WarpMarker, tick_text};
 
 use crate::pages::Outcome;
 use crate::pages::sample::{SamplePage, Shown};
+use crate::screen::status::format_bpm;
 use crate::services::Services;
 use crate::services::banking::sample_text;
 
@@ -36,10 +43,63 @@ pub enum WarpChange {
     Snap,
     /// `:warp clear`: every marker taken away.
     Clear,
+    /// `:warp auto`: how many steps it lasts, where it doesn't say, and its warp, guessed from its
+    /// sounds, as a loop joining the bank is auto-warped.
+    Auto,
 }
 
 /// The words `:warp` takes.
-pub const WARP_WORDS: [&str; 5] = ["sounds", "groove", "take", "snap", "clear"];
+pub const WARP_WORDS: [&str; 6] = ["sounds", "groove", "take", "snap", "clear", "auto"];
+
+/// Auto-warp's guess made of an entry with its file's analysis, at the song's tempo: how many
+/// steps it lasts where it doesn't say, from its own tempo, its file name's or its sounds, and,
+/// with `warp` or while it's `Re-pitch`, its warp; with what it changed in words, as `2 bars at
+/// 125 BPM and Beats`, or none if it changes nothing.
+pub(crate) fn auto_warped(
+    entry: &BankEntry,
+    analysis: &Analysis,
+    song_millibpm: u32,
+    warp: bool,
+) -> Option<(BankEntry, String)> {
+    let mut warped = entry.clone();
+    let edit = &mut warped.edit;
+    let named = entry
+        .source()
+        .and_then(|source| tempo_by_name(Path::new(&source.path)));
+    let own = edit.hints.millibpm.or(named);
+    let frames = edit.points.start..edit.points.end_in(analysis.frames());
+    let guess = autowarp::guess(
+        analysis,
+        frames,
+        edit.hints.sens,
+        edit.hints.length_steps(),
+        own.map(|millibpm| f64::from(millibpm) / 1000.0),
+        f64::from(song_millibpm) / 1000.0,
+    );
+    let mut said = Vec::new();
+    if edit.hints.length_steps().is_none() {
+        match guess.steps {
+            Some(steps) => {
+                edit.hints.set_length_steps(Some(steps));
+                let bpm = guess.bpm.map_or(String::new(), |bpm| {
+                    format!(" at {} BPM", format_bpm((bpm * 1000.0).round() as u32))
+                });
+                said.push(format!("{}{bpm}", seeding::steps_words(steps)));
+            }
+            // A tempo its name gives keeps it to the tempo, though its length isn't whole beats.
+            None if edit.hints.millibpm.is_none() && named.is_some() => {
+                edit.hints.millibpm = named;
+                said.push(format!("{} BPM", format_bpm(named.unwrap_or(0))));
+            }
+            None => {}
+        }
+    }
+    if (warp || edit.play.warp == Warp::Repitch) && edit.play.warp != guess.warp {
+        edit.play.warp = guess.warp;
+        said.push(guess.warp.name().to_owned());
+    }
+    (!said.is_empty()).then(|| (warped, said.join(" and ")))
+}
 
 impl Shown {
     /// How many steps it lasts, which its markers are pinned within, if it says.
@@ -110,6 +170,37 @@ impl Shown {
             "{} doesn't say how many steps it lasts, so there's no step to pin to: K, Steps",
             self.entry.title()
         )
+    }
+}
+
+/// `:warp auto`: the current track's sample auto-warped, its length where it doesn't say and its
+/// warp, as one undo step, waiting for its analysis if it's on its way.
+fn auto_warp_track(services: &mut Services) {
+    let (number, entry) = match services.track_entry() {
+        Ok(found) => found,
+        Err(why) => {
+            services.status = why;
+            return;
+        }
+    };
+    let name = sample_text(services.song(), number);
+    let Some(analysis) = services.entry_analysis(&entry) else {
+        services.status = format!("{name} can't be analysed, so there's nothing to guess from");
+        return;
+    };
+    let millibpm = services.song().millibpm;
+    match auto_warped(&entry, &analysis, millibpm, true) {
+        Some((entry, said)) => {
+            services.apply(&Action::SetBankEntry {
+                number,
+                entry: Some(entry),
+            });
+            services.status = format!("{name} auto-warped as {said}: u to undo");
+        }
+        None => {
+            services.status =
+                format!("{name} already says how long it is, and its warp is the one guessed");
+        }
     }
 }
 
@@ -236,6 +327,9 @@ impl SamplePage {
 
     /// `:warp` and a word, on the sample the page shows for the current track, from any view.
     pub(crate) fn change_warps(&self, change: WarpChange, services: &mut Services) {
+        if change == WarpChange::Auto {
+            return auto_warp_track(services);
+        }
         let shown = match self.shown(services) {
             Ok(shown) => shown,
             Err(why) => {
@@ -267,8 +361,11 @@ impl SamplePage {
                     );
                     return;
                 };
-                let most = vt_model::groove::MAX_GROOVE_STEPS;
-                let Some(groove) = points.warp_groove(most, shown.length(), steps) else {
+                // Over as many steps as the groove has now, its `Steps` on the project page: a
+                // bar as it starts, or two for a swing.
+                let own = GrooveId::custom(custom)
+                    .map_or(MAX_GROOVE_STEPS, |id| services.song().groove(id).steps());
+                let Some(groove) = points.warp_groove(own, shown.length(), steps) else {
                     services.status = if points.warps.is_empty() {
                         format!("{name} has no warp markers to take its feel from: g W puts them")
                     } else {
@@ -277,8 +374,14 @@ impl SamplePage {
                     return;
                 };
                 services.apply(&Action::SetCustomGroove { custom, groove });
+                let over = match own {
+                    1 => "a step".to_owned(),
+                    MAX_GROOVE_STEPS => "a bar".to_owned(),
+                    steps => format!("{steps} steps"),
+                };
                 services.status = format!(
-                    "Custom {number} is {name}'s feel, from its markers: GRV or :groove plays it: u to undo"
+                    "Custom {number} is {name}'s feel over {over}, from its markers: GRV or :groove \
+                     plays it: u to undo"
                 );
                 return;
             }
@@ -290,6 +393,7 @@ impl SamplePage {
                 }
                 format!("has {moved} warp markers moved onto their steps")
             }
+            WarpChange::Auto => return,
             WarpChange::Clear => {
                 if points.warps.is_empty() {
                     services.status = format!("{name} has no warp markers");
