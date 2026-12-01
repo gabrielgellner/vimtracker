@@ -335,6 +335,39 @@ fn the_pool_loads_a_file_once_however_many_tracks_play_it() {
     assert_eq!(pool.len(), 1);
 }
 
+/// A song opened lazily opens its Loopers' layers too, as loading it whole does, so a loop saved
+/// with it plays as the song opens.
+#[test]
+fn opening_lazily_opens_a_loopers_layers() {
+    use vt_model::looper::{Layer, LayerShape, Loop as Looped};
+    let dir = folder();
+    wav(&dir.join("layer.wav"), 2, 16, 48_000, 100);
+    let mut song = Song::new(1);
+    song.tracks[0].machine = Machine::Looper;
+    song.tracks[0].looped = Some(Looped {
+        frames: 90,
+        steps: 1,
+        layers: vec![Layer {
+            source: vt_model::bank::Source {
+                path: "layer.wav".to_owned(),
+                hash: ContentHash::default(),
+            },
+            shape: LayerShape {
+                start: 0,
+                frames: 90,
+                joined: false,
+            },
+        }],
+    });
+    let mut pool = SamplePool::default();
+    let (_, errors) = vt_model::project::open_samples(Some(&dir), &song, 48_000, &mut pool);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(
+        pool.id_of("layer.wav").is_some(),
+        "the layer is in the pool"
+    );
+}
+
 #[test]
 fn a_repeat_of_nothing_is_refused_on_load() {
     let dir = folder();

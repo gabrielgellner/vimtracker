@@ -16,6 +16,8 @@
 
 - [Generative sequencers, recreated](tutorials/generators.md)
 - [Glides and slides: tracker `3xx` sounds](tutorials/glides.md)
+- [The Looper: a loop recorded, layered and kept](tutorials/looper.md)
+- [Mini lines and kit lines](tutorials/mini.md)
 
 # Reference
 

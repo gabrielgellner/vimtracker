@@ -293,9 +293,9 @@ pub fn load_samples(
     errors
 }
 
-/// Open each of the bank's files that isn't already in the pool, as [`load_samples`] does, but
-/// lazily (#287): only the first [`START_SECONDS`](crate::decoding::START_SECONDS) of each is
-/// decoded here, so the song is ready to play at once, and the rest is left to the decoders given
+/// Open each of the bank's files and Loopers' layers that isn't already in the pool, as
+/// [`load_samples`] does, but lazily (#287): only the first
+/// [`START_SECONDS`](crate::decoding::START_SECONDS) of each is decoded here, so the song is ready to play at once, and the rest is left to the decoders given
 /// back, which fill each file's chunks in the pool while it plays. A timeline whose files are all
 /// whole is composed now, and the rest once they are. Files that can't be read are reported.
 pub fn open_samples(
@@ -307,7 +307,14 @@ pub fn open_samples(
     let start = u64::from(crate::decoding::START_SECONDS) * u64::from(rate);
     let mut pending = Vec::new();
     let mut errors = Vec::new();
-    for source in song.bank.iter().flat_map(|(_, entry)| entry.sources()) {
+    // A Looper's layers are the song's files too, kept or not (#289).
+    let layers = crate::looper::loop_sources(song);
+    for source in song
+        .bank
+        .iter()
+        .flat_map(|(_, entry)| entry.sources())
+        .chain(layers)
+    {
         if pool.id_of(&source.path).is_some() {
             continue;
         }
