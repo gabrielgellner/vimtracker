@@ -25,6 +25,7 @@ use crate::pages::sample::settings::SampleSetting;
 use crate::pages::sample::stretching::{StretchField, StretchStrip};
 use crate::pages::sample::wave::{
     END_COLOR, LOOP_COLOR, MARK_COLOR, POINT_PIXELS, SLICE_COLOR, SLICE_PIXELS, START_COLOR,
+    WARP_COLOR,
 };
 use crate::pages::sample::{SamplePage, Shown};
 use crate::services::rendering::stretch_said;
@@ -32,6 +33,7 @@ use crate::widgets::param::{Face, ParamCell, ParamState, Tone};
 use crate::widgets::setting::{CellLook, Focus};
 use crate::widgets::theme;
 use vt_model::recipe::{Fit, StretchSpec};
+use vt_model::warp::tick_text;
 
 /// The waveform's rows: 14 for each channel of a stereo sample, left above right, or 28 for a
 /// mono one.
@@ -73,10 +75,12 @@ pub enum MarkKind {
     End,
     Loop,
     Slice,
+    /// A warp marker, whose line is dashed in the waveform.
+    Warp,
 }
 
 impl MarkKind {
-    pub const ALL: [Self; 4] = [Self::Start, Self::End, Self::Loop, Self::Slice];
+    pub const ALL: [Self; 5] = [Self::Start, Self::End, Self::Loop, Self::Slice, Self::Warp];
 
     /// Its colour, its line's in the waveform.
     pub fn color(self) -> Color {
@@ -85,13 +89,14 @@ impl MarkKind {
             Self::End => END_COLOR,
             Self::Loop => LOOP_COLOR,
             Self::Slice => SLICE_COLOR,
+            Self::Warp => WARP_COLOR,
         }
     }
 
     /// How wide its line in the waveform is, in pixels, which is how wide the mark's tip is.
     pub(crate) fn line_pixels(self) -> usize {
         match self {
-            Self::Slice => SLICE_PIXELS,
+            Self::Slice | Self::Warp => SLICE_PIXELS,
             _ => POINT_PIXELS,
         }
     }
@@ -139,9 +144,9 @@ pub(crate) fn mark_reach(cell_width: usize) -> usize {
     (cell_width / 3).max(1)
 }
 
-/// The ruler's marks: each slice's start, the loop's start and end, the end and the start, in
-/// that order, so the start is drawn last, over the rest where they meet, as the waveform draws
-/// their lines.
+/// The ruler's marks: each warp marker, each slice's start, the loop's start and end, the end and
+/// the start, in that order, so the start is drawn last, over the rest where they meet, as the
+/// waveform draws their lines.
 pub fn marks(shown: &Shown) -> Vec<Mark> {
     let points = &shown.entry.edit.points;
     let mark = |kind, placement, frame| Mark {
@@ -150,10 +155,17 @@ pub fn marks(shown: &Shown) -> Vec<Mark> {
         frame,
     };
     let mut marks: Vec<Mark> = points
-        .slices
+        .warps
         .iter()
-        .map(|slice| mark(MarkKind::Slice, slice.id.saturating_add(1), slice.start))
+        .enumerate()
+        .map(|(at, marker)| mark(MarkKind::Warp, at as u32 + 1, marker.frame))
         .collect();
+    marks.extend(
+        points
+            .slices
+            .iter()
+            .map(|slice| mark(MarkKind::Slice, slice.id.saturating_add(1), slice.start)),
+    );
     if let Some(looped) = points.loop_ {
         marks.push(mark(MarkKind::Loop, 1, looped.start));
         marks.push(mark(MarkKind::Loop, 2, looped.end));
@@ -694,6 +706,27 @@ fn ruler(state: &SamplePage, ctx: &Ctx, shown: &Shown) -> Line<'static> {
             taken[at] = true;
         }
     }
+    // The step each warp marker pins its sound to, after its mark, where it's free, once the
+    // slices' numbers and letters are in.
+    for mark in marks.iter().filter(|mark| mark.kind == MarkKind::Warp) {
+        let Some(column) = on_screen(mark.frame) else {
+            continue;
+        };
+        let Some(marker) = points.warps.get(mark.placement as usize - 1) else {
+            continue;
+        };
+        let (_, last) = covers(mark, column);
+        let label = tick_text(marker.tick);
+        let span = last + 1..last + 1 + label.chars().count();
+        if span.end > columns || span.clone().any(|at| taken[at]) {
+            continue;
+        }
+        let style = Style::new().fg(WARP_COLOR);
+        for (at, c) in span.zip(label.chars()) {
+            cells[at] = (c, style);
+            taken[at] = true;
+        }
+    }
     let rate = f64::from(shown.rate().max(1));
     let (step, decimals) = tick_step(state.zoom as f64 / rate);
     let first = state.first_frame() as f64 / rate;
@@ -881,6 +914,12 @@ fn slice_settings(state: &SamplePage, shown: &Shown) -> Line<'static> {
         spans.push(Span::raw(format!("   {} ", setting.name())));
         spans.extend(setting_value(state, shown, setting));
     }
+    // The step the warp marker at or before the cursor pins its sound to, where it has markers.
+    if SampleSetting::Pin.exists_on(shown) {
+        spans.push(Span::raw("   "));
+        spans.push(Span::styled("Pin ", Style::new().fg(WARP_COLOR)));
+        spans.extend(setting_value(state, shown, SampleSetting::Pin));
+    }
     Line::from(spans)
 }
 
@@ -903,6 +942,18 @@ fn cursor_line(state: &SamplePage, shown: &Shown) -> Line<'static> {
         )),
         Span::styled(format!("slice {slice:02X}"), Style::new().fg(SLICE_COLOR)),
     ];
+    // Where it lands on the grid under `Tempo`, through the warp markers, where it has some.
+    let warped = !shown.entry.edit.points.warps.is_empty();
+    if let Some(tick) = shown
+        .tick_at(state.cursor)
+        .filter(|tick| warped && *tick >= 0.0)
+    {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            format!("step {}", tick_text(tick.round() as u64)),
+            Style::new().fg(WARP_COLOR),
+        ));
+    }
     if let Some(point) = state.point_here(shown) {
         let (name, color) = match point {
             Point::Slice(number) => (format!("slice {number:02X}'s start"), SLICE_COLOR),
@@ -910,6 +961,13 @@ fn cursor_line(state: &SamplePage, shown: &Shown) -> Line<'static> {
             Point::Edge(Edge::End) => ("the end".to_owned(), END_COLOR),
             Point::Edge(Edge::LoopStart) => ("the loop's start".to_owned(), LOOP_COLOR),
             Point::Edge(Edge::LoopEnd) => ("the loop's end".to_owned(), LOOP_COLOR),
+            Point::Warp(at) => {
+                let tick = shown.entry.edit.points.warps[at].tick;
+                (
+                    format!("the warp marker on step {}", tick_text(tick)),
+                    WARP_COLOR,
+                )
+            }
         };
         spans.push(Span::raw("  on "));
         spans.push(Span::styled(name, Style::new().fg(color)));

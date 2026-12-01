@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use vt_model::constants::{MAX_GROUPS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_STEP};
 use vt_model::playable::PercMap;
+use vt_model::warp::WarpMap;
 
 use crate::mixer::{Reading, master};
 use crate::published::Bank;
@@ -224,12 +225,18 @@ impl Engine {
         }
         // What each playing track's voices stretch by, looked up once a run, as a note only starts
         // between runs.
+        // And the time maps they keep to the tempo by, through their entries' warp markers.
         let mut percs = [[None; 2]; MAX_TRACKS];
+        let mut warps = [[None; 2]; MAX_TRACKS];
         for &index in &playing[..count] {
             let track = &self.tracks[index];
             percs[index] = [
                 perc_of(&current.bank, &track.voice),
                 perc_of(&current.bank, &track.tail),
+            ];
+            warps[index] = [
+                warp_of(&current.bank, &track.voice),
+                warp_of(&current.bank, &track.tail),
             ];
         }
         // The spectral stretchers no voice holds any longer go back to the pool, here between runs,
@@ -314,10 +321,12 @@ impl Engine {
                     continue;
                 }
                 let [voice_perc, tail_perc] = percs[index];
-                let mut main = track.voice.next_with(
+                let [voice_warp, tail_warp] = warps[index];
+                let mut main = track.voice.next_warped(
                     samples.frames(track.voice.sample()),
                     voice_perc,
                     self.spectral.as_deref_mut(),
+                    voice_warp,
                 );
                 if looping {
                     let played = self.current.played_loop(index);
@@ -325,10 +334,11 @@ impl Engine {
                     main[0] += looped[0];
                     main[1] += looped[1];
                 }
-                let tail = track.tail.next_with(
+                let tail = track.tail.next_warped(
                     samples.frames(track.tail.sample()),
                     tail_perc,
                     self.spectral.as_deref_mut(),
+                    tail_warp,
                 );
                 self.stopwatch.lap(TimedPart::Voice(index));
                 let preview = preview.unwrap_or([0.0; 2]);
@@ -466,6 +476,18 @@ fn perc_of<'a>(bank: &'a Bank, voice: &Voice) -> Option<&'a PercMap> {
     let playable = bank.get(usize::from(voice.entry()?))?.as_deref()?;
     (playable.sample == voice.sample())
         .then_some(playable.perc.as_ref())
+        .flatten()
+}
+
+/// The time map a voice keeping to the tempo plays its sample by, through its entry's warp
+/// markers, if it has one.
+fn warp_of<'a>(bank: &'a Bank, voice: &Voice) -> Option<&'a WarpMap> {
+    if !voice.keeps_time() {
+        return None;
+    }
+    let playable = bank.get(usize::from(voice.entry()?))?.as_deref()?;
+    (playable.sample == voice.sample())
+        .then_some(playable.warp.as_ref())
         .flatten()
 }
 

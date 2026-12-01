@@ -763,6 +763,10 @@ pitch, apart: see **Pitch and speed apart** below, which says which to use. To
 render the stretch once instead of working it out as it plays, stretch the
 sample to the tempo: see **Stretching and shifting** below.
 
+A loop played loosely can be pinned to the grid with warp markers, each holding
+a sound to its step, so under `Tempo` every hit lands on its step whatever the
+warp, or to a groove: see **Warp markers** in the sample editor guide.
+
 A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
 next note rather than part way through.

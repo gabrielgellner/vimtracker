@@ -16,6 +16,7 @@ use std::sync::Arc;
 use crate::bank::{BankEntry, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index};
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
+use crate::warp::WarpMap;
 
 /// One entry, ready to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +51,10 @@ pub struct Playable {
     /// grains by, when its warp is `Stretch`, it plays its file rather than a render and the
     /// analysis is in. Without it the stretcher's grains are of a middling length.
     pub perc: Option<PercMap>,
+    /// Its time map under `Play`'s `Tempo`, through its warp markers, if it has any and says how
+    /// many steps it lasts: the sound between two markers is played over the steps between them,
+    /// so each lands on its step (#290).
+    pub warp: Option<WarpMap>,
 }
 
 /// A file's percussiveness, as the live stretcher reads it in the pool's frames.
@@ -275,15 +280,36 @@ impl Playable {
         for (letter, slot) in MARK_LETTERS.zip(marks.iter_mut()) {
             *slot = points.marked(letter).map(|number| number as u8);
         }
+        let warp = entry.edit.hints.length_steps().and_then(|steps| {
+            // In the file's frames, as far as it goes, and then the pool's.
+            let pins = points.warp_pins(u64::MAX, steps);
+            let last = pins.last().map_or(0, |(_, tick)| *tick);
+            let mut pool: Vec<(f64, u64)> = Vec::with_capacity(pins.len());
+            for (frame, tick) in pins {
+                let frame = at(frame).clamp(start, end) as f64;
+                if pool.last().is_none_or(|(before, _)| frame > *before) {
+                    pool.push((frame, tick));
+                }
+            }
+            if let Some(last_pin) = pool.last_mut() {
+                *last_pin = (end as f64, last);
+            }
+            WarpMap::new(&pool, start as f64, end as f64, last)
+        });
         let beats: Box<[u64]> = match beats {
             false => Box::new([]),
             true => {
-                let starts: Vec<u64> = match points.slices.is_empty() {
+                let mut starts: Vec<u64> = match points.slices.is_empty() {
                     false => points.slices.iter().map(|slice| slice.start).collect(),
                     true => onset_analysis(entry, samples)
                         .map(|analysis| analysis.onsets(entry.edit.hints.sens))
                         .unwrap_or_default(),
                 };
+                // Each marker starts a sound too, so the sound it pins starts on its step.
+                if warp.is_some() {
+                    starts.extend(points.warps.iter().map(|marker| marker.frame));
+                    starts.sort_unstable();
+                }
                 let mut beats: Vec<u64> = starts
                     .into_iter()
                     .map(at)
@@ -311,6 +337,7 @@ impl Playable {
                     analysis: Arc::clone(analysis),
                     to_file: f64::from(rates.file.max(1)) / f64::from(rates.loaded.max(1)),
                 }),
+            warp,
         })
     }
 

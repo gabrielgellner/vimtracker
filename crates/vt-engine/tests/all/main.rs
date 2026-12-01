@@ -108,6 +108,7 @@ mod variations;
 mod velocity_delta;
 mod velocity_range;
 mod voice_mode;
+mod warp_markers;
 
 /// Every file here has its `mod` line, as one without isn't built, and none sits beside this
 /// folder, where it would link a binary of its own.

@@ -6,7 +6,8 @@
 //!
 //! Its colours each mean something: the sound that plays, the sound outside the start and end that
 //! doesn't, zero, and the start, end and loop points, each a line two pixels wide at its frame,
-//! and where each slice starts, a line one pixel wide, under the others where they meet. The
+//! and where each slice starts, a line one pixel wide, under the others where they meet, and each
+//! warp marker, a dashed line one pixel wide, under them all. The
 //! cursor, the selection and the playhead aren't in it: they're drawn over it or under it, so they
 //! move without it being sent again.
 
@@ -33,6 +34,7 @@ pub const START: u8 = 4;
 pub(crate) const END: u8 = 5;
 pub const LOOP: u8 = 6;
 pub const SLICE: u8 = 7;
+pub const WARP: u8 = 8;
 
 /// The theme's colours for the points, which the ruler and the settings row use too, so each
 /// point's colour means the same wherever it's shown.
@@ -40,6 +42,8 @@ pub const START_COLOR: Color = theme::TEAL;
 pub const END_COLOR: Color = theme::RED;
 pub const LOOP_COLOR: Color = theme::BLUE;
 pub const SLICE_COLOR: Color = theme::PEACH;
+/// Warp markers, frames pinned to steps (#290).
+pub const WARP_COLOR: Color = theme::YELLOW;
 /// The letters naming slices, which aren't points of their own but stand beside their slices'.
 pub(crate) const MARK_COLOR: Color = theme::MAUVE;
 
@@ -47,6 +51,8 @@ pub(crate) const MARK_COLOR: Color = theme::MAUVE;
 pub(crate) const POINT_PIXELS: usize = 2;
 /// How wide a slice's line is, thinner than the points', as there can be many.
 pub(crate) const SLICE_PIXELS: usize = 1;
+/// How many pixels each dash of a warp marker's line and the gap after it are.
+const WARP_DASH: usize = 4;
 /// The fewest pixels a frame has to itself for it to be drawn as a dot as well as a line.
 const DOT_SPACING: f64 = 6.0;
 /// How far a dot reaches from its frame, in pixels, either way.
@@ -62,6 +68,7 @@ pub fn colors() -> Vec<[u8; 3]> {
         END_COLOR,
         LOOP_COLOR,
         SLICE_COLOR,
+        WARP_COLOR,
     ]
     .map(rgb)
     .to_vec()
@@ -274,6 +281,15 @@ impl Drawing<'_> {
         }
         lines.push((self.points.start, START, POINT_PIXELS));
         let width = picture.width as i64;
+        // Each warp marker first, under the rest, a dashed line, so it's told from a slice's.
+        for marker in &self.points.warps {
+            let x = self.x_of(marker.frame);
+            if (0..width).contains(&x) {
+                for row in (0..picture.height).filter(|row| (row / WARP_DASH).is_multiple_of(2)) {
+                    picture.pixels[row * picture.width + x as usize] = WARP;
+                }
+            }
+        }
         for (frame, color, pixels) in lines {
             let x = self.x_of(frame);
             for at in x..x + pixels as i64 {
@@ -358,6 +374,10 @@ pub(crate) fn drawn_points(points: &Points) -> Points {
     drawn.marks.clear();
     for slice in &mut drawn.slices {
         slice.over = Default::default();
+    }
+    // A marker's line is where its frame is, whatever step it's pinned to.
+    for marker in &mut drawn.warps {
+        marker.tick = 0;
     }
     drawn
 }

@@ -1,0 +1,348 @@
+//! Warp markers (#290): under `Play`'s `Tempo`, each marker pins a frame of the sample to a step,
+//! and the sound between two markers plays over the steps between them, so a loosely played loop
+//! lands every hit on its step, at every warp: `Re-pitch` by its speed, so its pitch moves stretch
+//! by stretch, `Beats` by starting each marked sound on its step, and `Stretch` and `Spectral` by
+//! stretching, at the sound's pitch.
+
+use std::sync::Arc;
+
+use vt_engine::engine::Engine;
+use vt_engine::published::Published;
+use vt_model::analysis::Analysis;
+use vt_model::bank::{BankEntry, ContentHash, Warp};
+use vt_model::sample::{Decoded, SampleData};
+use vt_model::samples::SamplePool;
+use vt_model::settings::{PlayMode, SettingId};
+use vt_model::song::Song;
+use vt_model::warp::{STEP_TICKS, WarpMarker};
+
+use crate::tutorial_breaks::{find_break, pool_for, skipped};
+
+const RATE: u32 = 48_000;
+/// Each sample's length: a second, 16 steps of 3000 frames.
+const LENGTH: usize = RATE as usize;
+const STEPS: u32 = 16;
+const STEP: usize = LENGTH / STEPS as usize;
+/// How far off its step each hit was played, in frames: up to 400 either way, 8 ms.
+const OFF: [i64; 16] = [
+    0, 310, -260, 180, -400, 90, 350, -150, 40, -300, 220, 400, -200, 120, -350, 260,
+];
+/// How long a hit sounds before it's silent, in the file's frames.
+const HIT: usize = 1200;
+/// A step at 120 BPM, at 48 kHz: the loop lasts two seconds, so it plays at half speed.
+const OUT_STEP: usize = 6000;
+
+/// Where each hit starts in the file.
+fn hit_start(step: usize) -> usize {
+    (step as i64 * STEP as i64 + OFF[step]) as usize
+}
+
+/// A second of drum hits played loosely, one near each step: a noise burst over a falling sine,
+/// decaying fast and silent before the next; and a ramp, so a frame's level says where it was read.
+fn pool() -> Arc<SamplePool> {
+    let mut pool = SamplePool::default();
+    let mut seed = 7_u64;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 40) as f32 / (1 << 24) as f32 * 2.0 - 1.0
+    };
+    let mut hits = vec![[0.0_f32; 2]; LENGTH];
+    for step in 0..STEPS as usize {
+        let start = hit_start(step);
+        for into in 0..HIT {
+            let decay = (-(into as f32) / 300.0).exp();
+            let body = (into as f32 * 0.05).sin() * 0.5;
+            let value = (body + noise() * 0.5) * decay;
+            hits[start + into] = [value, value];
+        }
+    }
+    let ramp: Vec<[f32; 2]> = (0..LENGTH)
+        .map(|at| at as f32 / LENGTH as f32)
+        .map(|value| [value, value])
+        .collect();
+    for (number, (name, frames)) in [("hits", hits), ("ramp", ramp)].into_iter().enumerate() {
+        let decoded = Decoded {
+            samples: frames.iter().flatten().copied().collect(),
+            channels: 2,
+            rate: RATE,
+        };
+        pool.insert_analysis(Arc::new(Analysis::of(hash(number), &decoded)));
+        pool.insert(name, SampleData { frames });
+    }
+    Arc::new(pool)
+}
+
+fn hash(number: usize) -> ContentHash {
+    ContentHash(300 + number as u128)
+}
+
+/// One track playing a file's entry on `Tempo` with a warp, the entry lasting 16 steps, at a
+/// tempo, a note on its first step of a phrase long enough that it isn't played again, with these
+/// markers, each a frame and a tick.
+fn song(file: &str, warp: Warp, millibpm: u32, markers: &[(u64, u64)]) -> Song {
+    let mut song = Song::new(1);
+    song.limiter = false;
+    song.millibpm = millibpm;
+    let number = usize::from(file == "ramp");
+    let mut entry = BankEntry::of_file(file, hash(number));
+    entry.edit.play.warp = warp;
+    entry.edit.hints.set_length_steps(Some(STEPS));
+    for &(frame, tick) in markers {
+        let put = entry
+            .edit
+            .points
+            .put_warp(WarpMarker { frame, tick }, LENGTH as u64, STEPS);
+        assert!(put.is_some(), "{frame} on {tick}");
+    }
+    song.bank.set(1, Some(entry));
+    let track = &mut song.tracks[0];
+    track.set_setting(SettingId::SAMPLE, 1);
+    track.set_setting(SettingId::PLAY, PlayMode::Tempo as u8);
+    track.mods[0].adsr.attack_ms = 0;
+    track.mods[0].adsr.release_ms = 0;
+    let phrase = Arc::make_mut(track.phrases.get_mut(&0).unwrap());
+    phrase.set_len(4096);
+    *phrase.step_mut(0).unwrap() = "C-3 -- --- --- ---".parse().unwrap();
+    song
+}
+
+/// Each hit pinned to its step.
+fn markers() -> Vec<(u64, u64)> {
+    (1..STEPS as usize)
+        .map(|step| (hit_start(step) as u64, step as u64 * STEP_TICKS))
+        .collect()
+}
+
+fn engine(song: Song, pool: Arc<SamplePool>) -> Engine {
+    let mut engine = Engine::new(RATE, Arc::new(Published::new(Arc::new(song), pool)));
+    engine.play_from(0);
+    engine
+}
+
+/// Play on so many frames, and give the left channel.
+fn run(engine: &mut Engine, frames: usize) -> Vec<f32> {
+    let mut out = vec![0.0; frames * 2];
+    engine.process(&mut out);
+    out.iter().step_by(2).copied().collect()
+}
+
+/// The first frame from `from` on whose level is past `level`.
+fn rises_at(out: &[f32], from: usize, level: f32) -> Option<usize> {
+    out[from..]
+        .iter()
+        .position(|found| found.abs() > level)
+        .map(|at| at + from)
+}
+
+fn peak(out: &[f32]) -> f32 {
+    out.iter().fold(0.0, |most, level| most.max(level.abs()))
+}
+
+/// Where each step's hit is heard in what's played, a step at a time from the second on, with
+/// its step's start at `step` frames apart: the first rise past a third of the loudest, from
+/// 1500 frames before it's due.
+fn heard(out: &[f32], step: usize) -> Vec<(usize, usize)> {
+    let peak = peak(out);
+    (1..STEPS as usize)
+        .map(|hit| {
+            let due = hit * step;
+            let found = rises_at(out, due - 1500, peak * 0.3).expect("the hit is heard");
+            (due, found)
+        })
+        .collect()
+}
+
+/// How far off its step the furthest hit is heard, in frames.
+fn furthest(out: &[f32], step: usize) -> usize {
+    heard(out, step)
+        .into_iter()
+        .map(|(due, found)| due.abs_diff(found))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn without_markers_the_loose_hits_play_off_the_grid() {
+    let pool = pool();
+    let out = run(
+        &mut engine(song("hits", Warp::Repitch, 120_000, &[]), pool),
+        LENGTH * 2,
+    );
+    // Each frame off in the file is two in what's played, at half speed.
+    let off = furthest(&out, OUT_STEP);
+    assert!(off >= 700, "{off}");
+}
+
+#[test]
+fn with_a_marker_on_each_hit_every_hit_lands_on_its_step_at_every_warp() {
+    let pool = pool();
+    // Re-pitch and Beats land on the frame; the stretchers within their own timing, a grain's
+    // splice for `Stretch`, a window's smear for `Spectral`, as decisions 510 and 511 measure it.
+    for (warp, within) in [
+        (Warp::Repitch, 24),
+        (Warp::Beats, 64),
+        (Warp::Stretch, 120),
+        (Warp::Spectral, 240),
+    ] {
+        let out = run(
+            &mut engine(song("hits", warp, 120_000, &markers()), Arc::clone(&pool)),
+            LENGTH * 2,
+        );
+        for (due, found) in heard(&out, OUT_STEP) {
+            assert!(
+                due.abs_diff(found) <= within,
+                "{warp:?}: a hit due at {due} is heard at {found}"
+            );
+        }
+    }
+}
+
+#[test]
+fn beats_with_markers_start_each_marked_sound_on_its_step_at_its_own_speed() {
+    let out = run(
+        &mut engine(song("hits", Warp::Beats, 120_000, &markers()), pool()),
+        LENGTH * 2,
+    );
+    // Each hit plays as it was recorded, at its own speed: it's silent again a hit's length on.
+    for (due, _) in heard(&out, OUT_STEP) {
+        let quiet = out[due + HIT + 100..due + HIT + 400]
+            .iter()
+            .all(|level| level.abs() < 0.01);
+        assert!(quiet, "the hit due at {due} plays at its own speed");
+    }
+}
+
+#[test]
+fn re_pitch_plays_each_stretch_at_its_own_speed_and_so_its_own_pitch() {
+    // The ramp's first quarter pinned to its first half: a quarter of its speed, then three
+    // quarters, over two seconds a round.
+    let song = song("ramp", Warp::Repitch, 120_000, &[(12_000, 8 * STEP_TICKS)]);
+    let mut engine = engine(song, pool());
+    let first = run(&mut engine, 24_000);
+    let at = |engine: &Engine| engine.playheads(0)[0].expect("it plays").frame;
+    assert!(at(&engine).abs_diff(6000) <= 1, "{}", at(&engine));
+    run(&mut engine, 24_000);
+    assert!(at(&engine).abs_diff(12_000) <= 1, "{}", at(&engine));
+    let second = run(&mut engine, 24_000);
+    assert!(at(&engine).abs_diff(30_000) <= 1, "{}", at(&engine));
+    // Its level climbs a quarter as fast as recorded, then three quarters.
+    let slope = |out: &[f32]| (out[20_000] - out[10_000]) / 10_000.0 * LENGTH as f32;
+    assert!((slope(&first) - 0.25).abs() < 0.01, "{}", slope(&first));
+    assert!((slope(&second) - 0.75).abs() < 0.01, "{}", slope(&second));
+    // Round again, and on over many bars, never drifting.
+    run(&mut engine, 24_000 + 96_000 * 15 + 24_000);
+    assert!(at(&engine).abs_diff(6000) <= 1, "{}", at(&engine));
+}
+
+#[test]
+fn a_tempo_change_while_it_plays_keeps_the_markers_on_their_steps() {
+    let pool = pool();
+    for warp in [Warp::Repitch, Warp::Beats] {
+        let first = song("hits", warp, 120_000, &markers());
+        let mut faster = first.clone();
+        faster.millibpm = 150_000;
+        let mut engine = engine(first, Arc::clone(&pool));
+        // Four steps at 120, then the rest at 150, a step of 4800 frames.
+        let before = run(&mut engine, 4 * OUT_STEP);
+        engine.swap(Arc::new(Published::new(
+            Arc::new(faster),
+            Arc::clone(&pool),
+        )));
+        let after = run(&mut engine, 12 * 4800 + 2000);
+        let out: Vec<f32> = before.into_iter().chain(after).collect();
+        let peak = peak(&out);
+        for hit in 5..STEPS as usize {
+            let due = 4 * OUT_STEP + (hit - 4) * 4800;
+            let found = rises_at(&out, due - 1500, peak * 0.3).unwrap();
+            assert!(
+                due.abs_diff(found) <= 64,
+                "{warp:?}: hit {hit} due at {due}, heard at {found}"
+            );
+        }
+    }
+}
+
+#[test]
+fn markers_only_pin_the_sound_under_tempo() {
+    // Played once through at its own speed, the markers change nothing.
+    let mut song = song("hits", Warp::Repitch, 120_000, &markers());
+    song.tracks[0].set_setting(SettingId::PLAY, PlayMode::OneShot as u8);
+    let out = run(&mut engine(song, pool()), LENGTH);
+    let peak = peak(&out);
+    for step in 1..STEPS as usize {
+        let due = hit_start(step);
+        let found = rises_at(&out, due - 500, peak * 0.3).unwrap();
+        assert!(due.abs_diff(found) <= 4, "{due} {found}");
+    }
+}
+
+#[test]
+fn renders_with_markers_repeat_bit_for_bit() {
+    let pool = pool();
+    for warp in Warp::ALL {
+        let render = || {
+            let mut out = vec![0.0; LENGTH * 4];
+            engine(song("hits", warp, 132_000, &markers()), Arc::clone(&pool)).process(&mut out);
+            out
+        };
+        let (first, second) = (render(), render());
+        assert!(
+            first
+                .iter()
+                .zip(&second)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{warp:?}"
+        );
+    }
+}
+
+/// Live's Jazz Break, two bars of sixteenths played by hand, with markers from its sounds: at 100
+/// BPM every hit is where its step starts, whichever warp keeps its place.
+#[test]
+fn a_real_breaks_hits_land_on_their_steps() {
+    let Some(file) = find_break() else {
+        skipped("Warping the break");
+        return;
+    };
+    const PATH: &str = "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif";
+    const HASH: ContentHash = ContentHash(0x5923_2e32_0ddf_e293_ffce_509b_9f7f_689e);
+    const FRAMES: u64 = 169_344;
+    let decoded = vt_model::sample::decode_sample(&file).unwrap();
+    let hits = Analysis::of(HASH, &decoded).onsets(vt_model::onsets::DEFAULT_SENS);
+    for warp in [Warp::Repitch, Warp::Stretch, Warp::Spectral] {
+        let mut song = Song::new(1);
+        song.limiter = false;
+        song.millibpm = 100_000;
+        let mut entry = BankEntry::of_file(PATH, HASH);
+        entry.edit.play.warp = warp;
+        entry.edit.hints.set_length_steps(Some(32));
+        let made = entry
+            .edit
+            .points
+            .warps_from_sounds(&hits, FRAMES, 32, |_| 0);
+        assert_eq!(made, 31, "a marker on every hit but the first");
+        song.bank.set(1, Some(entry.clone()));
+        let track = &mut song.tracks[0];
+        track.set_setting(SettingId::SAMPLE, 1);
+        track.set_setting(SettingId::PLAY, PlayMode::Tempo as u8);
+        let phrase = Arc::make_mut(track.phrases.get_mut(&0).unwrap());
+        phrase.set_len(4096);
+        *phrase.step_mut(0).unwrap() = "C-3 -- --- --- ---".parse().unwrap();
+        let pool = Arc::new(pool_for(&song, &file));
+        let mut engine = engine(song, pool);
+        // A step at 100 BPM is 7200 frames.
+        let mut played = 0;
+        for marker in &entry.edit.points.warps {
+            let step = (marker.tick / STEP_TICKS) as usize;
+            let to = step * 7200;
+            run(&mut engine, to - played);
+            played = to;
+            let at = engine.playheads(0)[0].expect("it plays").frame as f64;
+            let expected = marker.frame as f64 * f64::from(RATE) / 44_100.0;
+            assert!(
+                (at - expected).abs() <= 2.0,
+                "{warp:?}: step {step} at {at}, its hit at {expected}"
+            );
+        }
+    }
+}

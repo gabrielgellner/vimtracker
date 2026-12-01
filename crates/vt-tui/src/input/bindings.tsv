@@ -715,11 +715,13 @@ Sample	{	Move(PreviousBeat)	Previous beat, from the start, at the tempo
 Sample	w	Sample(NextSound)	Next sound's start, as Sens finds them
 Sample	b	Sample(PreviousSound)	Previous sound's start, as Sens finds them
 Sample	e	Sample(SoundEnd)	Where the sound decays, or the next one
-Sample	] ]	Sample(NextPoint)	Next point: a slice, the start, end or loop
-Sample	[ [	Sample(PreviousPoint)	Previous point: a slice, the start, end or loop
+Sample	] ]	Sample(NextPoint)	Next point: a slice, the start, end, loop or warp marker
+Sample	[ [	Sample(PreviousPoint)	Previous point: a slice, the start, end, loop or warp marker
 Sample	'	Sample(Mark)	Then a letter: the slice it names, as a jump
 Sample	] '	Sample(NextMark)	Next slice a letter names, as a jump
 Sample	[ '	Sample(PreviousMark)	Previous slice a letter names, as a jump
+Sample	] w	Sample(NextWarp)	Next warp marker
+Sample	[ w	Sample(PreviousWarp)	Previous warp marker
 Sample	H	ViewTop	Cursor to the left of the view
 Sample	M	ViewMiddle	Cursor to the middle of the view
 Sample	L	ViewBottom	Cursor to the right of the view
@@ -753,6 +755,8 @@ Sample	g s	Sample(SetPoint(Start))	Start the sample here
 Sample	g e	Sample(SetPoint(End))	End the sample here
 Sample	g l	Sample(SetPoint(LoopStart))	Start the loop here
 Sample	g L	Sample(SetPoint(LoopEnd))	End the loop here
+Sample	g w	Sample(PinWarp)	Pin a warp marker here to its nearest step, or take it away
+Sample	g W	Sample(WarpSounds)	A warp marker on every sound, each on its nearest step
 Sample	m	Sample(NameSlice)	Then a letter: name the slice here with it
 Sample	v	VisualField	Select frames, or end the selection
 Sample	V	VisualStep	Select whole slices, or end the selection
@@ -835,11 +839,13 @@ SampleVisual	{	Move(PreviousBeat)	Previous beat, from the start, at the tempo
 SampleVisual	w	Sample(NextSound)	Next sound's start, as Sens finds them
 SampleVisual	b	Sample(PreviousSound)	Previous sound's start, as Sens finds them
 SampleVisual	e	Sample(SoundEnd)	Where the sound decays, or the next one
-SampleVisual	] ]	Sample(NextPoint)	Next point: a slice, the start, end or loop
-SampleVisual	[ [	Sample(PreviousPoint)	Previous point: a slice, the start, end or loop
+SampleVisual	] ]	Sample(NextPoint)	Next point: a slice, the start, end, loop or warp marker
+SampleVisual	[ [	Sample(PreviousPoint)	Previous point: a slice, the start, end, loop or warp marker
 SampleVisual	'	Sample(Mark)	Then a letter: the slice it names, as a jump
 SampleVisual	] '	Sample(NextMark)	Next slice a letter names, as a jump
 SampleVisual	[ '	Sample(PreviousMark)	Previous slice a letter names, as a jump
+SampleVisual	] w	Sample(NextWarp)	Next warp marker
+SampleVisual	[ w	Sample(PreviousWarp)	Previous warp marker
 SampleVisual	H	ViewTop	Cursor to the left of the view
 SampleVisual	M	ViewMiddle	Cursor to the middle of the view
 SampleVisual	L	ViewBottom	Cursor to the right of the view
@@ -873,6 +879,8 @@ SampleVisual	g s	Sample(SetPoint(Start))	Start the sample here
 SampleVisual	g e	Sample(SetPoint(End))	End the sample here
 SampleVisual	g l	Sample(SetPoint(LoopStart))	Start the loop here
 SampleVisual	g L	Sample(SetPoint(LoopEnd))	End the loop here
+SampleVisual	g w	Sample(PinWarp)	Pin a warp marker here to its nearest step, or take it away
+SampleVisual	g W	Sample(WarpSounds)	A warp marker on every sound, each on its nearest step
 SampleVisual	m	Sample(NameSlice)	Then a letter: name the slice here with it
 SampleVisual	v	VisualField	Select frames, or end the selection
 SampleVisual	V	VisualStep	Select whole slices, or end the selection

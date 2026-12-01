@@ -69,6 +69,7 @@ impl App {
                 self.sample_page
                     .set_mark(letter, slice, self.modes.view, &mut self.services);
             }
+            Line::Warp(change) => self.sample_page.change_warps(change, &mut self.services),
             Line::Marks => {
                 self.modes.count = None;
                 match self

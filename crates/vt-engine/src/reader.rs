@@ -19,6 +19,13 @@
 //! With the `Spectral` warp, they're apart too, and its place moves the same way, but a phase
 //! vocoder from the engine's pool stretches the sound, fed by a copy of the reader running ahead
 //! of it (#290). With none of the pool's to take, it stretches as `Stretch` does.
+//!
+//! With warp markers, under `Tempo`, its place, or the `Beats` clock, moves through "even" frames
+//! at the tempo's speed rather than through the sound's frames, and the entry's time map turns
+//! each even frame into the frame of the sound due then, so each stretch between two markers
+//! plays at its own speed and each marker lands on its step, whichever the warp (#290). The map
+//! is the entry's, given with each frame, as the percussiveness is, and a loop goes round in
+//! even frames too, so nothing drifts.
 
 mod spectral;
 mod stretch;
@@ -27,6 +34,7 @@ use vt_model::constants::DECLICK_FRAMES;
 use vt_model::playable::{PercMap, Span};
 use vt_model::samples::Frames;
 use vt_model::settings::PlayMode;
+use vt_model::warp::WarpMap;
 
 pub(crate) use spectral::{SpectralPool, Ticket};
 use stretch::{Ground, Stretcher};
@@ -559,12 +567,12 @@ impl Reader {
     }
 
     /// Move the clock `Beats` keeps on to its next sound, round its loop.
-    fn follow_beats(&mut self, looping: Looping) {
+    fn follow_beats(&mut self, looping: Looping, warp: Option<&WarpMap>) {
         let Some(clock) = self.tempo.and_then(|tempo| tempo.clock) else {
             return;
         };
         if clock.place >= looping.end {
-            let mut place = clock.place - (looping.end - looping.start);
+            let mut place = self.round_loop(warp, looping, clock.place);
             if place >= looping.end || place < looping.start {
                 place = looping.start;
             }
@@ -589,10 +597,6 @@ impl Reader {
     /// the pool the spectral stretcher is taken from, and how fast the voice reads its sound at
     /// the note's pitch, which a stretcher plays at.
     #[inline]
-    #[allow(
-        clippy::float_cmp,
-        reason = "the edge's ramp lands on its target exactly"
-    )]
     pub(crate) fn next_with(
         &mut self,
         data: Frames<'_>,
@@ -600,12 +604,31 @@ impl Reader {
         pool: Option<&mut SpectralPool>,
         pitch: f64,
     ) -> Option<[f32; 2]> {
+        self.next_warped(data, perc, pool, pitch, None)
+    }
+
+    /// The same, with its entry's time map through its warp markers, if it has one, which it
+    /// keeps time by under `Tempo`.
+    #[inline]
+    #[allow(
+        clippy::float_cmp,
+        reason = "the edge's ramp lands on its target exactly"
+    )]
+    pub(crate) fn next_warped(
+        &mut self,
+        data: Frames<'_>,
+        perc: Option<&PercMap>,
+        pool: Option<&mut SpectralPool>,
+        pitch: f64,
+        warp: Option<&WarpMap>,
+    ) -> Option<[f32; 2]> {
+        let warp = self.warp(warp);
         let clock = self.tempo.and_then(|tempo| tempo.clock);
         if let Some(looping) = self.region.looping {
             match clock {
-                Some(_) => self.follow_beats(looping),
-                None if self.stretches() => self.follow_stretched(looping),
-                None => self.follow(looping),
+                Some(_) => self.follow_beats(looping, warp),
+                None if self.stretches() => self.follow_stretched(looping, warp),
+                None => self.follow(looping, warp),
             }
         }
         // Between sounds, in the gap one leaves ending before the next is due, it's silent.
@@ -615,7 +638,7 @@ impl Reader {
             Some(clock) if self.place >= clock.until => [0.0; 2],
             Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
             None => match self.at(data, self.place) {
-                Some(_) if self.spectral.is_some() => self.spectral(data, perc, pool, pitch),
+                Some(_) if self.spectral.is_some() => self.spectral(data, perc, pool, pitch, warp),
                 Some(_) if self.stretch.is_some() => self.stretched(data, perc),
                 Some(frame) => frame,
                 // A file still decoding hasn't got here yet: it's silent here, not at its end.
@@ -669,17 +692,40 @@ impl Reader {
     /// it moves at its own speed, or the tempo's, and the stretcher's heads at the speed given.
     #[inline]
     pub(crate) fn advance(&mut self, by: f64) -> bool {
+        self.advance_warped(by, None)
+    }
+
+    /// The same, keeping time under `Tempo` through its entry's time map, if it has one: the
+    /// place, or the `Beats` clock, moves the tempo's speed in even frames, and so through each
+    /// stretch between two markers at that stretch's own speed.
+    #[inline]
+    pub(crate) fn advance_warped(&mut self, by: f64, warp: Option<&WarpMap>) -> bool {
+        let warp = self.warp(warp);
         let pitch = by;
         let mut by = by;
         if self.stretches() {
             by = 1.0;
         }
-        if let Some(tempo) = &mut self.tempo
-            && let Some(rate) = tempo.rate
-        {
-            match &mut tempo.clock {
-                Some(clock) => clock.place += rate,
-                None => by = rate,
+        if let Some(rate) = self.tempo.and_then(|tempo| tempo.rate) {
+            match self.tempo.and_then(|tempo| tempo.clock) {
+                Some(clock) => {
+                    let place = match warp {
+                        Some(warp) => self.warped_on(warp, clock.place, rate),
+                        None => clock.place + rate,
+                    };
+                    if let Some(clock) = self.tempo.as_mut().and_then(|tempo| tempo.clock.as_mut())
+                    {
+                        clock.place = place;
+                    }
+                }
+                None => {
+                    by = match warp {
+                        Some(warp) => {
+                            (self.warped_on(warp, self.place, rate) - self.place).max(0.0)
+                        }
+                        None => rate,
+                    };
+                }
             }
         }
         if let Some(stretch) = &mut self.stretch {
@@ -703,6 +749,62 @@ impl Reader {
             return false;
         }
         self.region.looping.is_some() || self.place < self.region.end || self.edge > 0.0
+    }
+
+    /// The time map it keeps time by: its entry's, while it keeps to the tempo, and none otherwise,
+    /// as markers only pin a sound to steps under `Tempo`.
+    #[inline]
+    fn warp<'a>(&self, warp: Option<&'a WarpMap>) -> Option<&'a WarpMap> {
+        warp.filter(|_| self.tempo.is_some())
+    }
+
+    /// Where a place in play order lands in even frames, rising as the place does whichever way
+    /// the sample plays.
+    #[inline]
+    fn even_of(&self, warp: &WarpMap, place: f64) -> f64 {
+        if self.region.reverse {
+            -warp.even(self.region.frame(place))
+        } else {
+            warp.even(place)
+        }
+    }
+
+    /// The place in play order that lands on an even frame.
+    #[inline]
+    fn place_of(&self, warp: &WarpMap, even: f64) -> f64 {
+        if self.region.reverse {
+            self.region.frames - 1.0 - warp.frame(-even)
+        } else {
+            warp.frame(even)
+        }
+    }
+
+    /// The place `by` even frames on from a place.
+    #[inline]
+    fn warped_on(&self, warp: &WarpMap, place: f64, by: f64) -> f64 {
+        self.place_of(warp, self.even_of(warp, place) + by)
+    }
+
+    /// A place gone round a loop from its end to its start: as many even frames past the start as
+    /// it was past the end with a time map, or as many frames without.
+    #[inline]
+    fn round_loop(&self, warp: Option<&WarpMap>, looping: Looping, place: f64) -> f64 {
+        match warp {
+            Some(warp) => {
+                let length = self.even_of(warp, looping.end) - self.even_of(warp, looping.start);
+                self.warped_on(warp, place, -length)
+            }
+            None => place - (looping.end - looping.start),
+        }
+    }
+
+    /// How many of the sound's frames it moves for each even frame where it is now, with a time
+    /// map: the pace of the stretch it's in, and 1 without one.
+    #[inline]
+    fn pace(&self, warp: Option<&WarpMap>) -> f64 {
+        warp.map_or(1.0, |warp| {
+            warp.pace(self.region.frame(self.place), !self.region.reverse)
+        })
     }
 
     /// Whether, a sample still being recorded, it would reach the frames not yet written within a
@@ -772,6 +874,7 @@ impl Reader {
         perc: Option<&PercMap>,
         pool: Option<&mut SpectralPool>,
         pitch: f64,
+        warp: Option<&WarpMap>,
     ) -> [f32; 2] {
         let Some(spectral) = self.spectral else {
             return [0.0; 2];
@@ -780,10 +883,17 @@ impl Reader {
             self.fall_back();
             return self.stretched(data, perc);
         };
-        let time = self.tempo.and_then(|tempo| tempo.rate).unwrap_or(1.0);
+        let rate = self.tempo.and_then(|tempo| tempo.rate).unwrap_or(1.0);
+        let time = rate * self.pace(warp);
+        // With a time map, the stretcher is fed what the voice will reach by the time it's heard,
+        // through the markers ahead, so each lands on its step.
+        let lead = warp.map(|warp| {
+            let frames = pool.lookahead(pitch).max(1.0);
+            (self.warped_on(warp, self.place, rate * frames) - self.place).max(0.0) / frames
+        });
         let ticket = match spectral.ticket {
             Some(ticket) => ticket,
-            None => match pool.start(self, data, spectral.seed, pitch, time) {
+            None => match pool.start(self, data, spectral.seed, pitch, time, lead) {
                 Some(ticket) => {
                     self.spectral = Some(Spectral {
                         ticket: Some(ticket),
@@ -797,7 +907,7 @@ impl Reader {
                 }
             },
         };
-        pool.next(ticket, data, self.span, pitch, time, self.read)
+        pool.next(ticket, data, self.span, pitch, time, lead, self.read)
             .unwrap_or(self.last)
     }
 
@@ -830,7 +940,7 @@ impl Reader {
     ///
     /// Stretched spectrally, only the place goes round: the stretcher's feed goes round on its
     /// own, ahead of it, with the loop's crossfade.
-    fn follow_stretched(&mut self, looping: Looping) {
+    fn follow_stretched(&mut self, looping: Looping, warp: Option<&WarpMap>) {
         if looping.ping_pong {
             let top = looping.end - 1.0;
             if !self.backwards && self.place > top {
@@ -849,7 +959,7 @@ impl Reader {
             return;
         }
         if self.place >= looping.end {
-            self.place -= looping.end - looping.start;
+            self.place = self.round_loop(warp, looping, self.place);
             if self.place >= looping.end || self.place < looping.start {
                 self.place = looping.start;
             }
@@ -860,7 +970,7 @@ impl Reader {
     }
 
     /// Go round or turn back at a loop's end.
-    fn follow(&mut self, looping: Looping) {
+    fn follow(&mut self, looping: Looping, warp: Option<&WarpMap>) {
         if looping.ping_pong {
             let top = looping.end - 1.0;
             if !self.backwards && self.place > top {
@@ -885,7 +995,7 @@ impl Reader {
                 left: length,
                 length,
             });
-            self.place -= looping.end - looping.start;
+            self.place = self.round_loop(warp, looping, self.place);
             // Far past it, as a loop moved under the note leaves it, it starts the loop again.
             if self.place >= turn {
                 self.place = looping.start - (looping.end - turn);
