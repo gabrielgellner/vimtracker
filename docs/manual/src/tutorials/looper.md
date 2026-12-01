@@ -26,10 +26,11 @@ Each is read-only; `:w` and a folder saves a copy to change. `Tab` plays.
 rendered from an input, so these start from a loop already recorded. Its material is two of
 Live's drum loops, the break `Samples/Loops/Drums/Full/Break Funky 102 bpm.aif` and the
 shaker `Samples/Loops/Drums/Percussion/Shaker 102 bpm.aif`. They're Live's, not
-vimtracker's to ship, so the songs name them where Live 12 Suite keeps them, in
-`/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library`, the library
-`vimtracker kits import-ableton` reads. Without it the songs open, and the status line says
-which file is missing; the loop and the sample stay silent and the bass plays alone.
+vimtracker's to ship, so the songs name them by their places in Live's library, as
+`live:Samples/Loops/Drums/Full/Break Funky 102 bpm.aif`, and find them in the newest Live in
+`/Applications`, whichever edition or version, the library `vimtracker kits import-ableton`
+reads. Without Live the songs open, and the status line says which file is missing; the loop
+and the sample stay silent and the bass plays alone.
 
 Both are in E minor at 102 BPM, the loops' own tempo, with an `Acid` bass, `BS`, on track 2.
 The rows below are the phrase grid's note, velocity and gate, then the FX.

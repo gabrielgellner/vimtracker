@@ -165,8 +165,12 @@ pub fn import_sample(folder: &Path, source: &Path) -> Result<String, ProjectErro
     unreachable!("the import loop always returns")
 }
 
-/// Where a bank entry's file is. Paths in an unsaved project are absolute.
+/// Where a bank entry's file is: in Live's library if it's named there, as `live:Samples/...`
+/// (see [`crate::live`]), and otherwise in the project. Paths in an unsaved project are absolute.
 pub fn resolve_sample(folder: Option<&Path>, sample: &str) -> PathBuf {
+    if let Some(file) = crate::live::resolve(sample) {
+        return file;
+    }
     match folder {
         Some(folder) => folder.join(sample),
         None => PathBuf::from(sample),

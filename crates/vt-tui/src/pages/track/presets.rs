@@ -321,12 +321,15 @@ impl Services {
         None
     }
 
-    /// The bank entry a track's sampler plays, with its files by their full paths, so a preset
-    /// finds them from any song.
+    /// The bank entry a track's sampler plays, with its files by their full paths, or by their
+    /// places in Live's library, so a preset finds them from any song.
     fn preset_sample(&self, track: usize) -> Option<vt_model::bank::BankEntry> {
         let number = self.song().tracks.get(track)?.sample();
         let mut entry = self.song().bank.get(number)?.clone();
         for source in entry.sources_mut() {
+            if vt_model::live::in_library(&source.path).is_some() {
+                continue;
+            }
             let resolved = vt_model::project::resolve_sample(self.folder.as_deref(), &source.path);
             let full = resolved.canonicalize().unwrap_or(resolved);
             source.path = full.display().to_string();

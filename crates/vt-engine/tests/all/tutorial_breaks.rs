@@ -1,10 +1,10 @@
 //! The sample editor chapter's songs, in `docs/manual/src/tutorials/songs` with the others, which
 //! [`tutorial_songs`](crate::tutorial_songs) lists, saves and checks. Each plays one break from
 //! Ableton Live's Core Library, `Jazz Break 125 bpm.aif`, which the repository can't ship: the
-//! songs point at it where Live 12 Suite keeps it, as the kits `vimtracker kits import-ableton`
-//! writes point into the library where it is, and the builders never read it, so the songs on disk
-//! are checked everywhere. What needs the audio, rendering them and the checks below, finds the
-//! file in whichever Live is in `/Applications`, and says it's skipped where there's none.
+//! songs name it by its place in the library, `live:Samples/...`, as the kits `vimtracker kits
+//! import-ableton` writes do, and the builders never read it, so the songs on disk are checked
+//! everywhere. What needs the audio, rendering them and the checks below, finds the file as the
+//! program does, in the newest Live in `/Applications`, and says it's skipped where there's none.
 //!
 //! Every edit is the sample editor's own, through the model: slicing, moving a point, cutting and
 //! pasting the timeline, reversing a slice, and freezing a region. None writes audio, so the songs
@@ -27,12 +27,8 @@ use vt_model::song::{Phrase, Song};
 use vt_model::step::Step;
 use vt_model::timeline::FileSize;
 
-/// The break, where Live 12 Suite keeps it.
-const BREAK_PATH: &str = "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core \
-                          Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif";
-
-/// The break's file within a Live's Core Library.
-const IN_LIBRARY: &str = "Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif";
+/// The break, by its place in Live's Core Library.
+const BREAK_PATH: &str = "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif";
 
 /// What's in it: 24-bit stereo at 44.1 kHz, two bars at 125 BPM, 3.84 s.
 const BREAK_HASH: ContentHash = ContentHash(0x5923_2e32_0ddf_e293_ffce_509b_9f7f_689e);
@@ -319,25 +315,18 @@ fn resampled() -> Song {
 
 // The audio, where Live is installed.
 
-/// The break's file in whichever Live in `/Applications` has it, with the content the songs
-/// expect, or none.
+/// The break's file, found as the program finds it, if it's there with the content the songs
+/// expect.
 pub fn find_break() -> Option<PathBuf> {
-    let lives = std::fs::read_dir("/Applications").ok()?;
-    lives
-        .filter_map(Result::ok)
-        .map(|app| {
-            app.path()
-                .join("Contents/App-Resources/Core Library")
-                .join(IN_LIBRARY)
-        })
-        .find(|file| ContentHash::of_file(file).is_ok_and(|hash| hash == BREAK_HASH))
+    let file = vt_model::project::resolve_sample(None, BREAK_PATH);
+    ContentHash::of_file(&file)
+        .is_ok_and(|hash| hash == BREAK_HASH)
+        .then_some(file)
 }
 
 /// What a skipped check says.
 pub fn skipped(what: &str) {
-    eprintln!(
-        "{what} skipped: Ableton Live's Core Library, with {IN_LIBRARY}, isn't in /Applications"
-    );
+    eprintln!("{what} skipped: Ableton Live's Core Library, with {BREAK_PATH}, isn't installed");
 }
 
 /// The pool a chapter song plays from, as the program fills it: the break loaded from `file`, its

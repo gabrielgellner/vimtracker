@@ -41,7 +41,7 @@
                 layers: [
                     (
                         source: (
-                            path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Break Funky 102 bpm.aif",
+                            path: "live:Samples/Loops/Drums/Full/Break Funky 102 bpm.aif",
                         ),
                         shape: (
                             frames: 225882,
@@ -49,7 +49,7 @@
                     ),
                     (
                         source: (
-                            path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Percussion/Shaker 102 bpm.aif",
+                            path: "live:Samples/Loops/Drums/Percussion/Shaker 102 bpm.aif",
                         ),
                         shape: (
                             start: 112941,

@@ -21,7 +21,7 @@
                     segments: [
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Break Funky 102 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Break Funky 102 bpm.aif",
                             ),
                             len: Some(207529),
                         ),

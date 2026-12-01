@@ -279,7 +279,10 @@ impl Shown {
             return Err(if source.hash.is_known() {
                 format!("Analysing {}…", entry.title())
             } else {
-                format!("{} can't be found, so it can't be shown", source.path)
+                format!(
+                    "{} can't be found, so it can't be shown: :sample locate finds it",
+                    source.path
+                )
             });
         };
         let frames = samples.id_of(&source.path).and_then(|id| {

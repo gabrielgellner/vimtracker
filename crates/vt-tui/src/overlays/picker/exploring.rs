@@ -71,6 +71,8 @@ pub struct Explorer {
     /// Whether the patch the explorer adds goes over the last mod slots and macros where there
     /// are too few free, as after `:patch!`.
     pub(crate) patch_over: bool,
+    /// The bank entry whose file the sample chosen takes the place of, as after `:sample locate`.
+    pub(crate) locating: Option<u8>,
 }
 
 impl Explorer {
@@ -90,6 +92,7 @@ impl Explorer {
             naming: None,
             opening_discards: false,
             patch_over: false,
+            locating: None,
         }
     }
 }
@@ -388,6 +391,7 @@ impl App {
         self.modes.count = None;
         // `H`, `P` and `A` are drawn after these, with their switches.
         let hint = match purpose {
+            Purpose::Sample if self.overlays.explorer.locating.is_some() => "Enter locate  T tag",
             Purpose::Sample => "Enter choose  T tag",
             Purpose::Kit => "Enter use  L on tracks  T tag",
             Purpose::Project => "Enter open",
@@ -630,6 +634,43 @@ impl App {
         }
     }
 
+    /// `:sample locate`: choose the file the current track's entry plays in place of its own,
+    /// missing or not, from the usual places, on the folder its file was in if that's still there.
+    pub(crate) fn open_locate_explorer(&mut self) {
+        let number = match self.services.track_entry() {
+            Ok((number, _)) => number,
+            Err(error) => {
+                self.services.status = error;
+                return;
+            }
+        };
+        let Some(old) = self.services.file_to_locate(number) else {
+            self.services.status = format!("Sample {number:02X} plays no file");
+            return;
+        };
+        let was = project::resolve_sample(self.services.folder.as_deref(), &old.path);
+        let on = match was.is_file() {
+            true => Some(was.clone()),
+            false => was
+                .parent()
+                .filter(|folder| folder.is_dir())
+                .map(Path::to_path_buf),
+        };
+        self.overlays.explorer.locating = Some(number);
+        let roots = self.places(Purpose::Sample);
+        self.open_explorer(Purpose::Sample, roots, on.as_deref());
+        let missing = if was.is_file() {
+            ""
+        } else {
+            ", which is missing"
+        };
+        self.services.status = format!(
+            "Choose the file sample {number:02X} plays in place of {}{missing}: its slices, \
+             points and edits stay",
+            name_of(&was)
+        );
+    }
+
     /// Choose a sample from one folder, open.
     pub(crate) fn open_sample_folder(&mut self, folder: &Path) {
         let roots = vec![Root::Place {
@@ -762,6 +803,7 @@ impl Explorer {
         self.stop_file(services);
         self.file_wanted = None;
         self.naming = None;
+        self.locating = None;
     }
 }
 

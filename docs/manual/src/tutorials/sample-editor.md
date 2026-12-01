@@ -32,12 +32,13 @@ can't ship it, so the songs need Live installed, as the kits that
 `vimtracker kits import-ableton` writes do (see **Kits from Ableton Live** in
 [Sounds, samples and kits](../guides/sounds.md#kits-from-ableton-live)).
 
-The songs point at it where Live 12 Suite keeps it:
-`/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif`.
-With another edition or version of Live, the song opens with the sample missing. Copy the file
-into a `samples` folder in the song's folder, and the song finds it there by what's in it, as it
-finds any sample that's moved. In `:sample`'s tree it's under `library`, `Loops`, `Drums`,
-`Full`.
+The songs name it by its place in Live's library,
+`live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif`, and find it in the newest Live in
+`/Applications`, Suite or Standard, of any version that has it. Without Live, the song opens
+with the sample missing: with the file somewhere else, `:sample locate` on a track playing it
+chooses it, keeping the edits (see **Where its files are** in
+[Sounds, samples and kits](../guides/sounds.md#where-its-files-are)). In `:sample`'s tree it's
+under `library`, `Loops`, `Drums`, `Full`.
 
 At 125 BPM a sixteenth is 0.120 s, so the break is 32 sixteenths, and each has a hit near its
 start. A few are played a little late or early, as a drummer plays: those are what the second

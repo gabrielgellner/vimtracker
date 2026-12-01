@@ -104,6 +104,11 @@ impl App {
             | Line::Export { .. }
             | Line::Clean { .. }) => self.writing_line(line),
             Line::SampleDefault => self.services.save_sample_default(),
+            Line::SampleLocate(Some(file)) => match self.services.track_entry() {
+                Ok((number, _)) => self.services.locate_sample(number, &file),
+                Err(error) => self.services.status = error,
+            },
+            Line::SampleLocate(None) => self.open_locate_explorer(),
             Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),
             Line::Record { what, quantise } => self.record_command(what, quantise),
             Line::RecordStop => self.stop_sampling(),

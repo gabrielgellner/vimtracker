@@ -272,6 +272,19 @@ impl App {
 
     /// Do what a picker's choice says.
     pub(crate) fn choose(&mut self, pick: Pick) {
+        // After `:sample locate`, a sample chosen takes the place of the entry's file.
+        if let Some(number) = self.overlays.explorer.locating.take()
+            && let Pick::Sample(path) | Pick::KitSound(KitChoice { path, .. }) = &pick
+        {
+            if path.is_dir() {
+                self.overlays.explorer.locating = Some(number);
+                self.open_sample_folder(path);
+            } else {
+                self.note_place_of(Purpose::Sample, path);
+                self.services.locate_sample(number, path);
+            }
+            return;
+        }
         match pick {
             Pick::View(view) => self.jump_to_view(view),
             Pick::TrackPage(page) => self.show_track_page(page),

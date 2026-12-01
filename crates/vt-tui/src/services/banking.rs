@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vt_model::action::Action;
-use vt_model::bank::{BankEntry, ContentHash, PlayParams, SampleEdit};
+use vt_model::bank::{BankEntry, ContentHash, PlayParams, SampleEdit, Source};
 use vt_model::file_defaults::{self, Saved};
 use vt_model::kit::{self, KIT_FORMAT, KitFile, SoundFile};
 use vt_model::label::GROUP_NAME_CHARS;
@@ -91,16 +91,19 @@ pub fn group_name(kit: &str, category: &str) -> String {
 }
 
 impl Services {
-    /// How a song refers to a sample: where it is, or relative to the project if it's inside,
-    /// so a bundled project can be moved. `:w` to a new folder is what copies samples.
+    /// How a song refers to a sample: relative to the project if it's inside, so a bundled
+    /// project can be moved, by its place in Live's library if it's there, so the song plays with
+    /// any Live, or else where it is. `:w` to a new folder is what copies samples.
     pub(crate) fn store_sample(&self, source: &Path) -> Result<String, ProjectError> {
         let full = source.canonicalize().map_err(|error| ProjectError::Io {
             path: source.display().to_string(),
             source: error,
         })?;
         let project = self.folder.as_deref().and_then(|f| f.canonicalize().ok());
-        let inside = project.as_deref().and_then(|f| full.strip_prefix(f).ok());
-        Ok(inside.unwrap_or(&full).display().to_string())
+        if let Some(inside) = project.as_deref().and_then(|f| full.strip_prefix(f).ok()) {
+            return Ok(inside.display().to_string());
+        }
+        Ok(vt_model::live::store(&full).unwrap_or_else(|| full.display().to_string()))
     }
 
     /// Find a sound preset's bank entry in the bank, or load its file to add it: the number it's at,
@@ -113,7 +116,7 @@ impl Services {
     ) -> Result<(u8, Option<Action>), String> {
         let mut entry = entry.clone();
         for source in entry.sources_mut() {
-            let file = Path::new(&source.path);
+            let file = &project::resolve_sample(None, &source.path);
             let bytes = fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
             source.hash = ContentHash::of(&bytes);
             source.path = self.store_sample(file).map_err(|error| error.to_string())?;
@@ -146,6 +149,98 @@ const NO_KIT_FOLDER: &str =
     "There's no kit folder to save in: set kits in settings.ron, in the config folder";
 
 impl Services {
+    /// The file of an entry that `:sample locate` points somewhere else: the first that's
+    /// missing, or, with none missing, the first it plays.
+    pub(crate) fn file_to_locate(&self, number: u8) -> Option<Source> {
+        let entry = self.song().bank.get(number)?;
+        let folder = self.folder.as_deref();
+        entry
+            .sources()
+            .find(|source| !project::resolve_sample(folder, &source.path).is_file())
+            .or_else(|| entry.source())
+            .cloned()
+    }
+
+    /// `:sample locate`: have every entry playing a bank entry's file play `file` in its place,
+    /// keeping its slices, points and edits, as one undo step, as Live's File Manager's Locate
+    /// does. A file with other content than the one it was made from is taken too, as its
+    /// content may have been changed on purpose, and the status line says so (decision 499).
+    pub(crate) fn locate_sample(&mut self, number: u8, file: &Path) {
+        let Some(old) = self.file_to_locate(number) else {
+            self.status = format!("Sample {number:02X} plays no file");
+            return;
+        };
+        let stored = match self.store_sample(file) {
+            Ok(stored) => stored,
+            Err(error) => {
+                self.status = error.to_string();
+                return;
+            }
+        };
+        let resolved = project::resolve_sample(self.folder.as_deref(), &stored);
+        let hash = match ContentHash::of_file(&resolved) {
+            Ok(hash) => hash,
+            Err(error) => {
+                self.status = format!("{}: {error}", resolved.display());
+                return;
+            }
+        };
+        let mut pool = SamplePool::clone(&self.samples);
+        if let Err(error) = pool.load(&stored, &resolved, self.rate) {
+            self.status = error.to_string();
+            return;
+        }
+        let new = Source { path: stored, hash };
+        let actions: Vec<Action> = self
+            .song()
+            .bank
+            .iter()
+            .filter(|(_, entry)| entry.sources().any(|source| source.path == old.path))
+            .map(|(at, entry)| {
+                let mut entry = entry.clone();
+                for source in entry.sources_mut() {
+                    if source.path == old.path {
+                        source.clone_from(&new);
+                    }
+                }
+                Action::SetBankEntry {
+                    number: at,
+                    entry: Some(entry),
+                }
+            })
+            .collect();
+        let others = actions.len().saturating_sub(1);
+        self.samples = Arc::new(pool);
+        if !self.applied(&Action::Batch(actions)) {
+            return;
+        }
+        let name = resolved.file_name().map_or_else(
+            || new.path.clone(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let (who, its, was) = match others {
+            0 => (format!("Sample {number:02X} plays"), "its", "it was"),
+            1 => (
+                format!("Sample {number:02X} and 1 other entry play"),
+                "their",
+                "they were",
+            ),
+            count => (
+                format!("Sample {number:02X} and {count} other entries play"),
+                "their",
+                "they were",
+            ),
+        };
+        self.status = if !old.hash.is_known() || old.hash == hash {
+            format!("{who} {name}, keeping {its} slices, points and edits")
+        } else {
+            format!(
+                "{who} {name}, which isn't the file {was} made from: {its} slices and points may \
+                 not fit it, and u takes it back"
+            )
+        };
+    }
+
     /// `:sample default`: keep the current track's sample's edit as its file's default, in the
     /// defaults folder and nowhere else, so the file comes into another song's bank with it. An
     /// entry playing the file as it is takes its default away, and one over several files saves

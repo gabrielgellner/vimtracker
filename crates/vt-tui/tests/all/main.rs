@@ -69,6 +69,7 @@ mod roto_mix;
 mod roto_pins;
 mod sample_defaults;
 mod sample_freeze;
+mod sample_locate;
 mod sample_page;
 mod sample_timeline;
 mod samples;

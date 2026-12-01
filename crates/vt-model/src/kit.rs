@@ -40,7 +40,8 @@ pub struct KitFile {
     pub sounds: Vec<SoundFile>,
 }
 
-/// One sound in a kit file. Paths can be absolute, start with `~/`, or be relative to the kit.
+/// One sound in a kit file. Paths can be absolute, start with `~/`, name a place in Ableton
+/// Live's Core Library as `live:Samples/...`, or be relative to the kit.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundFile {
@@ -293,8 +294,8 @@ pub fn sound_of_entry(
     sound
 }
 
-/// A file's path as a kit in this folder writes it: relative to the folder if it's inside it, and
-/// absolute if not.
+/// A file's path as a kit in this folder writes it: relative to the folder if it's inside it, by
+/// its place in Live's library if it's there, and absolute if not.
 pub fn kit_path(kit_folder: &Path, file: &Path) -> String {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let inside = file
@@ -307,7 +308,7 @@ pub fn kit_path(kit_folder: &Path, file: &Path) -> String {
         });
     match inside {
         Ok(relative) => relative.display().to_string(),
-        Err(_) => file.display().to_string(),
+        Err(_) => crate::live::store(file).unwrap_or_else(|| file.display().to_string()),
     }
 }
 
@@ -322,6 +323,9 @@ fn file_stem(path: &Path) -> String {
 }
 
 fn resolve(folder: &Path, sound: &str) -> PathBuf {
+    if let Some(file) = crate::live::resolve(sound) {
+        return file;
+    }
     if let Some(rest) = sound.strip_prefix("~/")
         && let Some(home) = std::env::var_os("HOME")
     {

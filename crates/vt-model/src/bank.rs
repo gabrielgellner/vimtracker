@@ -69,7 +69,8 @@ impl<'de> Deserialize<'de> for ContentHash {
 }
 
 /// A file an entry plays, where it is and what's in it. The path is relative to the project
-/// folder if the file's inside it, and absolute if not.
+/// folder if the file's inside it, `live:` and its place in Ableton Live's Core Library if it's
+/// there (see [`crate::live`]), and absolute if not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
     pub path: String,
