@@ -221,6 +221,65 @@ fn warp_commands_snap_clear_and_take_the_loops_feel_as_a_groove() {
 }
 
 #[test]
+fn warp_take_takes_the_feel_over_as_many_steps_as_the_groove_has() {
+    let (mut app, _realtime) = on_page(true);
+    command(&mut app, "warp sounds");
+    // Custom 1 set to two steps, a swing's length, on the project page.
+    app.services
+        .apply(&vt_model::action::Action::SetCustomGroove {
+            custom: 0,
+            groove: vt_model::groove::Groove::default().with_steps(2),
+        });
+    command(&mut app, "warp take 1");
+    let groove = app.song().groove(GrooveId::custom(0).unwrap());
+    assert_eq!(groove.steps(), 2, "{}", app.services.status);
+    assert_eq!(
+        groove.pushes()[..2],
+        [0, 40],
+        "every second step 40 ticks late"
+    );
+    assert!(
+        app.services.status.contains("feel over 2 steps"),
+        "{}",
+        app.services.status
+    );
+    // A groove as it starts is a bar.
+    command(&mut app, "warp take 2");
+    assert!(
+        app.services.status.contains("feel over a bar"),
+        "{}",
+        app.services.status
+    );
+}
+
+#[test]
+fn with_markers_the_row_above_the_ruler_counts_the_bars_and_beats_where_they_land() {
+    let (mut app, _realtime) = on_page(true);
+    // The row above the ruler, blank without markers.
+    let ruler = |app: &mut App| screen(app).lines().nth(1).unwrap_or_default().to_owned();
+    let plain = ruler(&mut app);
+    assert!(plain.trim().is_empty(), "without markers: {plain}");
+    keys(&mut app, "g W");
+    let warped = ruler(&mut app);
+    for beat in ["╵1 ", "╵1.2", "╵1.3", "╵1.4"] {
+        assert!(warped.contains(beat), "{beat} in {warped}");
+    }
+    // Each beat is where its step's sound is: the second at step 4's hit, a quarter through.
+    let at = |text: &str, label: &str| text.find(label).map(|at| text[..at].chars().count());
+    let first = at(&warped, "╵1 ").unwrap();
+    let second = at(&warped, "╵1.2").unwrap();
+    let fourth = at(&warped, "╵1.4").unwrap();
+    assert!(
+        (second - first) * 3 == fourth - first
+            || (second - first) * 3 + 1 == fourth - first
+            || (second - first) * 3 == fourth - first + 1,
+        "{warped}"
+    );
+    command(&mut app, "warp clear");
+    assert!(ruler(&mut app).trim().is_empty());
+}
+
+#[test]
 fn warp_groove_pins_each_sound_where_the_tracks_groove_puts_its_step() {
     let (mut app, _realtime) = on_page(true);
     command(&mut app, "groove Swing 66");

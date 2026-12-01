@@ -7,9 +7,11 @@
 use std::sync::Arc;
 
 use vt_model::constants::PREVIEW_VOICES;
+use vt_model::playable::PercMap;
 use vt_model::sample::SampleData;
 use vt_model::samples::{Frames, SampleId, SamplePool};
 use vt_model::song::SynthVoice;
+use vt_model::warp::WarpMap;
 
 use crate::dsp::voices::Settings;
 use crate::reader::SpectralPool;
@@ -32,7 +34,12 @@ fn data<'a>(samples: &'a SamplePool, files: &'a Files, id: SampleId) -> Option<F
 }
 
 /// The voices, and one more for fading out a voice that's taken over, so it doesn't click.
-const PLACES: usize = PREVIEW_VOICES + 1;
+pub(crate) const PLACES: usize = PREVIEW_VOICES + 1;
+
+/// What each preview voice, by its place, stretches by and keeps to the tempo by: its entry's
+/// percussiveness and its time map through its warp markers, looked up once a run, as a track's
+/// voices' are.
+pub(crate) type Maps<'a> = [(Option<&'a PercMap>, Option<&'a WarpMap>); PLACES];
 const FADING: usize = PREVIEW_VOICES;
 
 /// One voice of the bank.
@@ -329,7 +336,7 @@ impl Previews {
     }
 
     /// The next frame of these voices going through a track, or nothing if none of them is
-    /// sounding through it.
+    /// sounding through it, each stretching and keeping time by its maps.
     #[inline]
     pub(crate) fn next(
         &mut self,
@@ -338,6 +345,7 @@ impl Previews {
         samples: &SamplePool,
         files: &Files,
         mut pool: Option<&mut SpectralPool>,
+        maps: &Maps<'_>,
     ) -> Option<[f32; 2]> {
         let mut frame: Option<[f32; 2]> = None;
         for &place in sounding.places() {
@@ -345,10 +353,12 @@ impl Previews {
             if preview.track != track || !preview.voice.active() {
                 continue;
             }
-            let next = preview.voice.next_with(
+            let (perc, warp) = maps[place];
+            let next = preview.voice.next_warped(
                 data(samples, files, preview.voice.sample()),
-                None,
+                perc,
                 pool.as_deref_mut(),
+                warp,
             );
             let sum = frame.get_or_insert([0.0; 2]);
             sum[0] += next[0];

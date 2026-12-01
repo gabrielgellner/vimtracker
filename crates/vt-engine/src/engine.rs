@@ -313,7 +313,6 @@ impl Engine {
         let memory = MemoryPool::for_song(&current.song, rate);
         let gens = GenScratch::for_song(&current.song, &current.waits);
         let spectral = crate::published::spectral_pool(&current.song, rate, [false; 3]);
-
         let mut engine = Self {
             rate,
             current,

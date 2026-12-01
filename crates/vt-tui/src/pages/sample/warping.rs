@@ -17,8 +17,7 @@ use vt_model::action::Action;
 use vt_model::analysis::Analysis;
 use vt_model::autowarp;
 use vt_model::bank::{BankEntry, Warp};
-use vt_model::groove::{CUSTOM_GROOVES, Groove, swing_ticks};
-
+use vt_model::groove::{CUSTOM_GROOVES, Groove, GrooveId, MAX_GROOVE_STEPS, swing_ticks};
 use vt_model::seeding;
 use vt_model::tag::tempo_by_name;
 use vt_model::warp::{STEP_TICKS, WarpMarker, tick_text};
@@ -362,8 +361,11 @@ impl SamplePage {
                     );
                     return;
                 };
-                let most = vt_model::groove::MAX_GROOVE_STEPS;
-                let Some(groove) = points.warp_groove(most, shown.length(), steps) else {
+                // Over as many steps as the groove has now, its `Steps` on the project page: a
+                // bar as it starts, or two for a swing.
+                let own = GrooveId::custom(custom)
+                    .map_or(MAX_GROOVE_STEPS, |id| services.song().groove(id).steps());
+                let Some(groove) = points.warp_groove(own, shown.length(), steps) else {
                     services.status = if points.warps.is_empty() {
                         format!("{name} has no warp markers to take its feel from: g W puts them")
                     } else {
@@ -372,8 +374,14 @@ impl SamplePage {
                     return;
                 };
                 services.apply(&Action::SetCustomGroove { custom, groove });
+                let over = match own {
+                    1 => "a step".to_owned(),
+                    MAX_GROOVE_STEPS => "a bar".to_owned(),
+                    steps => format!("{steps} steps"),
+                };
                 services.status = format!(
-                    "Custom {number} is {name}'s feel, from its markers: GRV or :groove plays it: u to undo"
+                    "Custom {number} is {name}'s feel over {over}, from its markers: GRV or :groove \
+                     plays it: u to undo"
                 );
                 return;
             }

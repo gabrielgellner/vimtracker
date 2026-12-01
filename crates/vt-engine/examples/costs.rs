@@ -216,7 +216,6 @@ fn machines(pool: &Arc<SamplePool>) {
             ns: cost(&stretched, pool) - base,
         });
     }
-
     print_table("Machines, each playing on a track of its own", base, rows);
 }
 

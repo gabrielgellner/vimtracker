@@ -71,7 +71,6 @@ impl Engine {
             (Some(own), Some(more)) => own.merge(more),
             (Some(_), None) => {}
         }
-
         let old = std::mem::replace(&mut self.current, version);
         std::mem::swap(&mut self.gens, &mut scratch);
         // What each generator was heard as carries on, for `Mutate` (decision 430).

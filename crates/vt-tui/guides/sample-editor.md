@@ -157,8 +157,13 @@ the steps between them, faster or slower than the rest. A loop played loosely
 then plays tight, every hit on its step, at any tempo. The sample's start and
 end pin its first and last steps, so `Steps` has to say how long it is first.
 
-Markers are yellow dashed lines, with the step each pins in the ruler, as
-`16` or `16 +12`, twelve ticks late, 240 ticks to a step.
+Markers are yellow dashed lines, in the waveform and the overview under it,
+with the step each pins in the ruler, as `16` or `16 +12`, twelve ticks late,
+240 ticks to a step. While there are markers, the row above the ruler counts
+bars and beats in dim yellow, `3` for bar 3 and `3.2` for its second beat,
+where each lands through the markers: the waveform stays as recorded, and the
+grid bends over it, crowding where the markers squeeze the sound and opening
+out where they spread it.
 
 | Keys | Does |
 |---|---|
@@ -182,13 +187,19 @@ one stretch to the next, `Beats` starts each marked sound on its step, and
 |---|---|
 | `:warp sounds` | As `g W` |
 | `:warp groove` | As `g W`, each step where the track's groove puts it |
-| `:warp take 1` | The loop's feel as played, as the groove `Custom 1` |
+| `:warp take 1` | The loop's feel as played, as the groove `Custom 1`, over its `Steps` |
 | `:warp snap` | Every marker onto its nearest step |
 | `:warp clear` | Every marker taken away |
 | `:warp auto` | Its `Steps` and `Warp` guessed, as auto-warp |
 
 So a loop locks to a groove either way: `:warp groove` bends the loop to the
-track's groove, and `:warp take` gives the other tracks the loop's own feel.
+track's groove, and `:warp take` gives the other tracks the loop's own feel,
+averaged over as many steps as that groove has on the project page: a bar as it
+starts, or set its `Steps` to 2 first to take a swing.
+
+A note played from the keys on a track at `Tempo` follows the markers as the
+track's own notes do. `;` plays a slice at its own speed rather than to the
+tempo, so they change nothing there.
 
 ## Selecting
 

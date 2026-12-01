@@ -350,7 +350,6 @@ impl Handle {
                 *sent |= has;
             }
         }
-
         self.pending = Some(handover);
         self.pump();
     }

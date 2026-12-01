@@ -33,7 +33,7 @@ use crate::widgets::param::{Face, ParamCell, ParamState, Tone};
 use crate::widgets::setting::{CellLook, Focus};
 use crate::widgets::theme;
 use vt_model::recipe::{Fit, StretchSpec};
-use vt_model::warp::tick_text;
+use vt_model::warp::{STEP_TICKS, tick_text};
 
 /// The waveform's rows: 14 for each channel of a stereo sample, left above right, or 28 for a
 /// mono one.
@@ -348,6 +348,10 @@ fn draw_whole(buffer: &mut Buffer, page: Rect, state: &SamplePage, ctx: &Ctx, sh
     ]);
     let row = |y: u16| Rect::new(MARGIN, y, page.width - MARGIN, 1);
     header.render(row(0), buffer);
+    // With warp markers, the bars and beats where they land, on the row above the ruler.
+    if let Some(beats) = beat_row(state, shown) {
+        beats.render(row(WAVE_TOP - 2), buffer);
+    }
     ruler(state, ctx, shown).render(row(WAVE_TOP - 1), buffer);
 
     let columns = state.columns as u16;
@@ -767,6 +771,78 @@ fn ruler(state: &SamplePage, ctx: &Ctx, shown: &Shown) -> Line<'static> {
             })
             .collect::<Vec<_>>(),
     )
+}
+
+/// How many columns apart the warped grid's beats are at the least, each with room for its label.
+const BEAT_SPACING: f64 = 6.0;
+
+/// The bars and beats of an entry with warp markers, each where it lands through them and its
+/// label, `3` for a bar's first beat and `3.2` for its second, counted from 1 as Ableton's beat
+/// ruler counts them: every beat where they're [`BEAT_SPACING`] columns apart or more, else every
+/// bar, else every second, fourth or more bar, so they don't crowd. None without markers or a
+/// length in steps.
+pub(crate) fn warped_beats(state: &SamplePage, shown: &Shown) -> Option<Vec<(u64, String)>> {
+    let points = &shown.entry.edit.points;
+    let steps = shown.steps().filter(|_| !points.warps.is_empty())?;
+    let length = shown.length();
+    let start = points.start.min(length);
+    let end = points.end_in(length);
+    let beats = steps.div_ceil(4).max(1);
+    let beat_ticks = 4.0 * STEP_TICKS as f64;
+    let columns_a_beat = (end - start) as f64 / f64::from(beats) / state.zoom.max(1) as f64;
+    let mut every = 1;
+    if columns_a_beat < BEAT_SPACING {
+        every = 4;
+        while f64::from(every) * columns_a_beat < BEAT_SPACING && every < beats {
+            every *= 2;
+        }
+    }
+    Some(
+        (0..beats)
+            .step_by(every as usize)
+            .map(|beat| {
+                let frame = points.frame_of_tick(f64::from(beat) * beat_ticks, length, steps);
+                let (bar, within) = (beat / 4 + 1, beat % 4);
+                let label = if within == 0 {
+                    bar.to_string()
+                } else {
+                    format!("{bar}.{}", within + 1)
+                };
+                (frame.round().max(0.0) as u64, label)
+            })
+            .collect(),
+    )
+}
+
+/// The row above the ruler while the entry has warp markers: its bars and beats where each lands
+/// through them, in the warp's yellow set back, so the grid bends over the waveform, drawn as
+/// recorded, where the markers stretch the sound. Each label is whole, with a column free after
+/// it, or left out.
+fn beat_row(state: &SamplePage, shown: &Shown) -> Option<Line<'static>> {
+    let beats = warped_beats(state, shown)?;
+    let columns = state.columns;
+    let mut cells: Vec<char> = vec![' '; columns];
+    let mut free = 0;
+    for (frame, label) in beats {
+        let Some(column) = state.column_of(frame).checked_sub(state.column) else {
+            continue;
+        };
+        let column = column as usize;
+        let label = format!("╵{label}");
+        let width = label.chars().count();
+        if column < free || column + width > columns {
+            continue;
+        }
+        for (at, c) in (column..).zip(label.chars()) {
+            cells[at] = c;
+        }
+        free = column + width + 1;
+    }
+    let text: String = cells.into_iter().collect();
+    Some(Line::from(Span::styled(
+        text,
+        Style::new().fg(theme::dimmed(WARP_COLOR)),
+    )))
 }
 
 /// A setting's value on the rows, as a setting's cell draws it: in the cursor's colours while the

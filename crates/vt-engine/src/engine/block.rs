@@ -239,6 +239,12 @@ impl Engine {
                 warp_of(&current.bank, &track.tail),
             ];
         }
+        // The preview voices' too, so a note heard from the keys under `Tempo` follows its
+        // entry's markers and stretches as the track's own notes do.
+        let mut preview_maps: crate::preview::Maps<'_> = [(None, None); crate::preview::PLACES];
+        for (maps, voice) in preview_maps.iter_mut().zip(self.previews.voices()) {
+            *maps = (perc_of(&current.bank, voice), warp_of(&current.bank, voice));
+        }
         // The spectral stretchers no voice holds any longer go back to the pool, here between runs,
         // as notes only start between them.
         if let Some(pool) = &mut self.spectral {
@@ -313,6 +319,7 @@ impl Engine {
                     &samples,
                     &self.files,
                     self.spectral.as_deref_mut(),
+                    &preview_maps,
                 );
                 let looping = track.looper.busy();
                 if !track.sounding() && preview.is_none() && !looping && !track.ringing(self.rate) {
