@@ -9,7 +9,7 @@ use vt_engine::engine::Engine;
 use vt_engine::link::{Realtime, connect};
 use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
-use vt_model::bank::{BankEntry, ContentHash, Hints, Warp};
+use vt_model::bank::{BankEntry, ContentHash, Hints, LiveQuality, Warp};
 use vt_model::sample::{Decoded, SampleData};
 use vt_model::samples::SamplePool;
 use vt_model::settings::{PLAY_CHOICES, PlayMode, SettingId};
@@ -235,4 +235,29 @@ fn steps_and_warp_are_the_entrys_on_the_settings_row() {
         "{}",
         app.services.status
     );
+    // At `Spectral`, its preset comes after it, `Normal` until it's moved (#290).
+    let quality = |app: &App| app.song().bank.get(1).unwrap().edit.play.quality;
+    assert_eq!(quality(&app), LiveQuality::Normal);
+    keys(&mut app, "l =");
+    assert_eq!(app.sample_page.setting, Some(SampleSetting::Quality));
+    assert_eq!(quality(&app), LiveQuality::High);
+    assert!(
+        app.services.status.contains("Quality High"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "- -");
+    assert_eq!(quality(&app), LiveQuality::Fast);
+    keys(&mut app, "x");
+    assert_eq!(quality(&app), LiveQuality::Normal);
+    // Away from `Spectral` it's gone from the row, though the entry keeps it.
+    keys(&mut app, "- -");
+    assert_eq!(quality(&app), LiveQuality::Fast);
+    keys(&mut app, "h -");
+    assert_eq!(
+        app.song().bank.get(1).unwrap().edit.play.warp,
+        Warp::Stretch
+    );
+    assert!(!SampleSetting::Quality.exists_on(&app.sample_page.shown(&app.services).unwrap()));
+    assert_eq!(quality(&app), LiveQuality::Fast);
 }

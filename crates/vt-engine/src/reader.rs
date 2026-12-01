@@ -36,7 +36,7 @@ use vt_model::samples::Frames;
 use vt_model::settings::PlayMode;
 use vt_model::warp::WarpMap;
 
-pub(crate) use spectral::{SpectralPool, Ticket};
+pub(crate) use spectral::{Presets, SpectralPool, Ticket};
 use stretch::{Ground, Stretcher};
 
 /// The shortest a fade at a cut can be, in frames, so a cut into the sound doesn't click.
@@ -885,17 +885,18 @@ impl Reader {
         };
         let rate = self.tempo.and_then(|tempo| tempo.rate).unwrap_or(1.0);
         let time = rate * self.pace(warp);
+        let quality = self.span.map(|span| span.quality).unwrap_or_default();
         // With a time map, the stretcher is fed what the voice will reach by the time it's heard,
         // through the markers ahead, so each lands on its step.
         let lead = warp.map(|warp| {
-            let frames = pool.lookahead(pitch).max(1.0);
+            let frames = pool.lookahead(quality, pitch).max(1.0);
             (self.warped_on(warp, self.place, rate * frames) - self.place).max(0.0) / frames
         });
         // A sound from a mono file is stretched as one channel, its two being the same.
         let mono = perc.is_some_and(PercMap::is_mono);
         let ticket = match spectral.ticket {
             Some(ticket) => ticket,
-            None => match pool.start(self, data, spectral.seed, pitch, time, lead, mono) {
+            None => match pool.start(self, data, spectral.seed, pitch, time, lead, quality, mono) {
                 Some(ticket) => {
                     self.spectral = Some(Spectral {
                         ticket: Some(ticket),
@@ -1787,32 +1788,47 @@ mod tests {
     }
 
     #[test]
-    fn mono_and_stereo_stretchers_share_the_pools_voices() {
+    fn mono_and_stereo_stretchers_share_the_pools_work() {
         let data = harsh(30_000);
         let samples: Vec<f32> = data.frames.iter().map(|frame| frame[0]).collect();
         let one = perc_of(&samples, 1);
         let mut pool = SpectralPool::new(48_000).unwrap();
-        let mut held: Vec<Reader> = Vec::new();
-        while held.len() < spectral::VOICES {
+        let keep = |pool: &mut SpectralPool, held: &[Reader]| {
             pool.keep(
                 held.iter()
                     .filter_map(|reader| Some((reader.ticket()?, false))),
             );
+        };
+        let start = |pool: &mut SpectralPool, perc: Option<&PercMap>| {
             let mut reader = spectral(&data, PlayMode::Loop);
-            let perc = held.len().is_multiple_of(2).then_some(&one);
-            reader.next_with((&data).into(), perc, Some(&mut pool), 1.0);
-            assert!(reader.ticket().is_some());
-            held.push(reader);
+            reader.next_with((&data).into(), perc, Some(pool), 1.0);
+            reader
+        };
+        // Eight in stereo fill it, and then not even a mono one fits.
+        let mut held: Vec<Reader> = Vec::new();
+        while held.len() < spectral::VOICES {
+            keep(&mut pool, &held);
+            held.push(start(&mut pool, None));
+            assert!(held.last().unwrap().ticket().is_some());
         }
-        pool.keep(
-            held.iter()
-                .filter_map(|reader| Some((reader.ticket()?, false))),
-        );
+        keep(&mut pool, &held);
         assert_eq!(pool.taken(), spectral::VOICES);
-        for perc in [None, Some(&one)] {
-            let mut reader = spectral(&data, PlayMode::Loop);
-            reader.next_with((&data).into(), perc, Some(&mut pool), 1.0);
-            assert!(reader.ticket().is_none(), "the voices are all playing");
+        assert!(start(&mut pool, Some(&one)).ticket().is_none());
+        assert!(start(&mut pool, None).ticket().is_none());
+        // Seven in stereo leave room for one mono, as it's less work, but not two.
+        held.pop();
+        keep(&mut pool, &held);
+        let mono = start(&mut pool, Some(&one));
+        assert!(mono.ticket().is_some());
+        held.push(mono);
+        keep(&mut pool, &held);
+        assert!(start(&mut pool, Some(&one)).ticket().is_none());
+        // Mono alone, as many play as the pool keeps of them.
+        held.clear();
+        while held.len() < spectral::VOICES {
+            keep(&mut pool, &held);
+            held.push(start(&mut pool, Some(&one)));
+            assert!(held.last().unwrap().ticket().is_some());
         }
     }
 
@@ -1845,6 +1861,57 @@ mod tests {
         }
         assert!(reader.stretch.is_some() && reader.spectral.is_none());
         assert!((30_000..30_000 + 70).contains(&frames), "{frames}");
+    }
+
+    #[test]
+    fn a_dearer_preset_lets_fewer_voices_play_and_start_and_one_not_in_the_pool_falls_back() {
+        use vt_model::bank::LiveQuality;
+        let data = harsh(30_000);
+        let at = |quality: LiveQuality| {
+            let mut reader = spectral(&data, PlayMode::Loop);
+            if let Some(span) = &mut reader.span {
+                span.quality = quality;
+            }
+            reader
+        };
+        let mut pool = SpectralPool::with_presets(48_000, [true, false, true]).unwrap();
+        // `Normal` isn't in this pool, so its note plays through the live stretcher.
+        let mut normal = at(LiveQuality::Normal);
+        normal.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(normal.ticket().is_none() && normal.stretch.is_some());
+        // `High` is twice the work: two start in a run, and four play at once.
+        let mut held: Vec<Reader> = Vec::new();
+        for run in 0..3 {
+            pool.keep(
+                held.iter()
+                    .filter_map(|reader| Some((reader.ticket()?, false))),
+            );
+            for _ in 0..3 {
+                let mut reader = at(LiveQuality::High);
+                reader.next_with((&data).into(), None, Some(&mut pool), 1.0);
+                if reader.ticket().is_some() {
+                    held.push(reader);
+                }
+            }
+            assert_eq!(held.len(), (2 * (run + 1)).min(4), "run {run}");
+        }
+        // With four `High` playing, a `Fast` doesn't fit, though `Fast` has stretchers free.
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        let mut fast = at(LiveQuality::Fast);
+        fast.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(fast.ticket().is_none());
+        // With two, it does.
+        held.truncate(2);
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        let mut fast = at(LiveQuality::Fast);
+        fast.next_with((&data).into(), None, Some(&mut pool), 1.0);
+        assert!(fast.ticket().is_some());
     }
 
     #[test]

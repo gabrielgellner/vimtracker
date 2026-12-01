@@ -179,15 +179,37 @@ fn machines(pool: &Arc<SamplePool>) {
     // The sampler with its pitch and speed apart, stretching each note live, in the time domain
     // (#285) and spectrally (#290), its notes from the sound's own pitch to an octave up, which
     // the spectral stretcher makes as many frames for as it moves the pitch.
-    // A mono file stretches spectrally through one channel.
-    for (warp, file, hash, what) in [
-        (vt_model::bank::Warp::Stretch, "tone", STRETCHED, ""),
-        (vt_model::bank::Warp::Spectral, "tone", STRETCHED, ""),
-        (vt_model::bank::Warp::Spectral, "mono tone", MONO, " mono"),
+    // A mono file stretches spectrally through one channel, and each preset by its own windows.
+    use vt_model::bank::{LiveQuality, Warp};
+    for (warp, quality, file, hash, what) in [
+        (Warp::Stretch, LiveQuality::Normal, "tone", STRETCHED, ""),
+        (Warp::Spectral, LiveQuality::Normal, "tone", STRETCHED, ""),
+        (
+            Warp::Spectral,
+            LiveQuality::Normal,
+            "mono tone",
+            MONO,
+            " mono",
+        ),
+        (
+            Warp::Spectral,
+            LiveQuality::Fast,
+            "tone",
+            STRETCHED,
+            " Fast",
+        ),
+        (
+            Warp::Spectral,
+            LiveQuality::High,
+            "tone",
+            STRETCHED,
+            " High",
+        ),
     ] {
         let mut stretched = one(Machine::Sampler, true, |_| {});
         let mut entry = BankEntry::of_file(file, hash);
         entry.edit.play.warp = warp;
+        entry.edit.play.quality = quality;
         stretched.bank.set(1, Some(entry));
         rows.push(Row {
             name: format!("Sampler, {}{what}", warp.name()),

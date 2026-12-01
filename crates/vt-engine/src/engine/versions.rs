@@ -46,14 +46,10 @@ impl Engine {
     }
 
     /// Switch to a new version, as [`hand_over`](Self::hand_over) does, making the room for its
-    /// generators here, so not for the callback, and the pool of spectral stretchers if it's the
-    /// first to need one.
+    /// generators here, so not for the callback, and the spectral stretchers of any preset it's
+    /// the first to need.
     pub fn swap(&mut self, version: Arc<Published>) -> Arc<Published> {
-        let handover = if self.spectral.is_none() {
-            Handover::with_spectral(version, self.rate)
-        } else {
-            Handover::new(version)
-        };
+        let handover = Handover::with_spectral(version, self.rate, self.spectral_presets());
         self.hand_over(handover).version
     }
 
@@ -69,9 +65,13 @@ impl Engine {
             mut scratch,
             mut spectral,
         } = handover;
-        if self.spectral.is_none() {
-            self.spectral = spectral.take();
+        // A preset's stretchers move into the pool; what's left goes back to be dropped.
+        match (&mut self.spectral, &mut spectral) {
+            (None, _) => self.spectral = spectral.take(),
+            (Some(own), Some(more)) => own.merge(more),
+            (Some(_), None) => {}
         }
+
         let old = std::mem::replace(&mut self.current, version);
         std::mem::swap(&mut self.gens, &mut scratch);
         // What each generator was heard as carries on, for `Mutate` (decision 430).
@@ -566,6 +566,47 @@ mod tests {
         let own = (0..).map_while(SettingId::track).count();
         assert_eq!(lookups(&mut engine, &song), 2 * own);
         assert_eq!(engine.live(3).cutoff, 0x40, "and hears it");
+    }
+
+    /// A song with an entry stretched spectrally at a preset, or none.
+    fn stretching_at(quality: Option<vt_model::bank::LiveQuality>) -> Arc<Published> {
+        let mut song = Song::new(1);
+        if let Some(quality) = quality {
+            let mut entry =
+                vt_model::bank::BankEntry::of_file("a", vt_model::bank::ContentHash::UNKNOWN);
+            entry.edit.play.warp = vt_model::bank::Warp::Spectral;
+            entry.edit.play.quality = quality;
+            song.bank.set(1, Some(entry));
+        }
+        Arc::new(Published::new(
+            Arc::new(song),
+            Arc::new(SamplePool::default()),
+        ))
+    }
+
+    #[test]
+    fn each_preset_a_version_asks_for_brings_its_stretchers_which_the_engine_keeps() {
+        use vt_model::bank::LiveQuality;
+        let mut engine = Engine::new(48_000, stretching_at(None));
+        assert_eq!(engine.spectral_presets(), [false; 3]);
+        engine.swap(stretching_at(Some(LiveQuality::Normal)));
+        assert_eq!(engine.spectral_presets(), [false, true, false]);
+        engine.swap(stretching_at(Some(LiveQuality::High)));
+        assert_eq!(engine.spectral_presets(), [false, true, true]);
+        engine.swap(stretching_at(None));
+        assert_eq!(engine.spectral_presets(), [false, true, true], "kept");
+        // A version going to the engine through the link carries only what it lacks.
+        let handover = Handover::with_spectral(
+            stretching_at(Some(LiveQuality::Fast)),
+            48_000,
+            engine.spectral_presets(),
+        );
+        let carried = handover.spectral.as_ref().map(|pool| pool.presets());
+        assert_eq!(carried, Some([true, false, false]));
+        let back = engine.hand_over(handover);
+        assert_eq!(engine.spectral_presets(), [true; 3]);
+        // What goes back holds none, to be dropped off the audio thread.
+        assert_eq!(back.spectral.map(|pool| pool.presets()), Some([false; 3]));
     }
 
     /// A song whose first track plays a chain of two phrases in an order, with rows of two pulses

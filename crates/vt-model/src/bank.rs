@@ -163,7 +163,50 @@ pub struct PlayParams {
     /// `Stretch`, and how it keeps to the song's tempo when a track's `Play` is `Tempo`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub warp: Warp,
+    /// How carefully the `Spectral` warp stretches it, by its stretcher's windows: `Normal`
+    /// unless it asks for another. Nothing at the other warps.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub quality: LiveQuality,
 }
+
+/// How carefully the `Spectral` warp's stretcher works for an entry, by the windows it analyses
+/// the sound in, as a render's [`Quality`](crate::recipe::Quality) does: the same three presets,
+/// but `Normal` by default, as a voice plays it live and eight can at once (decision 511).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LiveQuality {
+    /// Windows of 100 ms, 40 ms apart: about two thirds of `Normal`'s work.
+    Fast,
+    /// Windows of 120 ms, 30 ms apart: Signalsmith Stretch's own default.
+    #[default]
+    Normal,
+    /// Windows of 120 ms, 15 ms apart: twice `Normal`'s work, so half as many voices play.
+    High,
+}
+
+impl LiveQuality {
+    pub const ALL: [Self; 3] = [Self::Fast, Self::Normal, Self::High];
+
+    pub fn name(self) -> &'static str {
+        self.quality().name()
+    }
+
+    /// The render's quality with the same windows.
+    pub fn quality(self) -> crate::recipe::Quality {
+        use crate::recipe::Quality;
+        match self {
+            Self::Fast => Quality::Fast,
+            Self::Normal => Quality::Normal,
+            Self::High => Quality::High,
+        }
+    }
+
+    /// Its place in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+crate::listed::listed!(LiveQuality);
 
 /// How an entry's pitch and speed go together, and how it keeps to the song's tempo under `Play`'s
 /// `Tempo`, as Ableton's warp modes say how a clip does and the Octatrack's timestretch says how a
@@ -1155,5 +1198,23 @@ mod tests {
         assert!((flat.speed() - 2_f64.powf(0.5 / 12.0)).abs() < 1e-12);
         assert_eq!(PlayParams::default().gain(), 1.0);
         assert_eq!(PlayParams::default().speed(), 1.0);
+    }
+
+    #[test]
+    fn a_spectral_preset_is_kept_unless_its_normal() {
+        let plain = ron::to_string(&PlayParams::default()).unwrap();
+        assert!(!plain.contains("quality"), "{plain}");
+        let high = PlayParams {
+            warp: Warp::Spectral,
+            quality: LiveQuality::High,
+            ..PlayParams::default()
+        };
+        let text = ron::to_string(&high).unwrap();
+        assert!(text.contains("quality:High"), "{text}");
+        assert_eq!(ron::from_str::<PlayParams>(&text).unwrap(), high);
+        assert_eq!(
+            ron::from_str::<PlayParams>("()").unwrap().quality,
+            LiveQuality::Normal
+        );
     }
 }

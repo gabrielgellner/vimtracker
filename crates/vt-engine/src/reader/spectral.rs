@@ -9,34 +9,52 @@
 //! its frames on a cubic, so a note, a glide or an LFO moves every frequency by just what it
 //! asks. The library's own transpose was a few cents sharp an octave down.
 //!
-//! The stretchers are made with the engine's, off the audio thread, and kept in a pool, [`VOICES`]
-//! of two channels and as many of one, for a sound from a mono file, which takes about 40% less
-//! work; at most [`VOICES`] play at once, of either kind. A note takes one as it starts and gives
-//! it back once nothing plays it. The input
+//! The stretchers are made with the engine's, off the audio thread, and kept in a pool: for each
+//! of the presets the song's entries ask for, `Fast`, `Normal` or `High`, [`VOICES`] of two
+//! channels and as many of one, for a sound from a mono file, which takes about 40% less work. A
+//! note takes one as it starts and gives it back once nothing plays it. How many play at once is
+//! held to the work of [`VOICES`] at `Normal` in stereo, each counting by its preset and channels,
+//! so `High`'s finer hop halves how many play and a mono sound lets more. The input
 //! is the note's own sound read as the voice would read it, its loop, reverse and fades and all,
 //! by a copy of the voice's reader running ahead of it by the stretcher's latency, so the note's
 //! first frame is the sound's first and each frame after is on time. Where it's heard is kept to
 //! where the voice's reader is, so `Tempo` and the loop's end stay in step with it.
 
+use vt_model::bank::LiveQuality;
 use vt_model::playable::Span;
 use vt_model::samples::Frames;
 use vt_stretch::Live;
 
 use super::Reader;
 
-/// How many voices can stretch spectrally at once, of two channels and of one together. A note
-/// past them plays through the `Stretch` warp's time-domain stretcher instead, as it does through
-/// a voice with no pool.
+/// How many voices at `Normal`, in stereo, can stretch spectrally at once, and how many
+/// stretchers of each preset and kind the pool keeps. A note past them, or past their work,
+/// plays through the `Stretch` warp's time-domain stretcher instead, as it does through a voice
+/// with no pool.
 pub(crate) const VOICES: usize = 8;
 
-/// How many notes can start spectrally in one run, all at the same moment, each costing about a
-/// millisecond of the audio thread as its stretcher's first windows are worked out. More start
-/// through the `Stretch` warp's stretcher.
+/// How many notes at `Normal`, in stereo, can start spectrally in one run, all at the same
+/// moment, each costing about a millisecond of the audio thread as its stretcher's first windows
+/// are worked out. More start through the `Stretch` warp's stretcher.
 pub(crate) const STARTS_A_RUN: usize = 4;
 
-/// The window and its hop, in seconds: the library's default preset, the recipes' `Normal`.
-const WINDOW: f64 = 0.12;
-const HOP: f64 = 0.03;
+/// What a voice's stretching costs, in tenths of one at `Normal` in stereo, by its preset and
+/// whether it's mono, from `just costs machines` and `live_cost` (decisions 511, 514 and 515):
+/// `Fast` two thirds of `Normal`, `High` nearly twice, one channel seven tenths of two. Starting
+/// one costs the same shares of a start, as a start works out its first windows.
+pub(crate) fn work(quality: LiveQuality, mono: bool) -> usize {
+    match (quality, mono) {
+        (LiveQuality::Fast, false) | (LiveQuality::Normal, true) => 7,
+        (LiveQuality::Normal, false) => 10,
+        (LiveQuality::High, false) => 19,
+        (LiveQuality::Fast, true) => 5,
+        (LiveQuality::High, true) => 13,
+    }
+}
+
+/// The most work playing at once, and starting in a run.
+const MOST_WORK: usize = VOICES * 10;
+const MOST_START_WORK: usize = STARTS_A_RUN * 10;
 
 /// How many frames the stretcher makes at a time.
 const CHUNK: usize = 32;
@@ -47,32 +65,37 @@ const MOST_RATE: f64 = 8.0;
 const LEAST_PITCH: f64 = 1.0 / 16.0;
 const MOST_PITCH: f64 = 8.0;
 
-/// A voice's claim on one of the pool's stretchers: which, and which note it was taken for, so a
-/// voice whose stretcher has gone to a newer note knows.
+/// A voice's claim on one of the pool's stretchers: which, of which preset, and which note it
+/// was taken for, so a voice whose stretcher has gone to a newer note knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Ticket {
+    group: u8,
     slot: u8,
     note: u32,
 }
 
 /// The stretchers the voices take as they start, made off the audio thread, so taking one
-/// allocates nothing.
+/// allocates nothing: a group for each preset the song asks for, in [`LiveQuality::ALL`]'s
+/// order, each made once and kept, so a group added later moves in without allocating.
 pub(crate) struct SpectralPool {
-    slots: Box<[Slot]>,
+    groups: [Option<Box<[Slot]>>; 3],
     /// The last note one was taken for.
     notes: u32,
-    /// How many were started in this run.
+    /// How much work was started in this run.
     starts: usize,
 }
 
 impl std::fmt::Debug for SpectralPool {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SpectralPool")
-            .field("slots", &self.slots.len())
+            .field("presets", &self.presets())
             .field("taken", &self.taken())
             .finish_non_exhaustive()
     }
 }
+
+/// Which of the presets, in [`LiveQuality::ALL`]'s order.
+pub(crate) type Presets = [bool; 3];
 
 /// One stretcher and what feeds it.
 struct Slot {
@@ -105,49 +128,105 @@ struct Slot {
 }
 
 impl SpectralPool {
-    /// A pool of [`VOICES`] stretchers of two channels and as many of one at the program's
-    /// rate, or none if the library failed. It allocates.
+    /// A pool of the `Normal` preset's stretchers, at the program's rate, or none if the library
+    /// failed. It allocates.
+    #[cfg(test)]
     pub(crate) fn new(rate: u32) -> Option<Self> {
-        let window = (WINDOW * f64::from(rate)).round() as usize;
-        let hop = (HOP * f64::from(rate)).round() as usize;
-        let slots = (0..2 * VOICES)
-            .map(|at| Slot::new(window, hop, at >= VOICES))
-            .collect::<Option<Vec<_>>>()?;
+        Self::with_presets(rate, [false, true, false])
+    }
+
+    /// A pool with the presets asked for, each [`VOICES`] stretchers of two channels and as many
+    /// of one, at the program's rate, or none if the library failed or none is asked for. It
+    /// allocates.
+    pub(crate) fn with_presets(rate: u32, presets: Presets) -> Option<Self> {
+        if !presets.contains(&true) {
+            return None;
+        }
+        let mut groups: [Option<Box<[Slot]>>; 3] = [None, None, None];
+        for (group, quality) in groups.iter_mut().zip(LiveQuality::ALL) {
+            if presets[quality.index()] {
+                let (window, hop) = quality.quality().windows(rate);
+                let slots = (0..2 * VOICES)
+                    .map(|at| Slot::new(window, hop, at >= VOICES))
+                    .collect::<Option<Vec<_>>>()?;
+                *group = Some(slots.into_boxed_slice());
+            }
+        }
         Some(Self {
-            slots: slots.into_boxed_slice(),
+            groups,
             notes: 0,
             starts: 0,
         })
     }
 
-    /// How many of a voice's frames at a pitch its stretcher's output takes to be heard: how far
-    /// ahead what it's fed now is heard.
-    pub(super) fn lookahead(&self, pitch: f64) -> f64 {
-        let latency = self.slots.first().map_or(0.0, |slot| slot.latencies.1);
+    /// Which presets it has stretchers for.
+    pub(crate) fn presets(&self) -> Presets {
+        std::array::from_fn(|at| self.groups[at].is_some())
+    }
+
+    /// Take into it the presets another pool has that it hasn't, leaving the other with the rest.
+    /// It moves them, so it allocates nothing, and can run on the audio thread.
+    pub(crate) fn merge(&mut self, other: &mut Self) {
+        for (own, theirs) in self.groups.iter_mut().zip(other.groups.iter_mut()) {
+            if own.is_none() {
+                *own = theirs.take();
+            }
+        }
+    }
+
+    /// Every stretcher, of every preset, with its preset's place.
+    fn slots(&self) -> impl Iterator<Item = (usize, &Slot)> {
+        self.groups
+            .iter()
+            .enumerate()
+            .filter_map(|(at, group)| Some((at, group.as_deref()?)))
+            .flat_map(|(at, group)| group.iter().map(move |slot| (at, slot)))
+    }
+
+    fn slots_mut(&mut self) -> impl Iterator<Item = &mut Slot> {
+        self.groups
+            .iter_mut()
+            .flatten()
+            .flat_map(|group| group.iter_mut())
+    }
+
+    /// How many of a voice's frames at a pitch its stretcher's output takes to be heard at a
+    /// preset: how far ahead what it's fed now is heard.
+    pub(super) fn lookahead(&self, quality: LiveQuality, pitch: f64) -> f64 {
+        let latency = self.groups[quality.index()]
+            .as_deref()
+            .and_then(<[Slot]>::first)
+            .map_or(0.0, |slot| slot.latencies.1);
         latency / pitch.clamp(LEAST_PITCH, MOST_PITCH)
     }
 
     /// How many are taken.
     pub(crate) fn taken(&self) -> usize {
-        self.slots.iter().filter(|slot| slot.note.is_some()).count()
+        self.slots().filter(|(_, slot)| slot.note.is_some()).count()
+    }
+
+    /// The work of those taken, in tenths of a voice at `Normal` in stereo.
+    fn working(&self) -> usize {
+        self.slots()
+            .filter(|(_, slot)| slot.note.is_some())
+            .map(|(at, slot)| work(LiveQuality::ALL[at], slot.mono))
+            .sum()
     }
 
     /// Start a run: give back each stretcher no voice holds now, given every voice's ticket and
     /// whether it's fading out.
     pub(crate) fn keep(&mut self, tickets: impl IntoIterator<Item = (Ticket, bool)>) {
-        for slot in self.slots.iter_mut() {
+        for slot in self.slots_mut() {
             slot.held = false;
             slot.fading = false;
         }
         for (ticket, fading) in tickets {
-            if let Some(slot) = self.slots.get_mut(usize::from(ticket.slot))
-                && slot.note == Some(ticket.note)
-            {
+            if let Some(slot) = self.slot(ticket) {
                 slot.held = true;
                 slot.fading |= fading;
             }
         }
-        for slot in self.slots.iter_mut() {
+        for slot in self.slots_mut() {
             if !slot.held {
                 slot.note = None;
             }
@@ -155,33 +234,39 @@ impl SpectralPool {
         self.starts = 0;
     }
 
-    /// Take a stretcher of one channel or two for a note: a free one while fewer than
-    /// [`VOICES`] play, or failing that one of its kind whose voice is fading out, the first of
-    /// either, or none if enough are playing or have started this run.
-    fn take(&mut self, mono: bool) -> Option<Ticket> {
-        if self.starts >= STARTS_A_RUN {
+    /// Take a stretcher of a preset, of one channel or two, for a note: a free one while its
+    /// work keeps within the work of [`VOICES`] at `Normal`, or failing that one of its preset
+    /// and kind whose voice is fading out, the first of either, or none if the pool hasn't the
+    /// preset, or enough are playing or have started this run.
+    fn take(&mut self, quality: LiveQuality, mono: bool) -> Option<Ticket> {
+        let cost = work(quality, mono);
+        if self.starts + cost > MOST_START_WORK {
             return None;
         }
+        let room = self.working() + cost <= MOST_WORK;
+        let group = quality.index();
+        let slots = self.groups[group].as_deref_mut()?;
         let kind = |slot: &Slot| slot.mono == mono;
-        let free = (self.taken() < VOICES)
+        let free = room
             .then(|| {
-                self.slots
+                slots
                     .iter()
                     .position(|slot| kind(slot) && slot.note.is_none())
             })
             .flatten();
         let place = free.or_else(|| {
-            self.slots
+            slots
                 .iter()
                 .position(|slot| kind(slot) && slot.note.is_some() && slot.fading)
         })?;
         self.notes = self.notes.wrapping_add(1);
-        self.starts += 1;
-        let slot = &mut self.slots[place];
+        self.starts += cost;
+        let slot = &mut slots[place];
         slot.note = Some(self.notes);
         slot.held = true;
         slot.fading = false;
         Some(Ticket {
+            group: group as u8,
             slot: place as u8,
             note: self.notes,
         })
@@ -189,16 +274,18 @@ impl SpectralPool {
 
     /// The stretcher a ticket holds, if it still does.
     fn slot(&mut self, ticket: Ticket) -> Option<&mut Slot> {
-        self.slots
+        self.groups
+            .get_mut(usize::from(ticket.group))?
+            .as_deref_mut()?
             .get_mut(usize::from(ticket.slot))
             .filter(|slot| slot.note == Some(ticket.note))
     }
 
-    /// Take a stretcher, of one channel for a sound from a mono file, and start it on the note
-    /// `reader` plays from where it is, or none if there's none to take.
+    /// Take a stretcher of a preset, of one channel for a sound from a mono file, and start it on
+    /// the note `reader` plays from where it is, or none if there's none to take.
     #[allow(
         clippy::too_many_arguments,
-        reason = "a note's place, sound, seed, pitch, speed, lead and channels, read once"
+        reason = "a note's place, sound, seed, pitch, speed, lead, preset and channels, read once"
     )]
     pub(super) fn start(
         &mut self,
@@ -208,9 +295,11 @@ impl SpectralPool {
         pitch: f64,
         time: f64,
         lead: Option<f64>,
+        quality: LiveQuality,
         mono: bool,
     ) -> Option<Ticket> {
-        let ticket = self.take(mono)?;
+        let ticket = self.take(quality, mono)?;
+
         let slot = self.slot(ticket)?;
         if slot.start(reader, data, seed, pitch, time, lead) {
             Some(ticket)

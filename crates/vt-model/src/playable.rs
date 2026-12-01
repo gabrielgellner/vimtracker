@@ -13,7 +13,9 @@
 
 use std::sync::Arc;
 
-use crate::bank::{BankEntry, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index};
+use crate::bank::{
+    BankEntry, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index,
+};
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
 use crate::warp::WarpMap;
@@ -122,6 +124,8 @@ pub struct Span {
     /// Whether it's stretched spectrally, its warp `Spectral`, rather than in the time domain: its
     /// pitch and speed are apart as with `stretch`, which is set too.
     pub spectral: bool,
+    /// How carefully it's stretched spectrally, by its stretcher's windows.
+    pub quality: LiveQuality,
 }
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
@@ -151,6 +155,7 @@ impl Span {
             beats: false,
             stretch: false,
             spectral: false,
+            quality: LiveQuality::Normal,
         }
     }
 
@@ -267,6 +272,7 @@ impl Playable {
                 beats,
                 stretch,
                 spectral,
+                quality: play.quality,
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {

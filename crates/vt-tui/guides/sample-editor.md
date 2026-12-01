@@ -18,7 +18,8 @@ empty.
 The start is marked in teal, the end in red, the loop in blue, and each slice's
 start in peach, with its number in the ruler above, and each warp marker in
 yellow, dashed, with its step. The rows under the waveform
-are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, the slice
+are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, with `Quality`
+at `Spectral`, the slice
 under the cursor with its settings, and the cursor's time, frame and slice.
 
 ## Moving and zooming
@@ -117,7 +118,7 @@ it.
 
 ## The settings rows
 
-`K` lists the settings: `Snap`, `Sens`, `Steps` and `Warp`, for the whole
+`K` lists the settings: `Snap`, `Sens`, `Steps`, `Warp` and, at `Spectral`, `Quality`, for the whole
 sample, and the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and `Fade out`. Choosing
 one puts the focus on it. There `h` and `l` go along the settings, `0` and `$` to their ends, `=`
 `-` change it a small step and `+` `_` a large one, Cmd with `l` `h` `k` `j` as
@@ -137,6 +138,10 @@ stretched live:
 | `Beats` | Sliced drums under `Tempo`, unstretched |
 | `Stretch` | Drums sped up or shifted down, cheap |
 | `Spectral` | Anything slower; lines, chords, pads |
+
+At `Spectral`, `Quality` follows `Warp` on the row: `Normal` unless moved,
+`Fast` for about two thirds of the work, and `High`, the render's finest hop,
+for twice the work, so half as many voices stretch it at once.
 
 A sound that stays at one speed and pitch can be rendered instead, with the
 `STRETCH` strip, `:stretch` and `:shift`, at its finest. See **Loop to tempo**

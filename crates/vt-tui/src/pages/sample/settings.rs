@@ -11,7 +11,8 @@
 //! page makes through the [`Services`] it's given; the pickers it builds are opened by the program.
 
 use vt_model::action::Action;
-use vt_model::bank::{BankEntry, Hints, MOST_PAN, MOST_STEPS, Warp};
+use vt_model::bank::{BankEntry, Hints, LiveQuality, MOST_PAN, MOST_STEPS, Warp};
+
 use vt_model::constants::{BAR_STEPS, NUDGE_TICKS};
 use vt_model::kit::MAX_TUNE;
 use vt_model::onsets::MOST_SENS;
@@ -42,6 +43,9 @@ pub enum SampleSetting {
     /// How its pitch and speed go together, and how it keeps to the tempo under `Tempo`: a place
     /// in [`Warp::ALL`].
     Warp,
+    /// How carefully the `Spectral` warp stretches it, a place in [`LiveQuality::ALL`], shown
+    /// after `Warp` while that's `Spectral`.
+    Quality,
     /// The rest are the slice's own, or the entry's with no slices.
     Gain,
     Pan,
@@ -55,11 +59,12 @@ pub enum SampleSetting {
 }
 
 impl SampleSetting {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Snap,
         Self::Sens,
         Self::Steps,
         Self::Warp,
+        Self::Quality,
         Self::Gain,
         Self::Pan,
         Self::Tune,
@@ -75,6 +80,7 @@ impl SampleSetting {
             Self::Sens => "Sens",
             Self::Steps => "Steps",
             Self::Warp => "Warp",
+            Self::Quality => "Quality",
             Self::Gain => "Gain",
             Self::Pan => "Pan",
             Self::Tune => "Tune",
@@ -95,6 +101,10 @@ impl SampleSetting {
                 "How pitch and speed go: linked (Re-pitch), each sound on Tempo (Beats), apart \
                  (Stretch, Spectral)"
             }
+            Self::Quality => {
+                "How finely Spectral stretches: Fast is cheaper, High twice Normal's work, half \
+                 the voices"
+            }
             Self::Gain => "How loud the slice plays",
             Self::Pan => "Where the slice sits, left to right",
             Self::Tune => "How far the slice is tuned, in semitones",
@@ -111,6 +121,7 @@ impl SampleSetting {
         match self {
             Self::Pan => !points.slices.is_empty(),
             Self::Pin => !points.warps.is_empty(),
+            Self::Quality => shown.entry.edit.play.warp == Warp::Spectral,
             _ => true,
         }
     }
@@ -119,7 +130,7 @@ impl SampleSetting {
     pub(crate) fn is_entrys(self) -> bool {
         matches!(
             self,
-            Self::Snap | Self::Sens | Self::Steps | Self::Warp | Self::Pin
+            Self::Snap | Self::Sens | Self::Steps | Self::Warp | Self::Quality | Self::Pin
         )
     }
 
@@ -131,7 +142,7 @@ impl SampleSetting {
             Self::Pan | Self::Sens => (1, 10),
             Self::Tune => (1, 12),
             Self::Steps => (1, BAR_STEPS as i32),
-            Self::Snap | Self::Reverse | Self::Warp => (1, 1),
+            Self::Snap | Self::Reverse | Self::Warp | Self::Quality => (1, 1),
             Self::Pin => (NUDGE_TICKS as i32, STEP_TICKS as i32),
             Self::FadeIn | Self::FadeOut => {
                 let ms = (rate / 1000).max(1) as i32;
@@ -152,6 +163,7 @@ impl SampleSetting {
             Self::Sens => (0, i32::from(MOST_SENS)),
             Self::Steps => (0, MOST_STEPS as i32),
             Self::Warp => (0, Warp::ALL.len() as i32 - 1),
+            Self::Quality => (0, LiveQuality::ALL.len() as i32 - 1),
             Self::Snap | Self::Reverse => (0, 1),
             // Between its neighbours, which [`Shown::setting_bounds`] says.
             Self::Pin => (0, i32::MAX),
@@ -166,6 +178,7 @@ impl SampleSetting {
             Self::Sens => format!("{value}%"),
             Self::Steps => steps_text(value),
             Self::Warp => warp_of(value).name().to_owned(),
+            Self::Quality => quality_of(value).name().to_owned(),
             Self::Gain => format!("{:+.1} dB", value as f32 / 100.0),
             Self::Pan => pan_text(value as i8),
             Self::Tune => format!("{value:+} st"),
@@ -181,6 +194,7 @@ impl SampleSetting {
             Self::Sens => (0..=10).map(|at| at * 10).collect(),
             Self::Steps => vec![0, 1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 128, 256],
             Self::Warp => (0..Warp::ALL.len() as i32).collect(),
+            Self::Quality => (0..LiveQuality::ALL.len() as i32).collect(),
             Self::Gain => (-8..=4).map(|at| at * 300).collect(),
             Self::Pan => (-5..=5).map(|at| at * 10).collect(),
             Self::Tune => (-24..=24).collect(),
@@ -210,6 +224,14 @@ fn warp_of(value: i32) -> Warp {
     usize::try_from(value)
         .ok()
         .and_then(|at| Warp::ALL.get(at).copied())
+        .unwrap_or_default()
+}
+
+/// The spectral preset at a place in the list, or the default.
+fn quality_of(value: i32) -> LiveQuality {
+    usize::try_from(value)
+        .ok()
+        .and_then(|at| LiveQuality::ALL.get(at).copied())
         .unwrap_or_default()
 }
 
@@ -257,6 +279,7 @@ impl Shown {
             SampleSetting::Sens => i32::from(self.entry.edit.hints.sens),
             SampleSetting::Steps => self.entry.edit.hints.length_steps().unwrap_or(0) as i32,
             SampleSetting::Warp => play.warp as i32,
+            SampleSetting::Quality => play.quality.index() as i32,
             SampleSetting::Gain => (play.gain_db * 100.0).round() as i32,
             SampleSetting::Pan => 0,
             SampleSetting::Tune => i32::from(play.tune),
@@ -277,6 +300,7 @@ impl Shown {
             | SampleSetting::Sens
             | SampleSetting::Steps
             | SampleSetting::Warp
+            | SampleSetting::Quality
             | SampleSetting::Pin => None,
             SampleSetting::Gain => over.gain_db.map(|db| (db * 100.0).round() as i32),
             SampleSetting::Pan => over.pan.map(i32::from),
@@ -316,6 +340,9 @@ impl Shown {
                 entry.edit.hints.set_length_steps(steps);
             }
             (SampleSetting::Warp, _) => play.warp = value.map_or_else(Warp::default, warp_of),
+            (SampleSetting::Quality, _) => {
+                play.quality = value.map_or_else(LiveQuality::default, quality_of);
+            }
             (_, Some(number)) => {
                 let over = &mut entry.edit.points.slices[number].over;
                 match setting {
@@ -323,6 +350,7 @@ impl Shown {
                     | SampleSetting::Sens
                     | SampleSetting::Steps
                     | SampleSetting::Warp
+                    | SampleSetting::Quality
                     | SampleSetting::Pin => {}
                     SampleSetting::Gain => over.gain_db = value.map(|at| at as f32 / 100.0),
                     SampleSetting::Pan => over.pan = value.map(|pan| pan as i8),
@@ -339,6 +367,7 @@ impl Shown {
                     | SampleSetting::Sens
                     | SampleSetting::Steps
                     | SampleSetting::Warp
+                    | SampleSetting::Quality
                     | SampleSetting::Pin
                     | SampleSetting::Pan => {}
                     SampleSetting::Gain => play.gain_db = value as f32 / 100.0,
@@ -485,7 +514,10 @@ impl SamplePage {
         let setting = self.setting?;
         if !matches!(
             setting,
-            SampleSetting::Snap | SampleSetting::Reverse | SampleSetting::Warp
+            SampleSetting::Snap
+                | SampleSetting::Reverse
+                | SampleSetting::Warp
+                | SampleSetting::Quality
         ) {
             return None;
         }

@@ -312,7 +312,8 @@ impl Engine {
         let scale = current.song.saved_scale;
         let memory = MemoryPool::for_song(&current.song, rate);
         let gens = GenScratch::for_song(&current.song, &current.waits);
-        let spectral = crate::published::spectral_pool(&current.song, rate);
+        let spectral = crate::published::spectral_pool(&current.song, rate, [false; 3]);
+
         let mut engine = Self {
             rate,
             current,
@@ -379,9 +380,11 @@ impl Engine {
         }
     }
 
-    /// Whether it has the pool of spectral stretchers.
-    pub(crate) fn has_spectral_pool(&self) -> bool {
-        self.spectral.is_some()
+    /// The presets it has spectral stretchers of.
+    pub(crate) fn spectral_presets(&self) -> crate::reader::Presets {
+        self.spectral
+            .as_ref()
+            .map_or([false; 3], |pool| pool.presets())
     }
 
     /// The output sample rate.

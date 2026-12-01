@@ -856,6 +856,11 @@ fn settings(state: &SamplePage, shown: &Shown) -> Line<'static> {
     spans.extend(setting_value(state, shown, SampleSetting::Steps));
     spans.push(Span::raw("   Warp "));
     spans.extend(setting_value(state, shown, SampleSetting::Warp));
+    // How finely `Spectral` stretches, while it's the warp.
+    if SampleSetting::Quality.exists_on(shown) {
+        spans.push(Span::raw("   Quality "));
+        spans.extend(setting_value(state, shown, SampleSetting::Quality));
+    }
     // The stretch and shift, where the sample has them, as `K` lists them.
     let strip = StretchStrip {
         number: shown.number,

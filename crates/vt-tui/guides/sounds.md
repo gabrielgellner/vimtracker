@@ -1024,6 +1024,19 @@ about a millisecond. A note past either plays through `Stretch` instead, its
 pitch and speed still apart; a note fading out gives its stretcher up to a newer
 one.
 
+`Quality`, after `Warp` on the sample page's settings row at `Spectral`, chooses
+the stretcher's windows, as the render's `Quality` does:
+
+| Quality | Windows | Work | Voices at once |
+|---|---|---|---|
+| `Fast` | 100 ms, 40 ms apart | About two thirds | Eight |
+| `Normal` | 120 ms, 30 ms apart | As above | Eight |
+| `High` | 120 ms, 15 ms apart | About twice | Four |
+
+The eight voices are a budget of work: a `High` voice counts as two, a mono
+one as less than one, so the most `Spectral` can cost stays the same whichever
+is chosen. A note keeps the preset it started with.
+
 The warps and the renders go together: a sample stretched by `:stretch 0.8`
 plays its render, and `Warp` at `Stretch` or `Spectral` then keeps that render's
 pitch apart from its speed. A render's own percussiveness isn't worked out, so
