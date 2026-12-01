@@ -278,6 +278,58 @@ fn humanise_is_random_within_its_ticks_and_repeats_from_the_seed() {
     );
 }
 
+/// Each note's level of a phrase of notes, read as the note before has faded under it.
+fn levels(song: &Song, steps: usize) -> Vec<f32> {
+    let out = render(song, flat_pool(), steps, 0);
+    (0..steps)
+        .map(|step| out[step * STEP + 300].abs())
+        .collect()
+}
+
+#[test]
+fn velocity_humanise_moves_each_note_within_its_points_and_repeats_from_the_seed() {
+    let groove = Groove::pattern(&[0]).with_velocity_humanise(30);
+    let played = with_own(song(&[&vec!["C-3 60"; 16]]), groove);
+    let plain = levels(&song(&[&vec!["C-3 60"; 16]]), 16)[0];
+    let heard = levels(&played, 16);
+    assert_eq!(heard, levels(&played, 16), "a render repeats");
+    // `60` at 70% and 130%, on the track's `Velocity range`.
+    let gain = |velocity: u8| {
+        vt_model::settings::velocity_gain(
+            velocity,
+            f32::from(vt_model::settings::DEFAULT_VELOCITY_RANGE),
+        )
+    };
+    let (low, high) = (gain(0x43) / gain(0x60), gain(0x7D) / gain(0x60));
+    for level in &heard {
+        let share = level / plain;
+        assert!(
+            share > low - 1e-2 && share < high + 1e-2,
+            "{share} within 70% to 130%"
+        );
+    }
+    let moved = heard
+        .iter()
+        .filter(|level| (*level / plain - 1.0).abs() > 1e-3)
+        .count();
+    assert!(moved > 8, "most notes move: {heard:?}");
+    let mut seeded = played.clone();
+    seeded.seed = 99;
+    assert_ne!(
+        heard,
+        levels(&seeded, 16),
+        "another seed moves them elsewhere"
+    );
+    // Its timing stays on the grid, and a timing humanise beside it draws as it did alone.
+    assert_eq!(hits(&played, 16, 0), hits(&song(&[&notes(16)]), 16, 0));
+    let timed = Groove::pattern(&[0]).with_humanise(10);
+    let both = with_own(song(&[&notes(16)]), timed.with_velocity_humanise(30));
+    assert_eq!(
+        hits(&both, 16, 0),
+        hits(&with_own(song(&[&notes(16)]), timed), 16, 0)
+    );
+}
+
 #[test]
 fn humanise_leaves_chance_rolling_as_it_did() {
     let rows = vec!["C-3 -- cha:80"; 16];

@@ -8,7 +8,9 @@ use vt_model::arpeggio::{ArpMode, Cycle};
 use vt_model::condition::{Condition, Situation, percent_comes_up};
 use vt_model::constants::{FX_SLOTS, NUDGE_TICKS, TICKS_PER_STEP};
 use vt_model::dice::{DiceStep, looped_chance};
-use vt_model::groove::{FULL_VELOCITY, Groove, GrooveId, MAX_PUSH, swing_ticks};
+use vt_model::groove::{
+    FULL_VELOCITY, Groove, GrooveId, MAX_GROOVE_VELOCITY, MAX_PUSH, swing_ticks,
+};
 use vt_model::order::{ChainMove, Dealer, Order, WalkMove, jumped};
 use vt_model::phrase::Phrase;
 use vt_model::scale::Scale;
@@ -96,6 +98,7 @@ impl Engine {
         let groove = groove.swung(self.swing_at(index, place, running, &lanes));
         let ticks = speed.ticks();
         let humanise = self.tracks[index].humanise(groove.humanise());
+        let velocity_roll = self.tracks[index].velocity_humanise(groove.velocity_humanise());
         let at = running.max(0) as usize;
         let push = (i64::from(groove.push(at)) + humanise).clamp(-groove_lead, i64::from(MAX_PUSH));
         let step = PendingStep {
@@ -117,6 +120,7 @@ impl Engine {
             plays: None,
             start: self.tracks[index].chain_starts,
             scale: self.own_scale(),
+            velocity_roll,
         };
         // Grid, then groove, then nudge. A track's notes play in order, so a row's note part
         // never lands before the last row's. The push is a share of the step and the nudge the
@@ -1063,11 +1067,14 @@ impl Engine {
     }
 
     /// A row's note's velocity: its own, as `VDLT` moves it after the FX have run so a lock on
-    /// this step counts, scaled by the groove's velocity for the step.
+    /// this step counts, scaled by the groove's velocity for the step, moved by its velocity
+    /// humanise's draw (decision 505).
     fn row_velocity(&self, index: usize, written: Option<u8>, pending: &PendingStep) -> u8 {
         let own = self.tracks[index].velocity(written.unwrap_or(MAX_VELOCITY));
         let own = u32::from(own);
-        let percent = u32::from(pending.groove.velocity(pending.running));
+        let percent =
+            i32::from(pending.groove.velocity(pending.running)) + i32::from(pending.velocity_roll);
+        let percent = percent.clamp(0, i32::from(MAX_GROOVE_VELOCITY)) as u32;
         let velocity = if percent == u32::from(FULL_VELOCITY) {
             own
         } else {

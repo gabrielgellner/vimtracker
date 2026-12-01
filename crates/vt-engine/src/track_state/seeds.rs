@@ -65,3 +65,17 @@ pub(super) fn jump_rng(seed: u64, index: usize, slot: usize) -> Pcg32 {
             + slot) as u64,
     )
 }
+
+/// The generator for a groove's velocity humanise, on streams after every Steps slot's `Jump`,
+/// apart from its timing's so turning one on leaves the other's draws as they were (decision 505).
+pub(super) fn velocity_rng(seed: u64, index: usize) -> Pcg32 {
+    Pcg32::new(
+        seed,
+        (4 * MAX_TRACKS
+            + 2 * MAX_TRACKS * MOD_SLOTS
+            + MAX_TRACKS
+            + MAX_TRACKS * INSERTS
+            + MAX_TRACKS * MOD_SLOTS
+            + index) as u64,
+    )
+}

@@ -700,7 +700,7 @@ passage plays the same in any song, whatever its `:seed`; two tracks with the sa
 From the row on, everything is counted from it: each `CHA`, `RND`, `CND`
 chance and row `CDLT` thins, the phrase's `Jump` and each lane's `Jump`, the
 dice loop, which empties and fills again from the reseeded steps, the groove's
-random timing, and an arpeggio's or an accumulator's `Random`. A Steps slot's
+random timing and velocity, and an arpeggio's or an accumulator's `Random`. A Steps slot's
 `Mutate` and `Jump`, an LFO's random shapes, a synth's drift and the generators'
 own seeds aren't touched. It holds until the next `SED` on the track, or until
 playing starts again, so playing from a row after it rolls from the `:seed`
@@ -742,7 +742,8 @@ rows, and only there. A `CND` or a `CHA` that holds the row back holds the
 ## Groove
 
 A groove is a track's feel: a short pattern of pushes, how late or early each
-step lands, with a velocity for each and a little random timing if you like. It
+step lands, with a velocity for each and a little random timing and velocity if
+you like, `Humanise` and `Vel rand` on the project page. It
 moves steps about the grid and never the grid itself, so the tempo and every
 loop's length stay as they are, and the pattern's first step is always on the
 grid. Swing is a groove of two steps.

@@ -57,6 +57,7 @@ use mods::{EnvelopeRun, LfoStart, MOVED, Rest, SlotRun};
 use pending::WORKED_KEPT;
 use seeds::{
     accumulator_rng, arp_rng, drift_rng, effect_rng, groove_rng, jump_rng, mutate_rng, roll_rng,
+    velocity_rng,
 };
 use shaping::{LeavingFilter, pan_gains};
 use values::{ValueLayers, played_id, scaled};
@@ -182,6 +183,9 @@ pub(crate) struct TrackState {
     worked_next: usize,
     /// The random timing a groove's humanise adds, apart from `rng` so `CHA` rolls as it did.
     pub groove_rng: Pcg32,
+    /// The random velocity a groove's velocity humanise adds, apart from its timing's (decision
+    /// 504).
+    pub velocity_rng: Pcg32,
     /// What each setting is set to, by its place in the registry. The fields below it are what's
     /// heard: a voice's or an effect's settings only reach them while it's the one loaded.
     values: [ValueLayers; SettingId::COUNT],
@@ -410,6 +414,7 @@ impl TrackState {
             feeds: Smoothed::at(1.0),
             rng: Pcg32::new(seed, index as u64),
             groove_rng: groove_rng(seed, index),
+            velocity_rng: velocity_rng(seed, index),
             last_note: None,
             delayed: None,
             kill_at: None,
@@ -648,6 +653,7 @@ impl TrackState {
         self.forget_conditions();
         self.forget_accumulators();
         self.groove_rng = groove_rng(seed, index);
+        self.velocity_rng = velocity_rng(seed, index);
         self.arp_rng = arp_rng(seed, index);
         self.drift_rng = drift_rng(seed, index);
         self.accumulator_rng = accumulator_rng(seed, index);
@@ -684,6 +690,7 @@ impl TrackState {
         let seed = reseed.seed;
         self.rng = Pcg32::new(seed, index as u64);
         self.groove_rng = groove_rng(seed, index);
+        self.velocity_rng = velocity_rng(seed, index);
         self.arp_rng = arp_rng(seed, index);
         self.accumulator_rng = accumulator_rng(seed, index);
         self.dice.clear();

@@ -100,6 +100,7 @@ The Song page's rows:
 | Auto-jump | Whether entering moves on | `;` in Insert |
 | Edit | The groove drawn below, to change | |
 | Steps, Humanise | Its length, and its random timing | |
+| Vel rand | Its random velocity | |
 | Push, Velocity | Each step's push and velocity | |
 | Audio | The device and rate | `Space 9`, `L` |
 
@@ -137,7 +138,12 @@ own are kept in the song.
 
 `Steps` is how many it has, from 1 to 16, and `Humanise` how far either way each
 step may land at random, up to 24 ticks, the same each time it plays from the
-project's seed. On `Push`, `=` and `-` move a step a tick, `+` and `_` ten, `i`
+project's seed. `Vel rand`, under it, is how far either way each note's velocity
+may go at random, in points of its percent, up to 50: at `±20%` a note plays
+somewhere from 80% to 120% of its velocity, on top of its step's own `Velocity`.
+It's drawn from the seed too, apart from the timing, so turning one up leaves
+where the other's steps land as they were; `=` and `-` move it a point, `+` and
+`_` ten. On `Push`, `=` and `-` move a step a tick, `+` and `_` ten, `i`
 types a push such as `-12`, and `x` puts it back on the grid. The first step
 stays on the grid: the others are pushed from it, which is what keeps a groove
 from changing the tempo. On `Velocity`, `=` and `-` move a percent, `+` and `_`
