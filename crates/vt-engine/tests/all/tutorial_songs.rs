@@ -3309,13 +3309,18 @@ fn the_kit_lines_drums_play_their_names() {
 
 // The Looper chapter's songs, which play loops from Ableton Live's Core Library: a Looper's loop
 // of two layers recorded from them, and the same loop kept as a sample. Live's audio isn't the
-// repository's to ship, so the songs name its files where Live keeps them, and their renders are
-// checked only where Live is installed; that each file on disk is what its builder makes is
-// checked everywhere.
+// repository's to ship, so the songs name its files by their places in Live's library, and their
+// renders are checked only where Live is installed; that each file on disk is what its builder
+// makes is checked everywhere.
 
-/// Where Ableton Live 12 Suite keeps its Core Library, as `kits import-ableton` finds it.
-const LIVE_LIBRARY: &str =
-    "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library";
+/// Whether the loops are there, in the Live the program finds, or else says the check is skipped.
+fn live_loops_installed() -> bool {
+    let found = vt_model::project::resolve_sample(None, &live_loop(LIVE_BREAK).path).is_file();
+    if !found {
+        eprintln!("Skipped: no Ableton Live Core Library with {LIVE_BREAK} in /Applications");
+    }
+    found
+}
 
 /// The songs that play Live's sounds, by their folders' names.
 const LIVE_SONGS: [&str; 2] = ["looper", "looper-kept"];
@@ -3337,7 +3342,7 @@ fn live_songs() -> Vec<(&'static str, Song)> {
 /// A drum loop of Live's, by its place under `Samples/Loops/Drums`.
 fn live_loop(path: &str) -> vt_model::bank::Source {
     vt_model::bank::Source {
-        path: format!("{LIVE_LIBRARY}/Samples/Loops/Drums/{path}"),
+        path: format!("live:Samples/Loops/Drums/{path}"),
         hash: vt_model::bank::ContentHash::UNKNOWN,
     }
 }
@@ -3497,8 +3502,7 @@ fn each_tutorial_song_with_live_sounds_on_disk_is_what_its_builder_makes() {
 /// Without Live's Core Library, as on CI, there's nothing to play, so it says so and passes.
 #[test]
 fn every_tutorial_song_with_live_sounds_renders_as_it_did() {
-    if !std::path::Path::new(LIVE_LIBRARY).is_dir() {
-        eprintln!("Skipped: no Ableton Live 12 Suite Core Library at {LIVE_LIBRARY}");
+    if !live_loops_installed() {
         return;
     }
     for name in LIVE_SONGS {
@@ -3519,8 +3523,7 @@ fn every_tutorial_song_with_live_sounds_renders_as_it_did() {
 /// A Live song's loop alone, its bass muted, from its folder: each beat's RMS over so many beats.
 /// None without Live's Core Library.
 fn live_beats(name: &str, beats: usize) -> Option<Vec<f32>> {
-    if !std::path::Path::new(LIVE_LIBRARY).is_dir() {
-        eprintln!("Skipped: no Ableton Live 12 Suite Core Library at {LIVE_LIBRARY}");
+    if !live_loops_installed() {
         return None;
     }
     let folder = songs_folder().join(name);

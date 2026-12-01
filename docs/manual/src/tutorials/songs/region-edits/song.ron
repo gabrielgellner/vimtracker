@@ -21,14 +21,14 @@
                     segments: [
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             len: Some(137830),
                         ),
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             start: 142930,
@@ -36,7 +36,7 @@
                         ),
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             start: 137830,
@@ -44,7 +44,7 @@
                         ),
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             start: 148200,
@@ -52,7 +52,7 @@
                         ),
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             start: 100594,
@@ -60,7 +60,7 @@
                         ),
                         (
                             source: (
-                                path: "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library/Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
+                                path: "live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif",
                                 hash: "59232e320ddfe293ffce509b9f7f689e",
                             ),
                             start: 158716,

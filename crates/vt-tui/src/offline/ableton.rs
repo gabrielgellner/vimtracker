@@ -1,5 +1,6 @@
 //! `vimtracker kits import-ableton`: a kit file for each of Ableton Live's drum racks, its sounds
-//! pointing into Live's library where they are, so nothing is copied.
+//! pointing into Live's library by their places in it, as `live:Samples/...`, so nothing is
+//! copied and the kits play with whichever Live is installed.
 //!
 //! A rack, an `.adg` file, is gzipped XML. Each pad is a `DrumBranchPreset`, with the note it
 //! answers to, its choke group, and the instruments that play it: Simpler (`OriginalSimpler`),
@@ -65,28 +66,9 @@ pub struct Report {
     pub removed: Vec<PathBuf>,
 }
 
-/// The newest Live in `/Applications`, by its version and then Suite before Standard and the
-/// rest, as its Core Library folder.
+/// The newest Live's Core Library in `/Applications`, the one songs' `live:` paths name.
 pub(crate) fn default_library() -> Option<PathBuf> {
-    let entries = fs::read_dir("/Applications").ok()?;
-    let mut lives: Vec<(u32, u32, PathBuf)> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let rest = name.strip_prefix("Ableton Live ")?.strip_suffix(".app")?;
-            let version: u32 = rest.split_whitespace().next()?.parse().ok()?;
-            let edition = match rest.split_whitespace().nth(1) {
-                Some("Suite") => 3,
-                Some("Standard") => 2,
-                Some(_) => 1,
-                None => 0,
-            };
-            let library = entry.path().join("Contents/App-Resources/Core Library");
-            library.is_dir().then_some((version, edition, library))
-        })
-        .collect();
-    lives.sort();
-    lives.pop().map(|(_, _, library)| library)
+    vt_model::live::library().map(Path::to_path_buf)
 }
 
 /// The `Samples` folder of the Live that `default_library` finds, with its `Loops`, `One Shots`
@@ -538,7 +520,11 @@ fn read_pad(pad: Node, library: &Path, missing: &mut Vec<String>) -> Option<(i32
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .or_else(|| instrument_name(pad));
-    let text = |path: &Path| path.to_string_lossy().into_owned();
+    // Into the library songs name by `live:` paths, by its place there, so a kit plays with any
+    // Live; into another, such as one given to the command, where it is.
+    let text = |path: &Path| {
+        vt_model::live::store(path).unwrap_or_else(|| path.to_string_lossy().into_owned())
+    };
     let stem = main
         .path
         .file_stem()

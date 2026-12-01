@@ -547,10 +547,12 @@ impl App {
             },
             Outcome::Choose(pick) => {
                 let naming = self.overlays.explorer.naming.take();
+                let locating = self.overlays.explorer.locating.take();
                 self.overlays.picker = None;
                 self.modes.mode = self.mode_after_picker();
                 self.overlays.explorer.leave(&mut self.services);
                 self.overlays.explorer.naming = naming;
+                self.overlays.explorer.locating = locating;
                 self.choose(pick);
             }
             Outcome::Land { row, field } => {

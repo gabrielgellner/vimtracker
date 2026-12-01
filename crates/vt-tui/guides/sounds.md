@@ -625,7 +625,9 @@ it to list its own file, its variants and its velocity layers, softest first, an
 which can be chosen in its place. A sound whose file has gone is still listed, with a
 warning for its icon, and its preview says why.
 `library` is the `Samples` folder of the newest Live in `/Applications`, with its
-`Loops`, `One Shots` and `Multisamples`, which the imported kits play from.
+`Loops`, `One Shots` and `Multisamples`, which the imported kits play from. A file
+chosen from it joins the bank by its place in the library (see **Where its files
+are**).
 
 Moving onto a sample plays it through the current track, as an Elektron's or the M8's
 browser does, and `A` stops that or starts it again. Beside the list is its waveform,
@@ -776,6 +778,33 @@ another entry for its note, so one track can play a whole kit.
 
 Each entry keeps how it plays, its start, end, loop, gain, tune, slices and marks,
 whatever track plays it.
+
+### Where its files are
+
+An entry names its file relative to the project's folder if it's inside it, by its
+place in Ableton Live's Core Library if it's there, as
+`live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif`, and by its full path
+otherwise. A file in Live's library is found in the newest Live in `/Applications`,
+whichever edition or version that is, so a song made with one Live plays with
+another, as Live's own sets do. `:w` to a new folder copies every file into its
+`samples` folder.
+
+A file that's gone when the song opens is looked for by what's in it in the project's
+`samples` folder, and found there if it's been moved or renamed. Otherwise the entry
+stays silent, the sample page says the file can't be found, and `:sample locate`
+points it at the file, as Live's File Manager's Locate does:
+
+| Command | Does |
+|---|---|
+| `:sample locate` | Choose the file this track's sample plays |
+| `:sample locate a.wav` | The same, typed |
+
+The explorer opens on the folder the file was in, with `Enter locate` in its hint.
+The entry keeps its name, slices, marks, points and everything else it had, and so
+does every other entry playing the same file, such as a kit's sound tuned twice, as
+one undo step. A file with other content than the one the entry was made from is
+taken too, as it may be the same sound saved again, and the status line warns that
+its slices and points may not fit it; `u` takes it back.
 
 ### Long samples and memory
 
@@ -1079,7 +1108,9 @@ A kit is a list of sounds to choose from, so it adds no tracks of its own. Use o
 with `:kit 909`, or choose it from `:kit`, then `:sample` on a track lists its
 sounds first, by label and name, under the kit's name. Choosing one puts it in the bank
 and on this track, and its label becomes the track's name.
-Paths are relative to the kit file, or absolute, or start with `~/`.
+Paths are relative to the kit file, or absolute, or start with `~/`, or name a place in
+Ableton Live's Core Library, as `live:Samples/One Shots/Drums/Kick/Kick 909.wav`, found
+in the newest Live in `/Applications`.
 
 Only `format_version`, `sounds`, and each sound's `path`, are needed. A kit's `name`
 is its file's name if it doesn't say, and a sound's is its file's. `source` and
@@ -1212,8 +1243,10 @@ vimtracker kits import-ableton
 ```
 
 It reads the newest Live in `/Applications` and writes into the first kit
-folder, under `Ableton`, a folder for each kind of rack. The kits point at
-Live's samples where they are, so nothing is copied. Each pad becomes a sound,
+folder, under `Ableton`, a folder for each kind of rack. The kits name Live's
+samples by their places in its library, as `live:Samples/...`, so nothing is
+copied and the kits play with whichever Live is installed, Suite or Standard,
+this version or the next. Each pad becomes a sound,
 named and labelled from its name and its sample, with its choke group, its
 level and tune, and the other tones and velocity layers it has. Pads that play
 a synth are left out. Run it again after Live updates: it replaces the kits it
@@ -1223,4 +1256,7 @@ the `Ableton` folder first. A library and a folder to write to can be given:
 ```
 vimtracker kits import-ableton "/path/to/Core Library" ~/kits/Live
 ```
+
+A library other than the newest Live's in `/Applications` is named by its full
+paths, as songs couldn't find it by its place.
 <!-- ANCHOR_END: rest -->

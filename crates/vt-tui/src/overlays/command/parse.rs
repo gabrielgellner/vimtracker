@@ -137,6 +137,9 @@ pub enum Line {
     Sample(Option<PathBuf>),
     /// Keep the current track's sample's edit as its file's default, in the defaults folder.
     SampleDefault,
+    /// Point the current track's sample at another file, keeping its edits: this one, or one
+    /// chosen in the explorer.
+    SampleLocate(Option<PathBuf>),
     /// Change where the sample this track plays starts, ends or loops, or how it plays.
     SampleChange(SampleChange),
     /// Slice the sample this track plays, or change how one of its slices plays, within a range of
@@ -323,8 +326,8 @@ pub enum SampleChange {
 }
 
 /// The words `:sample` takes to change the track's sample, rather than a file to load.
-pub(crate) const SAMPLE_WORDS: [&str; 10] = [
-    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps", "default",
+pub(crate) const SAMPLE_WORDS: [&str; 11] = [
+    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps", "default", "locate",
 ];
 
 /// The most bars `:sample bars` takes.
@@ -454,6 +457,10 @@ fn sample(argument: &str) -> Result<Line, LineError> {
     let word = words.next().unwrap_or("");
     if !SAMPLE_WORDS.contains(&word) {
         return Ok(Line::Sample(optional_path(argument)));
+    }
+    if word == "locate" {
+        let file = argument.trim_start().strip_prefix("locate").unwrap_or("");
+        return Ok(Line::SampleLocate(optional_path(file.trim())));
     }
     let rest: Vec<&str> = words.collect();
     if word == "default" {
@@ -1983,6 +1990,11 @@ mod tests {
             ("kit save", Err(LineError::KitSave)),
             ("kit! 909", Err(LineError::KitSave)),
             ("sample default", Ok(Line::SampleDefault)),
+            ("sample locate", Ok(Line::SampleLocate(None))),
+            (
+                "sample locate a b.wav",
+                Ok(Line::SampleLocate(Some("a b.wav".into()))),
+            ),
             ("sample default now", Err(LineError::SampleChange)),
             ("bank", Ok(Line::Bank)),
             ("bank clean", Ok(Line::BankClean)),
