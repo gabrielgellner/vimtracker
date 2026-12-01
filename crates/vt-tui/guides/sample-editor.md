@@ -244,6 +244,33 @@ Freezes can overlap: the newest is on top, and `g d` and `g x` find it first.
 `;` and the pads play the frozen sound once it's rendered; the waveform still
 draws the sample as it is.
 
+## Stretching and shifting
+
+`K` on the waveform lists `Stretch` and `Shift` after the settings, and choosing
+either opens a strip of both where the settings rows are, as `:stretch` and
+`:shift` with nothing after them do. The badge says `STRETCH`:
+
+| Setting | Is |
+|---|---|
+| `Stretch` | Its speed, same pitch: `off`, 0.250x to 4.000x, `tempo` |
+| `Shift` | Its pitch, same length, in semitones |
+| `Cents` | And in cents |
+| `Formant` | `kept` keeps a voice's formants as it shifts |
+| `Quality` | `Fast`, `Normal` or `High`: how carefully |
+
+`h` `l`, `=` `-` `+` `_`, `x` and `K` work as they do on the freeze's strip, `=`
+and `-` moving a speed a hundredth and `+` `_` a tenth. `tempo` is chosen from
+`K`'s list, which says the speed it plays at, and `=` or `-` from it start from
+that speed. `;` hears it from the cursor once it's rendered, `Enter` keeps it as
+one undo step, and `Esc` leaves it as it was. While the sample is stretched or
+shifted, the settings row says so in lavender.
+
+The waveform still draws the sample as it is, and every point stays where it is
+on it: a stretch moves them with the sound when it plays, so the slices play the
+same hits, and the green playhead follows the stretched sound across the
+unstretched waveform. See **Stretching and shifting** in the sounds guide for
+the commands and how `tempo` follows the song.
+
 When the pieces are right, `:bake` writes what the sample plays into one new file
 in `samples/`, with a cue at each slice, and the sample plays that, its points on
 the same sounds; `u` brings the pieces back, and the file stays. `:resample` does
@@ -329,6 +356,7 @@ under it says what the keys do there until something else is said.
 | `PADS` | `i`'s pads: `h` `j` `k` play slices, not move | `Esc` |
 | `SETTINGS` | `K`'s focus: `h` `l` go along the settings | `Esc` |
 | `FREEZE` | `!`'s strip: `h` `l` go along the freeze's settings | `Enter` or `Esc` |
+| `STRETCH` | The stretch's strip: `h` `l` go along its settings | `Enter` or `Esc` |
 | `VISUAL` | `v`'s selection | `v` or `Esc` |
 | `V-SLICE` | `V`'s selection of whole slices | `V` or `Esc` |
 

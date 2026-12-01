@@ -654,6 +654,8 @@ impl App {
             // A freeze `;` asked to hear before its render was in plays once it is.
             self.sample_page
                 .hear_freeze_when_in(&shown, &mut self.services);
+            self.sample_page
+                .hear_stretch_when_in(&shown, &mut self.services);
         }
     }
 }

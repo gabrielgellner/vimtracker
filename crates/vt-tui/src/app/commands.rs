@@ -99,6 +99,48 @@ impl App {
                 Err(why) => self.services.status = why,
             },
             Line::Unfreeze => self.services.unfreeze_sample(),
+            // With nothing after it, the strip of the stretch and shift on the sample page.
+            Line::Stretch(None) | Line::Shift(None) => {
+                use crate::pages::sample::stretching::StretchField;
+                let field = match line {
+                    Line::Shift(_) => StretchField::Shift,
+                    _ => StretchField::Stretch,
+                };
+                if self.modes.view != View::Sample {
+                    self.services.status = format!(
+                        ":{} with nothing after it opens its strip on the sample page, Space 0; \
+                         :stretch 0.8 or :shift -5 set it from anywhere",
+                        field.name().to_lowercase()
+                    );
+                } else {
+                    match self.sample_page_here() {
+                        Ok(shown) => {
+                            self.sample_page
+                                .open_stretch(field, &shown, &mut self.services)
+                        }
+                        Err(why) => self.services.status = why,
+                    }
+                }
+            }
+            Line::Stretch(Some(stretch)) => self.services.stretch_sample(|spec| {
+                if let Some(to) = stretch.to {
+                    spec.to = to;
+                }
+                if let Some(quality) = stretch.quality {
+                    spec.quality = quality;
+                }
+            }),
+            Line::Shift(Some(shift)) => self.services.stretch_sample(|spec| {
+                if let Some((semitones, cents)) = shift.pitch {
+                    (spec.semitones, spec.cents) = (semitones, cents);
+                }
+                if let Some(formant) = shift.formant {
+                    spec.formant = formant;
+                }
+                if let Some(quality) = shift.quality {
+                    spec.quality = quality;
+                }
+            }),
             line @ (Line::Resample { .. }
             | Line::Bake
             | Line::Export { .. }

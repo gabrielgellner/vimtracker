@@ -173,6 +173,13 @@ pub enum Pick {
         reach: crate::pages::sample::cutting::Reach,
         choice: crate::pages::sample::freezing::ChainChoice,
     },
+    /// Open the sample page's strip of its stretch and shift, on one of its settings.
+    StretchStrip(crate::pages::sample::stretching::StretchField),
+    /// A value for a setting on the stretch's strip.
+    StretchValue {
+        field: crate::pages::sample::stretching::StretchField,
+        value: i32,
+    },
     /// Go to this track.
     Track(usize),
     /// One of the choices of a setting the track page describes, for a track, by its place in

@@ -437,6 +437,18 @@ impl App {
                         .pick_chain(region, reach, choice, &shown, &mut self.services);
                 }
             }
+            Pick::StretchStrip(field) => {
+                if let Ok(shown) = self.sample_page_here() {
+                    self.sample_page
+                        .open_stretch(field, &shown, &mut self.services);
+                }
+            }
+            Pick::StretchValue { field, value } => {
+                if let Ok(shown) = self.sample_page_here() {
+                    self.sample_page
+                        .pick_stretch_value(field, value, &shown, &mut self.services);
+                }
+            }
             Pick::Tuning { control, value } => set_tuning(&mut self.services, control, value),
             Pick::Track(track) => self.go_to_track(track),
             Pick::Audio(choice) => self.audio_page.choose(choice),

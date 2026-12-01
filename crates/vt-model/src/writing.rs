@@ -150,14 +150,6 @@ pub fn write_new(folder: &Path, stem: &str, bytes: &[u8]) -> Result<NewFile, Pro
     unreachable!("a name is always found")
 }
 
-/// Where a point of the entry lands after its recipe: each step in turn.
-pub fn through_recipe(recipe: &Recipe, frame: u64) -> u64 {
-    recipe
-        .steps
-        .iter()
-        .fold(frame, |frame, step| step.map_point(frame))
-}
-
 /// Points with every place moved by `point` and every length, a loop's crossfade and each slice's
 /// fades, by `length`.
 pub fn mapped_points(
@@ -184,17 +176,26 @@ pub fn mapped_points(
 
 /// An entry's edit as it plays from one file of the sound it played, at the program's rate, as
 /// `:bake` and `:resample` leave it: the file alone, with no recipe, and every point and fade
-/// moved through the recipe and from its first file's rate, `rates`, to the program's, as the pool
-/// found them, so it plays the same frames. Normalising is from its file's peak, which isn't the
-/// render's, so a gain of `peak`'s in its place keeps the level it had.
+/// moved from its first file's frames to the sound's, by the rates the pool holds that sound at,
+/// `rates`, which take in a recipe's stretch, so it plays the same frames. A stretch `scale` times
+/// as long leaves it at a tempo `scale` times slower than the one it says it was made at.
+/// Normalising is from its file's peak, which isn't the render's, so a gain of `peak`'s in its
+/// place keeps the level it had.
 pub fn baked_edit(
     edit: &SampleEdit,
     rates: Rates,
+    scale: f64,
     source: Source,
     normalize_peak: Option<f32>,
 ) -> SampleEdit {
-    let point = |frame: u64| rates.loaded_frame(through_recipe(&edit.recipe, frame));
+    let point = |frame: u64| rates.loaded_frame(frame);
     let length = |frames: u64| rates.loaded_frame(frames);
+    let mut hints = edit.hints;
+    hints.millibpm = hints.millibpm.map(|own| {
+        (f64::from(own) / scale)
+            .round()
+            .clamp(1.0, f64::from(u32::MAX)) as u32
+    });
     let mut play = edit.play;
     play.fade_in = length(u64::from(play.fade_in)).min(u64::from(u32::MAX)) as u32;
     play.fade_out = length(u64::from(play.fade_out)).min(u64::from(u32::MAX)) as u32;
@@ -206,7 +207,7 @@ pub fn baked_edit(
         timeline: Timeline::of(source),
         points: mapped_points(&edit.points, point, length),
         play,
-        hints: edit.hints,
+        hints,
         recipe: Recipe::default(),
     }
 }
@@ -462,7 +463,7 @@ mod tests {
             path: "samples/a-1.wav".to_owned(),
             hash: ContentHash(2),
         };
-        let baked = baked_edit(&entry.edit, rates, source.clone(), Some(0.5));
+        let baked = baked_edit(&entry.edit, rates, 1.0, source.clone(), Some(0.5));
         assert_eq!(baked.timeline, Timeline::of(source));
         assert!(baked.recipe.is_empty());
         let starts: Vec<u64> = baked

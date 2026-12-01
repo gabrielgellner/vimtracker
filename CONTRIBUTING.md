@@ -176,6 +176,10 @@ golden hears is pinned the same way, with a comment saying which goldens (decisi
 also holds what those crates bring in, such as `rustfft` under `realfft`, which `cargo update`
 moves, so run the tests after one.
 
+Signalsmith Stretch, behind the recipes' stretch and shift, is C++ kept in `crates/vt-stretch/cpp`
+as its releases have it, pinned by their tags rather than by a crate: a new release replaces the
+headers, renders the listening set again and bumps `RENDER_VERSION` (decision 506).
+
 Randomness comes from `vt_model::random`, never from a crate such as `rand` or a generator
 written out in place: a saved seed must play the same notes in every later version, and a crate
 may change its values in a release. The module has SplitMix64, three LCGs, PCG32 and xorshift32,

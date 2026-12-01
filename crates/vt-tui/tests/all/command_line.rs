@@ -87,16 +87,17 @@ fn several_matches_list_above_the_command_line_and_ctrl_n_moves_through_them() {
         menu(&app),
         (
             [
-                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed", "snap"
+                "sample", "slice", "stretch", "shift", "set", "scale", "swing", "speed", "solo",
+                "seed", "snap"
             ]
             .map(String::from)
             .to_vec(),
             "sample".to_owned()
         )
     );
-    keys(&mut app, "^n");
-    keys(&mut app, "^n");
-    keys(&mut app, "^n");
+    for _ in 0..5 {
+        keys(&mut app, "^n");
+    }
     assert_eq!(menu(&app).1, "scale");
     keys(&mut app, "^p");
     assert_eq!(menu(&app).1, "set");

@@ -22,13 +22,16 @@ use crate::pages::Ctx;
 use crate::pages::sample::freezing::{FreezeStrip, StripField};
 use crate::pages::sample::placing::{Edge, Point};
 use crate::pages::sample::settings::SampleSetting;
+use crate::pages::sample::stretching::{StretchField, StretchStrip};
 use crate::pages::sample::wave::{
     END_COLOR, LOOP_COLOR, MARK_COLOR, POINT_PIXELS, SLICE_COLOR, SLICE_PIXELS, START_COLOR,
 };
 use crate::pages::sample::{SamplePage, Shown};
+use crate::services::rendering::stretch_said;
 use crate::widgets::param::{Face, ParamCell, ParamState, Tone};
 use crate::widgets::setting::{CellLook, Focus};
 use crate::widgets::theme;
+use vt_model::recipe::{Fit, StretchSpec};
 
 /// The waveform's rows: 14 for each channel of a stereo sample, left above right, or 28 for a
 /// mono one.
@@ -292,7 +295,7 @@ pub(crate) fn draw(
         columns: start..end,
         rows,
         marks: marks(&shown),
-        playheads: state.playheads(&shown, ctx.playheads()),
+        playheads: state.playheads(&shown, ctx.playheads(), ctx.playing_rates(shown.number)),
     })
 }
 
@@ -355,7 +358,7 @@ fn draw_whole(buffer: &mut Buffer, page: Rect, state: &SamplePage, ctx: &Ctx, sh
             Vec::new()
         } else {
             state
-                .playheads(shown, ctx.playheads())
+                .playheads(shown, ctx.playheads(), ctx.playing_rates(shown.number))
                 .into_iter()
                 .filter_map(|frame| state.on_screen_column(frame))
                 .collect()
@@ -397,14 +400,18 @@ fn draw_whole(buffer: &mut Buffer, page: Rect, state: &SamplePage, ctx: &Ctx, sh
             buffer[(MARGIN + column as u16, y)].set_bg(theme::SURFACE0);
         }
     }
-    // A freeze's strip, while it's open, in place of the settings rows.
-    match &state.freeze {
-        Some(strip) => {
+    // A freeze's strip, or the stretch's, while it's open, in place of the settings rows.
+    match (&state.freeze, &state.stretch) {
+        (Some(strip), _) => {
             let width = usize::from(page.width - 2 * MARGIN);
             strip_heading(strip, ctx, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
             strip_fields(strip, width).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
         }
-        None => {
+        (None, Some(strip)) => {
+            stretch_heading(strip, ctx, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
+            stretch_fields(strip, ctx, shown).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
+        }
+        (None, None) => {
             settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 2), buffer);
             slice_settings(state, shown).render(row(WAVE_TOP + WAVE_ROWS + 3), buffer);
         }
@@ -446,7 +453,14 @@ fn columns_over(state: &SamplePage, frames: std::ops::Range<u64>) -> std::ops::R
 fn ruler_backgrounds(state: &SamplePage, shown: &Shown) -> Vec<Option<Color>> {
     let mut backgrounds = vec![None; state.columns];
     let whole = 0..shown.length();
-    for step in &shown.entry.edit.recipe.steps {
+    for step in shown
+        .entry
+        .edit
+        .recipe
+        .steps
+        .iter()
+        .filter(|step| step.is_freeze())
+    {
         // An effect turned round has its tail before the region, over the frames it swells into.
         let frames = step.marked(shown.length(), shown.rate());
         for at in columns_over(state, frames) {
@@ -494,6 +508,57 @@ fn strip_heading(strip: &FreezeStrip, ctx: &Ctx, shown: &Shown) -> Line<'static>
     spans.push(Span::styled(state, theme::dim()));
     Line::from(spans)
 }
+
+/// The stretch's strip's first row: what it does, and whether its render is in.
+fn stretch_heading(strip: &StretchStrip, ctx: &Ctx, shown: &Shown) -> Line<'static> {
+    let fit = Fit::of(
+        &shown.entry.edit,
+        ctx.song().millibpm,
+        shown.rate(),
+        shown.length(),
+    );
+    let mut spans = vec![
+        Span::styled("Stretch", Style::new().fg(STRETCH_COLOR)),
+        Span::raw(format!(
+            "   {}",
+            stretch_said(&strip.spec, &fit, ctx.song().millibpm)
+        )),
+    ];
+    let state = match ctx.rendered(shown.number, &strip.entry(shown)) {
+        Some(false) => format!("   {} rendering", crate::widgets::glyphs::WAITING),
+        _ => "   rendered: ; hears it, Enter keeps it".to_owned(),
+    };
+    spans.push(Span::styled(state, theme::dim()));
+    Line::from(spans)
+}
+
+/// The stretch's strip's second row: its settings, the focused one in the cursor's colours.
+fn stretch_fields(strip: &StretchStrip, ctx: &Ctx, shown: &Shown) -> Line<'static> {
+    let fit = Fit::of(
+        &shown.entry.edit,
+        ctx.song().millibpm,
+        shown.rate(),
+        shown.length(),
+    );
+    let focused = strip.focused();
+    let mut spans = Vec::new();
+    for field in StretchField::ALL {
+        let (name, value) = strip.field_text(field, Some(&fit));
+        spans.push(Span::raw(format!("{name} ")));
+        let style = if field == focused {
+            theme::cursor(Mode::Normal)
+        } else {
+            Style::new()
+        };
+        spans.push(Span::styled(value, style));
+        spans.push(Span::raw("   "));
+    }
+    Line::from(spans)
+}
+
+/// What marks a stretch and a shift, on its strip and the settings row: a colour nothing else on
+/// the page has, as freezing has ice's.
+pub const STRETCH_COLOR: Color = theme::LAVENDER;
 
 /// The strip's second row: `Reverse`, `Tail` and each effect's settings, the focused one in the
 /// cursor's colours, as far along as the focus is.
@@ -758,6 +823,27 @@ fn settings(state: &SamplePage, shown: &Shown) -> Line<'static> {
     spans.extend(setting_value(state, shown, SampleSetting::Steps));
     spans.push(Span::raw("   Warp "));
     spans.extend(setting_value(state, shown, SampleSetting::Warp));
+    // The stretch and shift, where the sample has them, as `K` lists them.
+    let strip = StretchStrip {
+        number: shown.number,
+        spec: StretchSpec::of(&shown.entry.edit.recipe),
+        focus: 0,
+        hear_when_in: false,
+    };
+    let shown_fields = [
+        (StretchField::Stretch, strip.spec.stretches()),
+        (StretchField::Shift, strip.spec.shifts()),
+    ];
+    for (field, has) in shown_fields {
+        if has {
+            let (name, value) = strip.field_text(field, None);
+            spans.push(Span::styled(
+                format!("   {name} "),
+                Style::new().fg(STRETCH_COLOR),
+            ));
+            spans.push(Span::raw(value));
+        }
+    }
     Line::from(spans)
 }
 

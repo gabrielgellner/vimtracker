@@ -1683,7 +1683,7 @@ fn semicolon_plays_the_slice_under_the_cursor_and_its_playhead_follows() {
     let shown = app.sample_shown().unwrap();
     assert_eq!(
         app.sample_page
-            .playheads(&shown, &app.services.reported.playheads),
+            .playheads(&shown, &app.services.reported.playheads, None),
         [QUARTERS[2] + 1000]
     );
     // A tap plays to the slice's end, and no further.
@@ -1697,7 +1697,7 @@ fn semicolon_plays_the_slice_under_the_cursor_and_its_playhead_follows() {
     assert!(heads(&realtime).is_empty(), "it ends with the slice");
     assert!(
         app.sample_page
-            .playheads(&shown, &app.services.reported.playheads)
+            .playheads(&shown, &app.services.reported.playheads, None)
             .is_empty()
     );
 }
@@ -2449,7 +2449,7 @@ fn semicolon_and_space_c_are_heard_from_a_file_loaded_at_another_rate() {
         let shown = app.sample_shown().unwrap();
         assert!(
             !app.sample_page
-                .playheads(&shown, &app.services.reported.playheads)
+                .playheads(&shown, &app.services.reported.playheads, None)
                 .is_empty(),
             "{audition}'s playhead"
         );

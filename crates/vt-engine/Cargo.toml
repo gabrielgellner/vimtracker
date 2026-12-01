@@ -18,3 +18,5 @@ thiserror.workspace = true
 wide.workspace = true
 # The FFT of `Clouds`' spectral mode.
 realfft.workspace = true
+# Signalsmith Stretch, for the recipes' stretch and shift.
+vt-stretch.workspace = true

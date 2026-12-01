@@ -42,6 +42,10 @@ pub struct Playable {
     pub render: Option<RenderKey>,
     /// Whether its recipe's render isn't in yet, so it plays its previous render or its dry sound.
     pub pending: bool,
+    /// How many times as long as its dry sound what it plays is, as a recipe's stretch made it:
+    /// its points are scaled by it, through its render's rates, and so is the tempo it says it
+    /// was made at.
+    pub scale: f64,
 }
 
 /// A stretch of a sample and how it plays, in the pool's frames, at the program's rate.
@@ -128,8 +132,9 @@ impl Playable {
 
     /// The same for an entry whose recipe renders under `key`: its render if it's in the pool,
     /// and if not, the render it played before, `previous`, if that's still there, or else its
-    /// dry sound, saying it's pending. Freeze keeps every point where it was, so they're found in
-    /// a render as in the file, and the render's tail plays on past the file's end.
+    /// dry sound, saying it's pending. Freeze and shift keep every point where it was, so they're
+    /// found in a render as in the file, and a freeze's tail plays on past the file's end. A
+    /// stretch scales them all, through the render's rates, so they land on the same sounds.
     pub fn rendered(
         entry: &BankEntry,
         samples: &SamplePool,
@@ -179,7 +184,18 @@ impl Playable {
             .length_steps()
             .filter(|_| end > start)
             .map(|steps| (end - start) as f64 / f64::from(steps.max(1)));
-        let own_millibpm = entry.edit.hints.millibpm.filter(|_| step_frames.is_none());
+        let scale = samples.scale(sample);
+        // A stretched render is at another tempo than the one its file was made at.
+        let own_millibpm = entry
+            .edit
+            .hints
+            .millibpm
+            .filter(|_| step_frames.is_none())
+            .map(|own| {
+                (f64::from(own) / scale)
+                    .round()
+                    .clamp(1.0, f64::from(u32::MAX)) as u32
+            });
         let beats = play.warp == Warp::Beats;
         let span = |from: u64, to: u64, over: &SliceParams, sliced: bool| {
             let play: PlayParams = over.over(play);
@@ -247,6 +263,7 @@ impl Playable {
             beats,
             render,
             pending,
+            scale,
         })
     }
 

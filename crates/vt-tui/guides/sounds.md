@@ -755,8 +755,9 @@ the tempo has, as Ableton's Re-Pitch takes no transpose. With `Beats`, each
 slice, or each sound its `Sens` finds if it has no slices, starts when its time
 comes at the tempo and plays as recorded, its note and tune moving its pitch: a
 slice the next one's start comes before is cut short with a fade, and one that
-ends first leaves a gap, as Ableton's Beats does. It's the cleanest for drums;
-stretching that keeps the pitch comes later.
+ends first leaves a gap, as Ableton's Beats does. It's the cleanest for drums.
+To keep the pitch and change the length, as Ableton's Complex does, stretch the
+sample to the tempo: see **Stretching and shifting** below.
 
 A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
@@ -955,6 +956,52 @@ for every sample (see **Long samples and memory** below), and on disk up to
 (`$XDG_CACHE_HOME/vimtracker/renders` if that's set). The song's own are always
 kept in memory, so undo, redo and opening the song again find them without
 rendering. They're never saved with the song.
+
+## Stretching and shifting
+
+A stretch plays the sample faster or slower at the same pitch, and a shift moves
+its pitch at the same length, both with Signalsmith Stretch, a spectral
+stretcher good on chords, pads and voices, as Ableton's Complex is. Like a
+freeze, nothing is written: the sample keeps the stretch and shift as settings,
+and the sound is rendered in the background into the render cache. While it
+renders, the sample plays as it did before.
+
+| Command | Does |
+|---|---|
+| `:stretch 0.8` | 0.8 of its speed, longer, at the same pitch |
+| `:stretch 1.25x` | Faster and shorter, at the same pitch |
+| `:stretch tempo` | Fit it to the song's tempo, by its `Steps` |
+| `:stretch off` | Play at its own speed again |
+| `:shift -5` | Five semitones down, at the same length |
+| `:shift +7 10c` | Seven up and 10 cents |
+| `:shift -5 formant` | Down, keeping a voice's formants |
+| `:shift off` | At its own pitch again |
+
+Either takes `fast`, `normal` or `high` too, alone to change only that, how
+carefully it's stretched:
+`normal` to start with, `high` for twice as many windows over the sound and twice
+the time to render, and `fast` for fewer. Speeds go from 0.25 to 4, and shifts
+two octaves either way and 50 cents. On the sample page, `:stretch` and `:shift`
+with nothing after them open the strip of both: see **Stretching and shifting**
+in the sample editor guide.
+
+A stretch moves every point with the sound: the start, the end, the loop, every
+slice and so every mark land on the same sounds, so a step's `SLI` still plays
+the same hit. A shift moves none. The page still draws and edits the sample as
+it was, and the points are where they were on it.
+
+`:stretch tempo` needs the sample to say how long it is, `:sample bars 1` or
+`Steps` on the sample page, or to bring its tempo, as an Octatrack file does, and
+it renders again whenever the tempo changes, playing the last render meanwhile, so
+a loop drifts only until its new render lands. `u` back to the tempo before finds
+that render at once. A stretch by a speed, or a shift, keeps its render through
+a tempo change. With `Play`'s `Tempo` as well, a loop fitted to the tempo already
+lasts its steps and plays at its own speed.
+
+A stretch is the first step of the sample's recipe and a shift the second, before
+any freeze, so a freeze's region is found where the stretch moved it, and
+`:unfreeze` leaves the stretch and shift. `:bake` writes the stretched sound into
+a file, its points moved with it.
 
 ## Resampling, baking and exporting
 
