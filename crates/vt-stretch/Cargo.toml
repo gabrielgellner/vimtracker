@@ -1,6 +1,6 @@
 [package]
 name = "vt-stretch"
-description = "Signalsmith Stretch for vimtracker's offline time-stretch and pitch shift, built from its C++ headers"
+description = "Signalsmith Stretch for vimtracker's time-stretch and pitch shift, offline and live, built from its C++ headers"
 version.workspace = true
 edition.workspace = true
 # Ours is GPL, as the workspace is; the vendored headers in `cpp/` are MIT, with their licences.

@@ -108,6 +108,9 @@ pub struct Span {
     /// Whether its pitch and its speed are apart, its warp `Stretch`, so a voice stretches it live:
     /// its note moves its pitch and keeps its length, and `Tempo` its speed and keeps its pitch.
     pub stretch: bool,
+    /// Whether it's stretched spectrally, its warp `Spectral`, rather than in the time domain: its
+    /// pitch and speed are apart as with `stretch`, which is set too.
+    pub spectral: bool,
 }
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
@@ -136,6 +139,7 @@ impl Span {
             own_millibpm: None,
             beats: false,
             stretch: false,
+            spectral: false,
         }
     }
 
@@ -230,7 +234,8 @@ impl Playable {
                     .clamp(1.0, f64::from(u32::MAX)) as u32
             });
         let beats = play.warp == Warp::Beats;
-        let stretch = play.warp == Warp::Stretch;
+        let spectral = play.warp == Warp::Spectral;
+        let stretch = play.warp == Warp::Stretch || spectral;
         let span = |from: u64, to: u64, over: &SliceParams, sliced: bool| {
             let play: PlayParams = over.over(play);
             Span {
@@ -250,6 +255,7 @@ impl Playable {
                 own_millibpm,
                 beats,
                 stretch,
+                spectral,
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {
@@ -378,13 +384,14 @@ pub fn onset_analysis<'a>(
     samples.analysis(entry.played()?.hash)
 }
 
-/// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, if it's
-/// in. A [`Playable`] worked out before it came in is out of date once it has.
+/// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, or under
+/// `Spectral`, which falls back on it, if it's in. A [`Playable`] worked out before it came in is
+/// out of date once it has.
 pub fn stretch_analysis<'a>(
     entry: &BankEntry,
     samples: &'a SamplePool,
 ) -> Option<&'a Arc<crate::analysis::Analysis>> {
-    if entry.edit.play.warp != Warp::Stretch {
+    if !matches!(entry.edit.play.warp, Warp::Stretch | Warp::Spectral) {
         return None;
     }
     samples.analysis(entry.played()?.hash)

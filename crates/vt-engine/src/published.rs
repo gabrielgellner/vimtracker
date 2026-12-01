@@ -18,6 +18,7 @@ use vt_model::step::{FxCommand, most_nudge};
 
 use crate::gens::{GenScratch, Unders, Wait, waits};
 use crate::looper::PlayLoop;
+use crate::reader::SpectralPool;
 
 /// Each bank number's entry, `00` to `FF`, worked out on the edit thread so the callback only has
 /// to look it up, if it has one and its file loaded.
@@ -103,18 +104,51 @@ struct TrackRows {
 /// coming back, it's the version the engine was playing, with what they rendered into then, both to
 /// be dropped on the edit thread. It moves through the queues whole, so the callback takes the
 /// scratch without a lock.
+///
+/// The first version with an entry at the `Spectral` warp brings the engine its pool of spectral
+/// stretchers, made here, which it keeps from then on; one it doesn't need goes back with the old
+/// version.
 #[derive(Debug)]
 pub struct Handover {
     pub version: Arc<Published>,
     pub(crate) scratch: GenScratch,
+    pub(crate) spectral: Option<Box<SpectralPool>>,
 }
 
 impl Handover {
     /// Make room for a version's generators, here rather than in the callback.
     pub fn new(version: Arc<Published>) -> Self {
         let scratch = GenScratch::for_song(&version.song, &version.waits);
-        Self { version, scratch }
+        Self {
+            version,
+            scratch,
+            spectral: None,
+        }
     }
+
+    /// The same, with the pool of spectral stretchers at the program's rate, if the version
+    /// stretches spectrally.
+    pub(crate) fn with_spectral(version: Arc<Published>, rate: u32) -> Self {
+        let spectral = spectral_pool(&version.song, rate);
+        Self {
+            spectral,
+            ..Self::new(version)
+        }
+    }
+}
+
+/// Whether any of a song's entries is stretched spectrally live, under the `Spectral` warp.
+pub(crate) fn stretches_spectrally(song: &Song) -> bool {
+    song.bank
+        .iter()
+        .any(|(_, entry)| entry.edit.play.warp == vt_model::bank::Warp::Spectral)
+}
+
+/// The pool of spectral stretchers a song needs at a rate, made here, if it needs one.
+pub(crate) fn spectral_pool(song: &Song, rate: u32) -> Option<Box<SpectralPool>> {
+    stretches_spectrally(song)
+        .then(|| SpectralPool::new(rate).map(Box::new))
+        .flatten()
 }
 
 /// The group tracks whose macros hold settings on the tracks of their group, and those tracks,

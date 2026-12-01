@@ -1,6 +1,7 @@
-//! The live stretcher (#285): with the `Stretch` warp, a sample's pitch and speed are apart, so a
-//! transpose keeps its length and `Play`'s `Tempo` keeps its pitch, stretched per voice by the
-//! Deluge's time-domain stretcher. Linked, with the other warps, it plays as it always has.
+//! The live stretchers (#285, #290): with the `Stretch` warp, a sample's pitch and speed are
+//! apart, so a transpose keeps its length and `Play`'s `Tempo` keeps its pitch, stretched per voice
+//! by the Deluge's time-domain stretcher, and with `Spectral` the same, by Signalsmith Stretch.
+//! Linked, with the other warps, it plays as it always has.
 
 use std::sync::Arc;
 
@@ -135,6 +136,9 @@ fn sounds_for(engine: &mut Engine) -> usize {
     played
 }
 
+/// The warps that keep pitch and speed apart.
+const APART: [Warp; 2] = [Warp::Stretch, Warp::Spectral];
+
 /// The note `semitones` from `C-3`.
 fn note(semitones: i32) -> String {
     const NAMES: [&str; 12] = [
@@ -146,20 +150,22 @@ fn note(semitones: i32) -> String {
 
 #[test]
 fn independent_transposes_from_an_octave_down_to_an_octave_up_keep_the_length() {
-    for semitones in -12..=12 {
-        let mut engine = engine(song(
-            "hits",
-            Warp::Stretch,
-            PlayMode::OneShot,
-            &note(semitones),
-            120_000,
-        ));
-        let lasts = sounds_for(&mut engine);
-        // Within a grain's shortest at the tables' rate, and a declick past the end.
-        assert!(
-            (LENGTH..LENGTH + 700).contains(&lasts),
-            "{semitones}: {lasts} frames"
-        );
+    for warp in APART {
+        for semitones in -12..=12 {
+            let mut engine = engine(song(
+                "hits",
+                warp,
+                PlayMode::OneShot,
+                &note(semitones),
+                120_000,
+            ));
+            let lasts = sounds_for(&mut engine);
+            // Within a grain's shortest at the tables' rate, and a declick past the end.
+            assert!(
+                (LENGTH..LENGTH + 700).contains(&lasts),
+                "{warp:?} {semitones}: {lasts} frames"
+            );
+        }
     }
 }
 
@@ -193,24 +199,26 @@ fn crossings(samples: &[f32]) -> usize {
 
 #[test]
 fn a_stretched_tone_moves_its_pitch_and_keeps_its_length() {
-    for semitones in [-12, -5, 7, 12] {
-        let mut engine = engine(song(
-            "tone",
-            Warp::Stretch,
-            PlayMode::OneShot,
-            &note(semitones),
-            120_000,
-        ));
-        let out = run(&mut engine, LENGTH);
-        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
-        // The middle half second, away from the ends.
-        let found = crossings(&left[LENGTH / 4..LENGTH * 3 / 4]) as f64 * 2.0;
-        let expected = TONE * 2_f64.powf(f64::from(semitones) / 12.0);
-        assert!(
-            (found / expected - 1.0).abs() < 0.01,
-            "{semitones}: {found} Hz, not {expected}"
-        );
-        assert!(left[LENGTH * 3 / 4..].iter().any(|level| level.abs() > 0.1));
+    for warp in APART {
+        for semitones in [-12, -5, 7, 12] {
+            let mut engine = engine(song(
+                "tone",
+                warp,
+                PlayMode::OneShot,
+                &note(semitones),
+                120_000,
+            ));
+            let out = run(&mut engine, LENGTH);
+            let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+            // The middle half second, away from the ends.
+            let found = crossings(&left[LENGTH / 4..LENGTH * 3 / 4]) as f64 * 2.0;
+            let expected = TONE * 2_f64.powf(f64::from(semitones) / 12.0);
+            assert!(
+                (found / expected - 1.0).abs() < 0.01,
+                "{warp:?} {semitones}: {found} Hz, not {expected}"
+            );
+            assert!(left[LENGTH * 3 / 4..].iter().any(|level| level.abs() > 0.1));
+        }
     }
 }
 
@@ -222,43 +230,88 @@ fn step_frames(millibpm: u32) -> f64 {
 
 #[test]
 fn under_tempo_it_follows_the_tempo_and_keeps_its_pitch() {
-    for millibpm in [90_000, 150_000] {
-        let mut engine = engine(song(
-            "tone",
-            Warp::Stretch,
-            PlayMode::Tempo,
-            "C-3",
-            millibpm,
-        ));
+    for (warp, millibpm) in APART
+        .into_iter()
+        .flat_map(|warp| [(warp, 90_000), (warp, 150_000)])
+    {
+        let mut engine = engine(song("tone", warp, PlayMode::Tempo, "C-3", millibpm));
         let lasts = 8.0 * step_frames(millibpm);
         let out = run(&mut engine, (lasts * 0.5) as usize);
         let found = engine.playheads(0)[0].expect("it plays").frame as f64;
         assert!(
             (found - LENGTH as f64 * 0.5).abs() < 2.0,
-            "{millibpm}: at {found}"
+            "{warp:?} {millibpm}: at {found}"
         );
         let left: Vec<f32> = out.iter().step_by(2).copied().collect();
         let quarter = left.len() / 4;
         let hertz =
             crossings(&left[quarter..quarter * 3]) as f64 * f64::from(RATE) / (quarter * 2) as f64;
-        assert!((hertz / TONE - 1.0).abs() < 0.01, "{millibpm}: {hertz} Hz");
+        assert!(
+            (hertz / TONE - 1.0).abs() < 0.01,
+            "{warp:?} {millibpm}: {hertz} Hz"
+        );
     }
 }
 
 #[test]
 fn a_transpose_under_tempo_moves_only_its_pitch() {
-    let mut engine = engine(song("tone", Warp::Stretch, PlayMode::Tempo, "G-3", 120_000));
-    let out = run(&mut engine, LENGTH / 2);
-    assert!((engine.playheads(0)[0].unwrap().frame as i64 - LENGTH as i64 / 2).abs() <= 1);
-    let left: Vec<f32> = out.iter().step_by(2).copied().collect();
-    let hertz = crossings(&left[LENGTH / 8..LENGTH * 3 / 8]) as f64 * 4.0;
-    let expected = TONE * 2_f64.powf(7.0 / 12.0);
-    assert!((hertz / expected - 1.0).abs() < 0.01, "{hertz} Hz");
+    for warp in APART {
+        let mut engine = engine(song("tone", warp, PlayMode::Tempo, "G-3", 120_000));
+        let out = run(&mut engine, LENGTH / 2);
+        assert!((engine.playheads(0)[0].unwrap().frame as i64 - LENGTH as i64 / 2).abs() <= 1);
+        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+        let hertz = crossings(&left[LENGTH / 8..LENGTH * 3 / 8]) as f64 * 4.0;
+        let expected = TONE * 2_f64.powf(7.0 / 12.0);
+        assert!(
+            (hertz / expected - 1.0).abs() < 0.01,
+            "{warp:?}: {hertz} Hz"
+        );
+    }
 }
 
-/// A song stretching hits on several notes, a step apart, round a loop.
-fn busy(file: &str) -> Song {
-    let mut song = song(file, Warp::Stretch, PlayMode::Loop, "C-3", 132_000);
+/// The first frame from `from` on where the left channel rises past a level.
+fn rises_at(out: &[f32], from: usize, level: f32) -> Option<usize> {
+    out.iter()
+        .step_by(2)
+        .skip(from)
+        .position(|found| found.abs() > level)
+        .map(|at| at + from)
+}
+
+#[test]
+fn a_spectral_note_starts_on_time_and_keeps_its_hits_in_time() {
+    // At 60 BPM the second of hits lasts two seconds, each hit half a second after the last.
+    let mut engine = engine(song("hits", Warp::Spectral, PlayMode::Tempo, "C-3", 60_000));
+    let out = run(&mut engine, LENGTH * 2);
+    let peak = peak(&out);
+    let dry = run(
+        &mut self::engine(song(
+            "hits",
+            Warp::Repitch,
+            PlayMode::OneShot,
+            "C-3",
+            60_000,
+        )),
+        LENGTH / 8,
+    );
+    let first = rises_at(&out, 0, peak * 0.1).unwrap();
+    let dry_first = rises_at(&dry, 0, peak * 0.1).unwrap();
+    // Within a millisecond of where the sound itself rises there.
+    assert!(
+        first.abs_diff(dry_first) < 48,
+        "the first hit at {first}, not {dry_first}"
+    );
+    for hit in 1..4 {
+        let due = hit * LENGTH / 2;
+        let heard = rises_at(&out, due - LENGTH / 8, peak * 0.3).unwrap();
+        // Within 5 ms: a window smears a hit's attack a little either way.
+        assert!(heard.abs_diff(due) < 240, "hit {hit} at {heard}, due {due}");
+    }
+}
+
+/// A song stretching a sound with a warp on several notes, a step apart, round a loop.
+fn busy_with(file: &str, warp: Warp) -> Song {
+    let mut song = song(file, warp, PlayMode::Loop, "C-3", 132_000);
     let phrase = Arc::make_mut(song.tracks[0].phrases.get_mut(&0).unwrap());
     for (row, semitones) in [(0, -12), (3, 5), (6, -5), (9, 12), (12, 7), (14, 0)] {
         *phrase.step_mut(row).unwrap() = format!("{} -- --- --- ---", note(semitones))
@@ -270,15 +323,23 @@ fn busy(file: &str) -> Song {
 
 #[test]
 fn renders_with_the_stretcher_repeat_bit_for_bit() {
-    let first = run(&mut engine(busy("hits")), LENGTH * 3);
-    let second = run(&mut engine(busy("hits")), LENGTH * 3);
-    assert!(first.iter().any(|level| level.abs() > 0.1));
-    assert!(
-        first
-            .iter()
-            .zip(&second)
-            .all(|(a, b)| a.to_bits() == b.to_bits())
-    );
+    for warp in APART {
+        let first = run(&mut engine(busy_with("hits", warp)), LENGTH * 3);
+        let second = run(&mut engine(busy_with("hits", warp)), LENGTH * 3);
+        assert!(first.iter().any(|level| level.abs() > 0.1));
+        assert!(
+            first
+                .iter()
+                .zip(&second)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{warp:?}"
+        );
+    }
+}
+
+/// The root mean square of both channels.
+fn rms(out: &[f32]) -> f32 {
+    (out.iter().map(|level| level * level).sum::<f32>() / out.len().max(1) as f32).sqrt()
 }
 
 /// The loudest frame of either channel.
@@ -288,27 +349,44 @@ fn peak(out: &[f32]) -> f32 {
 
 #[test]
 fn output_stays_bounded_on_silence_clicks_and_full_scale_noise() {
-    let silent = run(&mut engine(busy("silence")), LENGTH * 2);
-    assert!(silent.iter().all(|level| *level == 0.0));
-    for file in ["clicks", "noise"] {
+    for warp in APART {
+        let silent = run(&mut engine(busy_with("silence", warp)), LENGTH * 2);
+        assert!(silent.iter().all(|level| *level == 0.0), "{warp:?}");
+    }
+    for (file, warp) in ["clicks", "noise"]
+        .into_iter()
+        .flat_map(|file| APART.map(|warp| (file, warp)))
+    {
         // Played as it is, it's as loud as it gets through the track.
-        let dry = peak(&run(
+        let played = run(
             &mut engine(song(file, Warp::Repitch, PlayMode::Loop, "C-3", 120_000)),
             LENGTH * 2,
-        ));
+        );
+        let (dry, dry_rms) = (peak(&played), rms(&played));
         assert!(dry > 0.5, "{file}: {dry}");
-        let stretched = peak(&run(&mut engine(busy(file)), LENGTH * 3));
-        let tempo = peak(&run(
-            &mut engine(song(file, Warp::Stretch, PlayMode::Tempo, "C-4", 61_000)),
+        let stretched = run(&mut engine(busy_with(file, warp)), LENGTH * 3);
+        let tempo = run(
+            &mut engine(song(file, warp, PlayMode::Tempo, "C-4", 61_000)),
             LENGTH * 3,
-        ));
-        // The heads' crossfade never goes past what it reads (the reader's own tests check that
-        // exactly); through the track's filter a stretched sound's peak is a little different.
-        for found in [stretched, tempo] {
-            assert!(
-                found.is_finite() && found <= dry * 1.5,
-                "{file}: {found} over {dry}"
-            );
+        );
+        for out in [stretched, tempo] {
+            let (found, power) = (peak(&out), rms(&out));
+            assert!(out.iter().all(|level| level.is_finite()), "{file} {warp:?}");
+            if warp == Warp::Stretch {
+                // The heads' crossfade never goes past what it reads (the reader's own tests
+                // check that exactly); through the track's filter a stretched sound's peak is a
+                // little different.
+                assert!(found <= dry * 1.5, "{file} {warp:?}: {found} over {dry}");
+            } else {
+                // A spectral stretch keeps the level, but where it spreads phases at random, as
+                // past twice as long, full-scale noise peaks higher, as any noise with random
+                // phases does.
+                assert!(found <= dry * 3.0, "{file} {warp:?}: {found} over {dry}");
+                assert!(
+                    power <= dry_rms * 1.5,
+                    "{file} {warp:?}: {power} RMS over {dry_rms}"
+                );
+            }
         }
     }
 }

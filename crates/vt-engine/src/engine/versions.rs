@@ -46,9 +46,15 @@ impl Engine {
     }
 
     /// Switch to a new version, as [`hand_over`](Self::hand_over) does, making the room for its
-    /// generators here, so not for the callback.
+    /// generators here, so not for the callback, and the pool of spectral stretchers if it's the
+    /// first to need one.
     pub fn swap(&mut self, version: Arc<Published>) -> Arc<Published> {
-        self.hand_over(Handover::new(version)).version
+        let handover = if self.spectral.is_none() {
+            Handover::with_spectral(version, self.rate)
+        } else {
+            Handover::new(version)
+        };
+        self.hand_over(handover).version
     }
 
     /// Switch to a new version, returning the old one so it can be freed elsewhere. The new
@@ -61,7 +67,11 @@ impl Engine {
         let Handover {
             version,
             mut scratch,
+            mut spectral,
         } = handover;
+        if self.spectral.is_none() {
+            self.spectral = spectral.take();
+        }
         let old = std::mem::replace(&mut self.current, version);
         std::mem::swap(&mut self.gens, &mut scratch);
         // What each generator was heard as carries on, for `Mutate` (decision 430).
@@ -108,6 +118,7 @@ impl Engine {
         Handover {
             version: old,
             scratch,
+            spectral,
         }
     }
 

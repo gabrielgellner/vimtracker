@@ -127,8 +127,19 @@ waveform.
 
 `Steps` says how many of the song's steps the sample lasts from its start to its
 end, for `Play`'s `Tempo` and `:slice beat`, and `Warp` how `Tempo` keeps it to
-the tempo, and at `Stretch` keeps its pitch and speed apart, stretched live: see
-**Loop to tempo** and **Pitch and speed apart** in the sounds guide. Each value `K` lists for
+the tempo, and at `Stretch` or `Spectral` keeps its pitch and speed apart,
+stretched live:
+
+| Warp | Use it for |
+|---|---|
+| `Re-pitch` | Pitch moving with speed, as a record |
+| `Beats` | Sliced drums under `Tempo`, unstretched |
+| `Stretch` | Drums sped up or shifted down, cheap |
+| `Spectral` | Anything slower; lines, chords, pads |
+
+A sound that stays at one speed and pitch can be rendered instead, with the
+`STRETCH` strip, `:stretch` and `:shift`, at its finest. See **Loop to tempo**
+and **Pitch and speed apart** in the sounds guide. Each value `K` lists for
 `Steps` says how fast the sample would play at the song's tempo, so the length
 it was made at is the one nearest `1.000x`.
 

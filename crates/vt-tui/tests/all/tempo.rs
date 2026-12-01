@@ -213,7 +213,8 @@ fn steps_and_warp_are_the_entrys_on_the_settings_row() {
         app.song().bank.get(1).unwrap().edit.play.warp,
         Warp::Repitch
     );
-    // Its last is the live stretch, its pitch and speed apart (#285).
+    // Then the live stretches, its pitch and speed apart: in the time domain (#285), and last
+    // spectrally (#290).
     keys(&mut app, "= =");
     assert_eq!(
         app.song().bank.get(1).unwrap().edit.play.warp,
@@ -221,6 +222,16 @@ fn steps_and_warp_are_the_entrys_on_the_settings_row() {
     );
     assert!(
         app.services.status.contains("Warp Stretch"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "=");
+    assert_eq!(
+        app.song().bank.get(1).unwrap().edit.play.warp,
+        Warp::Spectral
+    );
+    assert!(
+        app.services.status.contains("Warp Spectral"),
         "{}",
         app.services.status
     );

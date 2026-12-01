@@ -86,7 +86,8 @@ impl SampleSetting {
             Self::Sens => "How readily a sound counts as starting, for w, b and :slice transients",
             Self::Steps => "How many steps it lasts, for Play's Tempo and :slice beat",
             Self::Warp => {
-                "How pitch and speed go: linked (Re-pitch), each sound on Tempo (Beats), apart (Stretch)"
+                "How pitch and speed go: linked (Re-pitch), each sound on Tempo (Beats), apart \
+                 (Stretch, Spectral)"
             }
             Self::Gain => "How loud the slice plays",
             Self::Pan => "Where the slice sits, left to right",
