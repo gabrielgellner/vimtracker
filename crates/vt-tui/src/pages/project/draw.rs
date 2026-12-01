@@ -68,6 +68,7 @@ fn value(ctx: &Ctx, page: &ProjectPage, control: ProjectControl) -> String {
         ProjectControl::GrooveShown => shown().0.name().to_owned(),
         ProjectControl::GrooveSteps => shown().1.steps().to_string(),
         ProjectControl::Humanise => format!("{} ticks", shown().1.humanise()),
+        ProjectControl::VelocityHumanise => format!("±{}%", shown().1.velocity_humanise()),
         ProjectControl::Push(step) => push_text(shown().1.push(usize::from(step))),
         ProjectControl::Velocity(step) => format!("{}", shown().1.velocity(usize::from(step))),
         ProjectControl::Launch => song.launch.to_string(),

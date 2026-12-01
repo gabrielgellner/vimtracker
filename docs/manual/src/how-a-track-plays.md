@@ -784,7 +784,10 @@ it just played, with more than two rows. `brownian` is a drunken walk from the f
 row each pass: each step goes a row on half the time, stays a quarter and goes back
 a quarter, round past either end, so a line trends forward and stumbles. Each pass
 starts it again, so it can be worked out from where the track is, as the others are;
-a row whose pulses run past the end of the pass is cut short. All four are dealt
+a row whose pulses run past the end of the pass is cut short. `shuffle beat`,
+`shuffle bar`, `random beat` and `random bar` deal or pick whole beats of four rows
+or bars of sixteen instead, each played in order, and leave the rows past the last
+whole one to play in place at the end of the pass. They and the four before are dealt
 from the project's `:seed`, the track and which time round its chain this is,
 counted from where the chain started.
 That's a hash rather than the track's generator, so `CHA`, a groove's humanise and a

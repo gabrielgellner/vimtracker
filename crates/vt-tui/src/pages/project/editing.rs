@@ -12,7 +12,7 @@ use vt_model::constants::{
 };
 use vt_model::groove::{
     CUSTOM_GROOVES, FULL_VELOCITY, Groove, GrooveId, MAX_GROOVE_STEPS, MAX_GROOVE_VELOCITY,
-    MAX_HUMANISE, MAX_PUSH,
+    MAX_HUMANISE, MAX_PUSH, MAX_VELOCITY_HUMANISE,
 };
 use vt_model::names::is_project_name;
 use vt_model::scale::{ROOTS, Scale, parse_root};
@@ -20,8 +20,8 @@ use vt_model::song::Launch;
 
 use super::{
     BPM_JUMP, BPM_NUDGE, FINE_JUMP, FINE_NUDGE, HUMANISE_JUMP, LONGEST_TYPED, PROJECT_PAGES,
-    PUSH_JUMP, ProjectControl, ProjectPage, SEED_JUMP, VELOCITY_JUMP, launch_steps, launches,
-    next_in, scale_here, scales, with_fraction,
+    PUSH_JUMP, ProjectControl, ProjectPage, SEED_JUMP, VELOCITY_HUMANISE_JUMP, VELOCITY_JUMP,
+    launch_steps, launches, next_in, scale_here, scales, with_fraction,
 };
 use crate::app::{Entry, GRID_SIZES};
 use crate::input::bindings::Cmd;
@@ -159,6 +159,7 @@ impl ProjectPage {
             }
             control @ (ProjectControl::GrooveSteps
             | ProjectControl::Humanise
+            | ProjectControl::VelocityHumanise
             | ProjectControl::Push(_)
             | ProjectControl::Velocity(_)) => {
                 let (_, groove) = self.shown_groove(&song);
@@ -173,6 +174,13 @@ impl ProjectPage {
                     ProjectControl::Humanise => {
                         let ticks = i64::from(groove.humanise()) + by(1, HUMANISE_JUMP);
                         groove.with_humanise(ticks.clamp(0, i64::from(MAX_HUMANISE)) as u8)
+                    }
+                    ProjectControl::VelocityHumanise => {
+                        let points =
+                            i64::from(groove.velocity_humanise()) + by(1, VELOCITY_HUMANISE_JUMP);
+                        groove.with_velocity_humanise(
+                            points.clamp(0, i64::from(MAX_VELOCITY_HUMANISE)) as u8,
+                        )
                     }
                     ProjectControl::Push(step) => {
                         let step = usize::from(step);
@@ -321,6 +329,7 @@ impl ProjectPage {
                 let shaped = match control {
                     ProjectControl::GrooveSteps => groove.with_steps(MAX_GROOVE_STEPS),
                     ProjectControl::Humanise => groove.with_humanise(0),
+                    ProjectControl::VelocityHumanise => groove.with_velocity_humanise(0),
                     ProjectControl::Push(step) => groove.with_push(usize::from(step), 0),
                     ProjectControl::Velocity(step) => {
                         groove.with_velocity(usize::from(step), FULL_VELOCITY)
@@ -480,6 +489,7 @@ impl ProjectPage {
             | ProjectControl::Seed
             | ProjectControl::GrooveSteps
             | ProjectControl::Humanise
+            | ProjectControl::VelocityHumanise
             | ProjectControl::Push(_)
             | ProjectControl::Velocity(_) => {
                 services.status =
@@ -506,6 +516,7 @@ impl ProjectPage {
                 | ProjectControl::Grid
                 | ProjectControl::GrooveSteps
                 | ProjectControl::Humanise
+                | ProjectControl::VelocityHumanise
                 | ProjectControl::Push(_)
                 | ProjectControl::Velocity(_)
         );
@@ -619,7 +630,7 @@ impl ProjectPage {
     fn commit_groove(&mut self, control: ProjectControl, text: &str, services: &mut Services) {
         let (_, groove) = self.shown_groove(services.song());
         let number: Option<i64> = text
-            .trim_start_matches('+')
+            .trim_start_matches(['+', '±'])
             .trim_end_matches('%')
             .parse()
             .ok();
@@ -633,6 +644,11 @@ impl ProjectPage {
                 if (0..=i64::from(MAX_HUMANISE)).contains(&ticks) =>
             {
                 Some(groove.with_humanise(ticks as u8))
+            }
+            (ProjectControl::VelocityHumanise, Some(points))
+                if (0..=i64::from(MAX_VELOCITY_HUMANISE)).contains(&points) =>
+            {
+                Some(groove.with_velocity_humanise(points as u8))
             }
             (ProjectControl::Push(step), Some(push)) if push.abs() <= i64::from(MAX_PUSH) => {
                 Some(groove.with_push(usize::from(step), push as i16))
@@ -652,6 +668,9 @@ impl ProjectPage {
                         format!("A groove has 1 to {MAX_GROOVE_STEPS} steps")
                     }
                     ProjectControl::Humanise => format!("Humanise is 0 to {MAX_HUMANISE} ticks"),
+                    ProjectControl::VelocityHumanise => {
+                        format!("Vel rand is 0 to {MAX_VELOCITY_HUMANISE}%, either way")
+                    }
                     ProjectControl::Push(_) => {
                         format!("A push is -{MAX_PUSH} to {MAX_PUSH} ticks, 240 to a step")
                     }

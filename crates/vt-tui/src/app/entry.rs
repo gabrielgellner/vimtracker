@@ -25,6 +25,11 @@ use crate::services::Services;
 
 use super::{App, Entry, GRID_SIZES, LONGEST_LABEL, next_note_velocity, snap_by};
 
+/// What the status line says when a note entered while fill is on has no FX column free for its
+/// `CND FILL` (decision 503).
+pub(super) const NO_ROOM_FOR_FILL: &str =
+    "Fill is on, but no FX column is free for CND FILL: the note plays always";
+
 impl App {
     /// Typing here means what it does in Insert, for this one field, and `advance` ends it.
     pub(super) fn replace_key(&mut self, key: Key) {
@@ -295,17 +300,26 @@ impl App {
         } else {
             step.gate
         };
+        let new = !matches!(step.note, Note::On(_));
+        let mut value = Step {
+            note: Note::On(midi),
+            velocity: Some(velocity),
+            gate,
+            ..step
+        };
+        // A note new on its row while fill is on is a fill (decision 503).
+        let unmarked = self.services.live.fill
+            && new
+            && !value.mark_fill(|column| current.and_then(|p| p.lane(column)).is_some());
         self.services.apply(&Action::SetStep {
             track: self.services.cursor.track,
             phrase: id,
             step: self.services.cursor.step,
-            value: Step {
-                note: Note::On(midi),
-                velocity: Some(velocity),
-                gate,
-                ..step
-            },
+            value,
         });
+        if unmarked {
+            self.services.status = NO_ROOM_FOR_FILL.to_owned();
+        }
         self.use_flags();
         Some(id)
     }

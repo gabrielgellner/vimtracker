@@ -13,6 +13,9 @@ pub enum Condition {
     Previous(bool),
     /// Likewise for the last condition decided on the track to the left.
     Neighbour(bool),
+    /// Only where the track to the left starts no note on this step, or with `false`, only where
+    /// it starts one, after the Hapax's `NT=0` kept to two tracks (decision 504).
+    Gap(bool),
     /// Only the first time the track plays the row after its chain starts, or with `false`, every
     /// time but the first.
     First(bool),
@@ -65,14 +68,34 @@ pub fn percent_comes_up(seed: u64, track: usize, count: i64, column: usize, chan
     ((roll >> 40) as f32 / (1u64 << 24) as f32) < chance
 }
 
-/// The named conditions, in Elektron's order, whose values are `01` to `0A`.
-const NAMED: [Condition; 10] = [
+/// The named conditions, in Elektron's order, whose values are `01` to `0A`, then `GAP` and
+/// `!GAP` at `0B` and `0C`.
+const NAMED: [Condition; 12] = [
     Condition::Fill(true),
     Condition::Fill(false),
     Condition::Previous(true),
     Condition::Previous(false),
     Condition::Neighbour(true),
     Condition::Neighbour(false),
+    Condition::First(true),
+    Condition::First(false),
+    Condition::Last(true),
+    Condition::Last(false),
+    Condition::Gap(true),
+    Condition::Gap(false),
+];
+
+/// The named conditions as a list shows them: Elektron's order, with `GAP` beside `NEI`, the
+/// other that reads the track to the left.
+const LISTED: [Condition; 12] = [
+    Condition::Fill(true),
+    Condition::Fill(false),
+    Condition::Previous(true),
+    Condition::Previous(false),
+    Condition::Neighbour(true),
+    Condition::Neighbour(false),
+    Condition::Gap(true),
+    Condition::Gap(false),
     Condition::First(true),
     Condition::First(false),
     Condition::Last(true),
@@ -91,6 +114,8 @@ pub struct Situation {
     pub previous: bool,
     /// Whether the last condition decided on the track to the left passed.
     pub neighbour: bool,
+    /// Whether the track to the left starts no note on this step.
+    pub gap: bool,
     /// Whether this is the last pass of the row's phrase before the track moves on.
     pub last: bool,
     /// Whether the row's die for a `%` came up under its chance, as the engine rolls it.
@@ -102,7 +127,7 @@ impl Condition {
     /// cycle from 2 to 8, as Elektron lists them, then the builds, from each pass and until each,
     /// then the chances.
     pub fn all() -> impl Iterator<Item = Self> {
-        NAMED
+        LISTED
             .into_iter()
             .chain(
                 (2..=MOST_PASSES)
@@ -113,7 +138,7 @@ impl Condition {
             .chain(PERCENTS.into_iter().map(Self::Percent))
     }
 
-    /// The condition a `CND` value holds, if it's one: `01` to `0A` for the named ones, two
+    /// The condition a `CND` value holds, if it's one: `01` to `0C` for the named ones, two
     /// digits `xy` for pass `x` of every `y`, so `12` is `1:2`, `9n` from pass `n` on and `An`
     /// before it, so `95` is `>5` and `A3` is `<3`, `Bn` and `Cn` the same from pass 16, so
     /// `B4` is `>20`, and `D0` to `FF` the chances in [`PERCENTS`], so `E8` is `50%`.
@@ -167,6 +192,7 @@ impl Condition {
             Self::Fill(holds) => named("FILL", holds),
             Self::Previous(holds) => named("PRE", holds),
             Self::Neighbour(holds) => named("NEI", holds),
+            Self::Gap(holds) => named("GAP", holds),
             Self::First(holds) => named("1ST", holds),
             Self::Last(holds) => named("LST", holds),
             Self::Passes { pass, of } => format!("{pass}:{of}"),
@@ -185,6 +211,8 @@ impl Condition {
             Self::Previous(false) => "When this track's last condition failed".to_owned(),
             Self::Neighbour(true) => "When the left track's last condition passed".to_owned(),
             Self::Neighbour(false) => "When the left track's last condition failed".to_owned(),
+            Self::Gap(true) => "Where the left track starts no note".to_owned(),
+            Self::Gap(false) => "Where the left track starts a note".to_owned(),
             Self::First(true) => "The first time round only".to_owned(),
             Self::First(false) => "Every time round but the first".to_owned(),
             Self::Last(true) => "The last time round before moving on".to_owned(),
@@ -202,6 +230,7 @@ impl Condition {
             Self::Fill(_) => "Fill",
             Self::Previous(_) => "Previous",
             Self::Neighbour(_) => "Neighbour",
+            Self::Gap(_) => "Gap",
             Self::First(_) => "First",
             Self::Last(_) => "Last",
             Self::Passes { .. } => "Passes",
@@ -217,6 +246,7 @@ impl Condition {
             Self::Fill(holds) => at.fill == holds,
             Self::Previous(holds) => at.previous == holds,
             Self::Neighbour(holds) => at.neighbour == holds,
+            Self::Gap(holds) => at.gap == holds,
             Self::First(holds) => (at.pass == 0) == holds,
             Self::Last(holds) => at.last == holds,
             Self::Passes { pass, of } => at.pass.rem_euclid(i64::from(of)) == i64::from(pass) - 1,
@@ -277,7 +307,7 @@ mod tests {
     #[test]
     fn every_condition_has_one_value_and_reads_back() {
         let all: Vec<Condition> = Condition::all().collect();
-        assert_eq!(all.len(), 10 + (2..=8).sum::<usize>() + 2 * 30 + 48);
+        assert_eq!(all.len(), 12 + (2..=8).sum::<usize>() + 2 * 30 + 48);
         for condition in &all {
             assert_eq!(Condition::from_value(condition.value()), Some(*condition));
         }
@@ -300,19 +330,22 @@ mod tests {
         assert_eq!(Condition::from_value(0xF2), Some(Condition::Percent(75)));
         assert_eq!(Condition::from_value(0xFF), Some(Condition::Percent(99)));
         assert_eq!(Condition::Percent(50).label(), "50%");
-        for value in [0x00, 0x0B, 0x11, 0x21, 0x19, 0x90, 0x91, 0xA0, 0xA1] {
+        assert_eq!(Condition::from_value(0x0B), Some(Condition::Gap(true)));
+        assert_eq!(Condition::from_value(0x0C), Some(Condition::Gap(false)));
+        assert_eq!(Condition::Gap(false).label(), "!GAP");
+        for value in [0x00, 0x0D, 0x11, 0x21, 0x19, 0x90, 0x91, 0xA0, 0xA1] {
             assert_eq!(Condition::from_value(value), None, "{value:02X}");
         }
     }
 
     #[test]
     fn labels_are_elektrons() {
-        let labels: Vec<String> = Condition::all().take(12).map(Condition::label).collect();
+        let labels: Vec<String> = Condition::all().take(14).map(Condition::label).collect();
         assert_eq!(
             labels,
             [
-                "FILL", "!FILL", "PRE", "!PRE", "NEI", "!NEI", "1ST", "!1ST", "LST", "!LST", "1:2",
-                "2:2"
+                "FILL", "!FILL", "PRE", "!PRE", "NEI", "!NEI", "GAP", "!GAP", "1ST", "!1ST", "LST",
+                "!LST", "1:2", "2:2"
             ]
         );
     }

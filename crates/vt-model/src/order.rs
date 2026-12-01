@@ -11,6 +11,8 @@
 //! rows more than once, so their rounds are longer than a pass and drift across the passes, as a
 //! polymeter does. `Shuffle` deals a new round each pass, and `Random`, `Quasi-random` and
 //! `Brownian` pick rows until the pass is full, `Brownian` walking from the first row each pass.
+//! `Shuffle beat` and `Random bar` and their like deal or pick whole beats or bars of rows, each
+//! played in order, as the Hapax's `RANDOM BEAT` and `RANDOM BAR` do (decision 501).
 //! A round is a list of places,
 //! each a visit to a row, but for the grid orders, whose places on cells past the last row are
 //! passed over.
@@ -31,7 +33,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::constants::MAX_PHRASE_STEPS;
+use crate::constants::{BAR_STEPS, BEAT_STEPS, MAX_PHRASE_STEPS};
 use crate::random::splitmix64;
 use crate::step::Step;
 
@@ -82,6 +84,12 @@ pub enum Order {
     QuasiRandom,
     /// Any row each time, picked as a die is rolled.
     Random,
+    /// Every whole beat or bar of rows once a pass, each in order, in an order dealt again each
+    /// pass, after the Hapax's `Shuffle` `PART` (decision 501).
+    ShuffleBlocks(Block),
+    /// Any whole beat or bar of rows each time, in order, picked as a die is rolled, after the
+    /// Hapax's `RANDOM BEAT` and `RANDOM BAR` (decision 501).
+    RandomBlocks(Block),
     /// A path through the rows read as a grid, after René's snake patterns.
     Snake(Snake),
     /// Two counters, one along a line of the grid and one down the lines, each at its own rate,
@@ -92,7 +100,7 @@ pub enum Order {
 impl Order {
     /// Every order, as lists show them, the Metropolix's in its manual's order and those that take
     /// numbers with the ones they start from.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 32] = [
         Self::Forward,
         Self::Reverse,
         Self::UpDown,
@@ -110,8 +118,12 @@ impl Order {
         Self::Pedal,
         Self::Brownian,
         Self::Shuffle,
+        Self::ShuffleBlocks(Block::Beat),
+        Self::ShuffleBlocks(Block::Bar),
         Self::QuasiRandom,
         Self::Random,
+        Self::RandomBlocks(Block::Beat),
+        Self::RandomBlocks(Block::Bar),
         Self::Snake(Snake::Zigzag),
         Self::Snake(Snake::Columns),
         Self::Snake(Snake::ColumnZigzag),
@@ -144,21 +156,30 @@ impl Order {
             Self::Shrinking => "Shrinking",
             Self::Pedal => "Pedal",
             Self::Brownian => "Brownian",
-            Self::Shuffle => "Shuffle",
+            Self::Shuffle | Self::ShuffleBlocks(_) => "Shuffle",
             Self::QuasiRandom => "Quasi-random",
-            Self::Random => "Random",
+            Self::Random | Self::RandomBlocks(_) => "Random",
             Self::Snake(_) => "Snake",
             Self::Cartesian(_) => "Cartesian",
         }
     }
 
-    /// The order words such as `up-down`, `jump 5`, `arp 4 2`, `snake spiral`, `snake 6` or
-    /// `cartesian 1 3 4 2` give, ignoring case: what `:order` takes, which is its name in lower
-    /// case.
+    /// The order words such as `up-down`, `jump 5`, `arp 4 2`, `snake spiral`, `snake 6`,
+    /// `shuffle beat`, `random bar` or `cartesian 1 3 4 2` give, ignoring case: what `:order`
+    /// takes, which is its name in lower case.
     pub fn named(text: &str) -> Option<Self> {
         let mut words = text.split_whitespace();
         let first = words.next()?;
         let rest: Vec<&str> = words.collect();
+        if let [block] = rest[..] {
+            let block = Block::named(block);
+            if first.eq_ignore_ascii_case("shuffle") {
+                return block.map(Self::ShuffleBlocks);
+            }
+            if first.eq_ignore_ascii_case("random") {
+                return block.map(Self::RandomBlocks);
+            }
+        }
         if first.eq_ignore_ascii_case("snake") {
             return match rest[..] {
                 [] => Some(Self::Snake(Snake::default())),
@@ -213,6 +234,10 @@ impl Order {
             Self::Shuffle => "Every row once a pass, in an order dealt again each pass",
             Self::QuasiRandom => "Any row each time but the one just played",
             Self::Random => "Any row each time, so rows can repeat or be left out",
+            Self::ShuffleBlocks(Block::Beat) => "Every beat once a pass, its rows in order, dealt",
+            Self::ShuffleBlocks(Block::Bar) => "Every bar once a pass, its rows in order, dealt",
+            Self::RandomBlocks(Block::Beat) => "Any beat each time, its rows in order",
+            Self::RandomBlocks(Block::Bar) => "Any bar each time, its rows in order",
             Self::Snake(snake) => snake.meaning(),
             Self::Cartesian(_) => {
                 "X along a line, Y down the lines, each every so many rows: 1 2 3 8 5 6 11 12 …"
@@ -264,7 +289,7 @@ impl Order {
         Self::ALL
             .iter()
             .position(|listed| match self {
-                Self::Snake(_) => *listed == self,
+                Self::Snake(_) | Self::ShuffleBlocks(_) | Self::RandomBlocks(_) => *listed == self,
                 _ => listed.is_like(self),
             })
             .unwrap_or(0)
@@ -307,7 +332,12 @@ impl Order {
     pub const fn is_dealt(self) -> bool {
         matches!(
             self,
-            Self::Brownian | Self::Shuffle | Self::QuasiRandom | Self::Random
+            Self::Brownian
+                | Self::Shuffle
+                | Self::QuasiRandom
+                | Self::Random
+                | Self::ShuffleBlocks(_)
+                | Self::RandomBlocks(_)
         )
     }
 
@@ -379,6 +409,12 @@ impl Order {
             Self::Pedal => visit.div_ceil(2),
             Self::Shuffle => shuffled(deal, rows, visit),
             Self::Random => picked(deal, rows, visit, 0),
+            Self::ShuffleBlocks(block) => {
+                block.dealt(rows, visit, |blocks, nth| shuffled(deal, blocks, nth))
+            }
+            Self::RandomBlocks(block) => {
+                block.dealt(rows, visit, |blocks, nth| picked(deal, blocks, nth, 0))
+            }
             Self::QuasiRandom | Self::Brownian => (0..=visit)
                 .fold(None, |last, visit| {
                     Some(self.pick(deal, rows, visit, last, 0))
@@ -478,8 +514,12 @@ pub const CHAIN_ORDER_NAMES: [&str; Order::ALL.len()] = [
     "Pedal",
     "Brownian",
     "Shuffle",
+    "Shuffle beat",
+    "Shuffle bar",
     "Quasi-random",
     "Random",
+    "Random beat",
+    "Random bar",
     "Snake zigzag",
     "Snake columns",
     "Snake column-zigzag",
@@ -656,8 +696,8 @@ impl<'a> Rows<'a> {
 const ROUND_SHOWN: usize = 16;
 
 /// The words `:order` starts with, in the order lists show them: each order's, `jump` and `arp`
-/// with numbers after them if wanted, then `snake` and `cartesian`, which take a snake or numbers
-/// after them.
+/// with numbers after them if wanted, `shuffle` and `random` with `beat` or `bar` if wanted, then
+/// `snake` and `cartesian`, which take a snake or numbers after them.
 pub const ORDER_WORDS: [&str; 21] = [
     "forward",
     "reverse",
@@ -692,6 +732,9 @@ impl fmt::Display for Order {
             Self::Jump(by) => write!(f, " {by}"),
             Self::Arp(arp) => write!(f, " {} {}", arp.notes, arp.step),
             Self::Snake(snake) => write!(f, " {}", snake.word()),
+            Self::ShuffleBlocks(block) | Self::RandomBlocks(block) => {
+                write!(f, " {}", block.word())
+            }
             Self::Cartesian(cartesian) => {
                 write!(f, " {} {}", cartesian.x_rate, cartesian.y_rate)?;
                 if !cartesian.is_whole() {
@@ -701,6 +744,58 @@ impl fmt::Display for Order {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// How many rows `Shuffle beat`, `Random bar` and their like deal or pick at a time: a beat of
+/// four rows or a bar of sixteen, as `ib` and `{ }` count them and the grid orders' lines are, so
+/// the blocks are the beats the phrase view rules off, whatever the track's speed (decision 501).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Block {
+    #[default]
+    Beat,
+    Bar,
+}
+
+impl Block {
+    /// Both, as `:order shuffle` and `:order random` take them.
+    pub const ALL: [Self; 2] = [Self::Beat, Self::Bar];
+
+    /// Its word, as `:order` takes it and the phrase's title shows it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Beat => "beat",
+            Self::Bar => "bar",
+        }
+    }
+
+    /// The block a word names, ignoring case.
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|block| block.word().eq_ignore_ascii_case(word))
+    }
+
+    /// How many rows it is.
+    pub const fn rows(self) -> usize {
+        match self {
+            Self::Beat => BEAT_STEPS,
+            Self::Bar => BAR_STEPS,
+        }
+    }
+
+    /// The row a block order plays at a visit, of `rows`, with `nth` giving the block, among the
+    /// phrase's whole blocks, that its `nth` block of the pass plays. The rows past the last whole
+    /// block aren't dealt and play in place at the pass's end, as the Hapax's `Shuffle` `PART`
+    /// leaves what's past its last whole part alone, so a phrase of 14 rows by the beat deals
+    /// three beats and ends on its last two rows; one shorter than a block plays as written.
+    fn dealt(self, rows: usize, visit: usize, nth: impl Fn(usize, usize) -> usize) -> usize {
+        let size = self.rows();
+        let blocks = rows / size;
+        if blocks < 2 || visit >= blocks * size {
+            return visit;
+        }
+        nth(blocks, visit / size) * size + visit % size
     }
 }
 
@@ -1662,5 +1757,131 @@ mod tests {
         );
         assert_eq!(walk(Order::Pedal, false, 3, 2), [0, 1, 0, 2, 0, 1]);
         assert!(LaneOrder::default().is_own());
+    }
+
+    /// The rows a block order plays over passes of this many rows of a step each.
+    fn block_passes(order: Order, rows: usize, passes: i64) -> Vec<Vec<usize>> {
+        let steps = vec![Step::default(); rows];
+        let dealer = Dealer::new(11, 0);
+        (0..passes)
+            .map(|lap| Round::new(&steps, order, dealer.deal(lap, 0)).collect())
+            .collect()
+    }
+
+    /// The block each block of `size` rows a pass plays is, checking each plays its rows in order
+    /// from its first.
+    fn blocks_of(pass: &[usize], size: usize) -> Vec<usize> {
+        pass.chunks(size)
+            .map(|block| {
+                assert_eq!(
+                    block[0] % size,
+                    0,
+                    "a block starts on a beat or bar: {pass:?}"
+                );
+                for (at, row) in block.iter().enumerate() {
+                    assert_eq!(
+                        *row,
+                        block[0] + at,
+                        "rows in order inside a block: {pass:?}"
+                    );
+                }
+                block[0] / size
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shuffle_beat_deals_every_beat_once_a_pass_its_rows_in_order() {
+        let passes = block_passes(Order::ShuffleBlocks(Block::Beat), 16, 8);
+        let mut dealt = Vec::new();
+        for pass in &passes {
+            let mut beats = blocks_of(pass, 4);
+            dealt.push(beats.clone());
+            beats.sort_unstable();
+            assert_eq!(beats, [0, 1, 2, 3], "every beat once");
+        }
+        dealt.dedup();
+        assert!(dealt.len() > 1, "dealt again each pass: {dealt:?}");
+        assert!(
+            dealt.iter().any(|beats| *beats != [0, 1, 2, 3]),
+            "{dealt:?}"
+        );
+        assert_eq!(
+            passes,
+            block_passes(Order::ShuffleBlocks(Block::Beat), 16, 8),
+            "the same seed deals the same"
+        );
+    }
+
+    #[test]
+    fn random_bar_picks_whole_bars_which_can_repeat() {
+        let passes = block_passes(Order::RandomBlocks(Block::Bar), 64, 16);
+        let mut repeats = false;
+        let mut seen = [false; 4];
+        for pass in &passes {
+            assert_eq!(pass.len(), 64, "a pass keeps its length");
+            let bars = blocks_of(pass, 16);
+            for bar in &bars {
+                seen[*bar] = true;
+            }
+            let mut sorted = bars.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            repeats |= sorted.len() < bars.len();
+        }
+        assert!(repeats, "a bar can come twice in a pass");
+        assert_eq!(seen, [true; 4], "every bar comes up");
+    }
+
+    #[test]
+    fn rows_past_the_last_whole_block_play_in_place_at_the_end() {
+        // 14 rows by the beat: three whole beats dealt, then rows 13 and 14 as written.
+        for order in [
+            Order::ShuffleBlocks(Block::Beat),
+            Order::RandomBlocks(Block::Beat),
+        ] {
+            for pass in block_passes(order, 14, 8) {
+                assert_eq!(pass[12..], [12, 13], "{order}: {pass:?}");
+                for beat in blocks_of(&pass[..12], 4) {
+                    assert!(beat < 3, "{order}: {pass:?}");
+                }
+            }
+        }
+        // Less than two whole blocks has nothing to deal, so it plays as written.
+        for rows in [3, 4, 7] {
+            for pass in block_passes(Order::ShuffleBlocks(Block::Beat), rows, 3) {
+                assert_eq!(pass, (0..rows).collect::<Vec<_>>());
+            }
+        }
+        for pass in block_passes(Order::RandomBlocks(Block::Bar), 24, 3) {
+            assert_eq!(pass, (0..24).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn block_orders_are_named_by_their_block() {
+        assert_eq!(
+            Order::named("shuffle beat"),
+            Some(Order::ShuffleBlocks(Block::Beat))
+        );
+        assert_eq!(
+            Order::named("Random BAR"),
+            Some(Order::RandomBlocks(Block::Bar))
+        );
+        assert_eq!(Order::named("shuffle"), Some(Order::Shuffle));
+        assert_eq!(Order::named("random"), Some(Order::Random));
+        assert_eq!(Order::named("shuffle step"), None);
+        assert_eq!(Order::named("random bar 2"), None);
+        assert_eq!(Order::RandomBlocks(Block::Beat).to_string(), "Random beat");
+        assert!(Order::ShuffleBlocks(Block::Bar).is_dealt());
+        for (name, order) in CHAIN_ORDER_NAMES.iter().zip(Order::ALL) {
+            if !order.takes_numbers() {
+                assert_eq!(
+                    *name,
+                    order.to_string(),
+                    "a chain's list names it as :order does"
+                );
+            }
+        }
     }
 }

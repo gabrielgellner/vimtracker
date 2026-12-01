@@ -471,6 +471,31 @@ impl Step {
     pub fn length(&self) -> Option<u8> {
         self.gate.and_then(|gate| gate.length)
     }
+
+    /// Mark the row's note as a fill, `CND FILL`, as the Hapax marks a note entered while fill is
+    /// held (decision 503): in its first FX column that's empty and has no lane of its own,
+    /// `has_lane` saying which have. A row with a `CND` already keeps its own. False if there was
+    /// no column free.
+    pub fn mark_fill(&mut self, has_lane: impl Fn(usize) -> bool) -> bool {
+        if self
+            .fx
+            .iter()
+            .any(|slot| slot.command == Some(FxCommand::Cnd))
+        {
+            return true;
+        }
+        let free = (0..self.fx.len())
+            .find(|&column| self.fx[column].command.is_none() && !has_lane(column));
+        let Some(column) = free else {
+            return false;
+        };
+        self.fx[column] = FxSlot {
+            command: Some(FxCommand::Cnd),
+            value: u16::from(crate::condition::Condition::Fill(true).value()) << 8,
+            mark: Mark::default(),
+        };
+        true
+    }
 }
 
 impl Default for Step {
@@ -514,5 +539,26 @@ impl fmt::Display for Note {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fill_goes_in_the_first_free_column_without_a_lane() {
+        let mut step: Step = "C-3 40 cha:80 --- ---".parse().unwrap();
+        assert!(step.mark_fill(|column| column == 1));
+        assert_eq!(step.fx[2].command, Some(FxCommand::Cnd));
+        assert_eq!(step.fx[2].coarse(), 0x01, "FILL");
+        // One with a condition keeps it.
+        let mut conditioned: Step = "C-3 40 cnd:12 --- ---".parse().unwrap();
+        let before = conditioned.clone();
+        assert!(conditioned.mark_fill(|_| false));
+        assert_eq!(conditioned, before);
+        // And with no column free there's none to put it in.
+        let mut full: Step = "C-3 40 cha:80 cha:40 cha:20".parse().unwrap();
+        assert!(!full.mark_fill(|_| false));
     }
 }

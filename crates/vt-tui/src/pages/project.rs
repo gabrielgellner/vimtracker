@@ -36,6 +36,7 @@ const SEED_JUMP: u64 = 0x10;
 /// How far a large step moves a push, in ticks, a humanise, in ticks, and a velocity, in percent.
 const PUSH_JUMP: i64 = 10;
 const HUMANISE_JUMP: i64 = 4;
+const VELOCITY_HUMANISE_JUMP: i64 = 10;
 const VELOCITY_JUMP: i64 = 10;
 /// The longest value typed on the page other than a name.
 const LONGEST_TYPED: usize = 12;
@@ -69,6 +70,8 @@ pub enum ProjectControl {
     /// How many steps it has, and how far either way its humanise moves them.
     GrooveSteps,
     Humanise,
+    /// How far either way its velocity humanise moves each note's velocity (decision 505).
+    VelocityHumanise,
     /// One step's push and velocity.
     Push(u8),
     Velocity(u8),
@@ -104,7 +107,7 @@ const VELOCITIES: [ProjectControl; MAX_GROOVE_STEPS] = {
 /// The page's rows, top to bottom: how it plays on the left, and how notes go in on the right,
 /// then the groove drawn and changed. The limiter isn't here: it's after the master's `Level`, on
 /// the master's Sound page, where it's heard.
-pub const PROJECT_ROWS: [&[ProjectControl]; 18] = [
+pub const PROJECT_ROWS: [&[ProjectControl]; 19] = [
     &[ProjectControl::Name],
     &[ProjectControl::Folder],
     &[ProjectControl::ReadOnly],
@@ -115,6 +118,7 @@ pub const PROJECT_ROWS: [&[ProjectControl]; 18] = [
     &[ProjectControl::Seed],
     &[ProjectControl::GrooveShown],
     &[ProjectControl::GrooveSteps, ProjectControl::Humanise],
+    &[ProjectControl::VelocityHumanise],
     &PUSHES,
     &VELOCITIES,
     &[ProjectControl::Audio],
@@ -144,6 +148,7 @@ impl ProjectControl {
             Self::GrooveShown => "Edit",
             Self::GrooveSteps => "Steps",
             Self::Humanise => "Humanise",
+            Self::VelocityHumanise => "Vel rand",
             Self::Push(_) => "Push",
             Self::Velocity(_) => "Velocity",
             Self::Audio => "Audio",
@@ -176,7 +181,12 @@ impl ProjectControl {
     pub fn column(self) -> usize {
         usize::from(matches!(
             self,
-            Self::Scale | Self::Root | Self::Grid | Self::AutoJump | Self::Humanise
+            Self::Scale
+                | Self::Root
+                | Self::Grid
+                | Self::AutoJump
+                | Self::Humanise
+                | Self::VelocityHumanise
         ))
     }
 
@@ -189,7 +199,11 @@ impl ProjectControl {
     fn shapes_groove(self) -> bool {
         matches!(
             self,
-            Self::GrooveSteps | Self::Humanise | Self::Push(_) | Self::Velocity(_)
+            Self::GrooveSteps
+                | Self::Humanise
+                | Self::VelocityHumanise
+                | Self::Push(_)
+                | Self::Velocity(_)
         )
     }
 }

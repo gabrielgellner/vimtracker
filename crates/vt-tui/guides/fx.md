@@ -330,6 +330,7 @@ them again, and `=` and `-` step through them.
 | `01` `02` | `FILL` `!FILL` | While fill is on, or off |
 | `03` `04` | `PRE` `!PRE` | When this track's last condition passed, or not |
 | `05` `06` | `NEI` `!NEI` | Likewise for the track to the left |
+| `0B` `0C` | `GAP` `!GAP` | Where the track to the left starts no note, or one |
 | `07` `08` | `1ST` `!1ST` | The first time round only, or every time after |
 | `09` `0A` | `LST` `!LST` | The last time round before moving on, or not |
 | `92` to `9F` | `>2` to `>15` | From pass `n` on, so a part joins and stays |
@@ -389,7 +390,17 @@ faint when its `CND` or `CHA` skipped it.
 
 `PRE` and `NEI` read what the last `CND` or `CHA` decided, and aren't counted
 themselves, so after a `1:2`, a `PRE` row plays with it and a `!PRE` row plays
-instead of it. Nothing has passed when playing starts. `CHA` is still rolled when a
+instead of it.
+
+`GAP` reads what the track to the left plays rather than what it decided: its
+row plays only on a step where that track starts no note, so a part written on
+every row fills whatever the left track leaves out, its rests, the notes its
+`CHA` and conditions drop, and the steps between a slower track's. `!GAP` plays
+only where it does start one, an answer or a doubling. It's a condition like the
+others, so `PRE` and `NEI` read it. The left track's note has to have started by
+the time this row's is decided: one nudged or grooved later on the same step
+isn't seen yet, as `NEI` doesn't see a condition decided after it. The first
+track has none to its left, so its `GAP` always plays. Nothing has passed when playing starts. `CHA` is still rolled when a
 condition fails it, so its results stay the same. A failed `CHA` drops its row's
 note with its events and locks, as a condition does, but on a row with no note
 it has nothing to drop, and the row's events and locks run.
@@ -476,7 +487,13 @@ condition reads it as it would. It's where held `THIN` starts, so a step's `THIN
 gives that row its own way, and on the Roto it's on the Play device's `Dice` page.
 
 `Space l` turns fill on or off, and held, it's on until you let go. The status
-line says `FILL` while it's on.
+line says `FILL` while it's on. A note entered on a row that had none while fill
+is on, typed in Insert or recorded while playing, gets a `CND FILL` with it, as
+the Hapax marks notes added while fill is held: tap `Space l`, type or record
+a fill in Insert, tap it again, and the fill plays only while fill is on. It goes in the row's first empty FX column
+without a lane; a row with a `CND` already keeps its own, and one with no column
+free gets the note alone, and the status line says so. A note typed over one
+that's there is that note changed, and stays as it was.
 
 ### Skipping steps in a pattern
 
@@ -683,7 +700,7 @@ passage plays the same in any song, whatever its `:seed`; two tracks with the sa
 From the row on, everything is counted from it: each `CHA`, `RND`, `CND`
 chance and row `CDLT` thins, the phrase's `Jump` and each lane's `Jump`, the
 dice loop, which empties and fills again from the reseeded steps, the groove's
-random timing, and an arpeggio's or an accumulator's `Random`. A Steps slot's
+random timing and velocity, and an arpeggio's or an accumulator's `Random`. A Steps slot's
 `Mutate` and `Jump`, an LFO's random shapes, a synth's drift and the generators'
 own seeds aren't touched. It holds until the next `SED` on the track, or until
 playing starts again, so playing from a row after it rolls from the `:seed`
@@ -725,7 +742,8 @@ rows, and only there. A `CND` or a `CHA` that holds the row back holds the
 ## Groove
 
 A groove is a track's feel: a short pattern of pushes, how late or early each
-step lands, with a velocity for each and a little random timing if you like. It
+step lands, with a velocity for each and a little random timing and velocity if
+you like, `Humanise` and `Vel rand` on the project page. It
 moves steps about the grid and never the grid itself, so the tempo and every
 loop's length stay as they are, and the pattern's first step is always on the
 grid. Swing is a groove of two steps.

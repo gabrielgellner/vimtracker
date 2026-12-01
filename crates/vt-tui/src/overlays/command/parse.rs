@@ -111,6 +111,20 @@ fn patch(argument: &str, force: bool) -> Result<Line, LineError> {
     Ok(Line::Patch(line))
 }
 
+/// What `:snap` does with the version of the song held aside (decision 502).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Snap {
+    /// Keep the current version aside, or swap with the one held.
+    Swap,
+    /// Keep the current version aside in place of the one held.
+    Take,
+    /// Let go of the one held.
+    Drop,
+}
+
+/// The words `:snap` takes after it.
+const SNAP_WORDS: [&str; 2] = ["take", "drop"];
+
 /// A parsed command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
@@ -270,6 +284,8 @@ pub enum Line {
     Seed(u64),
     /// A new seed at random.
     RollSeed,
+    /// `:snap`: keep this version of the song aside, or swap with the one kept (decision 502).
+    Snap(Snap),
     /// The groove every track plays with unless it has its own.
     Groove(GrooveId),
     /// Choose the project's groove from a list, or the track's.
@@ -665,7 +681,7 @@ pub enum LineError {
     )]
     Speed,
     #[error(
-        ":order takes forward, reverse, up-down, up-down-inc, down-up, down-up-inc, odd-even, hopscotch, converge, diverge, growing, shrinking, pedal, brownian, shuffle, quasi-random, random, jump and how many rows on 2 to 16, arp and how many rows a run takes 2 to 16 and how far on each starts 1 to 16, snake and a snake or its number 1 to 8, or cartesian and its X and Y rates 1 to 16 with X and Y lengths 1 to 8, the numbers if you like, or nothing to choose"
+        ":order takes forward, reverse, up-down, up-down-inc, down-up, down-up-inc, odd-even, hopscotch, converge, diverge, growing, shrinking, pedal, brownian, shuffle, quasi-random, random, shuffle or random and beat or bar, jump and how many rows on 2 to 16, arp and how many rows a run takes 2 to 16 and how far on each starts 1 to 16, snake and a snake or its number 1 to 8, or cartesian and its X and Y rates 1 to 16 with X and Y lengths 1 to 8, the numbers if you like, or nothing to choose"
     )]
     Order,
     #[error(
@@ -730,6 +746,10 @@ pub enum LineError {
     Render,
     #[error(":seed takes a hex number, so 42 is 0x42, or nothing for a new one at random")]
     Seed,
+    #[error(
+        ":snap takes nothing to keep this version aside or swap with the one kept, take to keep this one in its place, or drop to let it go"
+    )]
+    Snap,
     #[error(":groove takes a groove's name, such as swing-66, or nothing to choose from a list")]
     Groove,
     #[error(":tgroove takes a groove's name, such as mpc-58, off, or nothing to choose")]
@@ -1194,7 +1214,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 60] = [
+pub(crate) const COMMANDS: [Command; 61] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1724,6 +1744,17 @@ pub(crate) const COMMANDS: [Command; 60] = [
                 .map_err(|_| LineError::Seed)
         },
     },
+    Command {
+        name: "snap",
+        meaning: "Keep this version of the song aside, or swap with the one kept",
+        takes: Takes::Words(&SNAP_WORDS),
+        parse: |argument| match argument {
+            "" => Ok(Line::Snap(Snap::Swap)),
+            "take" => Ok(Line::Snap(Snap::Take)),
+            "drop" => Ok(Line::Snap(Snap::Drop)),
+            _ => Err(LineError::Snap),
+        },
+    },
 ];
 
 /// The word after a kit that puts its sounds on tracks.
@@ -1881,6 +1912,10 @@ mod tests {
             ("q!", Ok(Line::Quit { force: true })),
             ("len 32", Ok(Line::Len(32))),
             ("seed 42", Ok(Line::Seed(0x42))),
+            ("snap", Ok(Line::Snap(Snap::Swap))),
+            ("snap take", Ok(Line::Snap(Snap::Take))),
+            ("snap drop", Ok(Line::Snap(Snap::Drop))),
+            ("snap now", Err(LineError::Snap)),
             ("seed 3A9F12C4", Ok(Line::Seed(0x3A9F_12C4))),
             ("seed 3a9f12c4", Ok(Line::Seed(0x3A9F_12C4))),
             ("seed", Ok(Line::RollSeed)),

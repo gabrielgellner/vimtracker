@@ -182,6 +182,9 @@ pub(crate) struct PendingStep {
     /// The scale of its own of the section it was worked out in, if it has one, so a part landing
     /// after the next section has started plays in its own section's scale (decision 426).
     pub scale: Option<Scale>,
+    /// How many points of percent its groove's velocity humanise moves its note's velocity, drawn
+    /// as it was worked out, beside its timing's (decision 505).
+    pub velocity_roll: i16,
 }
 
 impl PendingStep {
@@ -384,6 +387,16 @@ impl TrackState {
         }
         let spread = u32::from(ticks) * 2 + 1;
         i64::from(self.groove_rng.next_u32() % spread) - i64::from(ticks)
+    }
+
+    /// How far either way a groove's velocity humanise moves a step's velocity, at random, in
+    /// points of percent: nothing drawn at 0, so a groove without it draws as it did.
+    pub(crate) fn velocity_humanise(&mut self, points: u8) -> i16 {
+        if points == 0 {
+            return 0;
+        }
+        let spread = u32::from(points) * 2 + 1;
+        (self.velocity_rng.next_u32() % spread) as i16 - i16::from(points)
     }
 
     /// Take the part that lands first, if it lands by this time. Parts that land together play in

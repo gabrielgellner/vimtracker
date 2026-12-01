@@ -1,5 +1,5 @@
 //! Grooves: a track's feel, as a short pattern of pushes, how late or early each of its steps
-//! lands, with a velocity for each and a little random timing if wanted. A groove only moves
+//! lands, with a velocity for each and a little random timing and velocity if wanted. A groove only moves
 //! steps about the grid, so it never changes the tempo or how long a loop takes. Its first step
 //! always lands on the grid: that's the M8's rule that a groove's step lengths add up to the
 //! pattern's, put as where each step lands. Swing is a groove of two steps.
@@ -16,6 +16,9 @@ pub const MAX_GROOVE_STEPS: usize = 16;
 pub const MAX_PUSH: i16 = (TICKS_PER_STEP / 2) as i16;
 /// The most random timing a groove adds either way, in ticks: a tenth of a step.
 pub const MAX_HUMANISE: u8 = (TICKS_PER_STEP / 10) as u8;
+/// The most random velocity a groove adds either way, in points of a note's percent: half again
+/// or half as loud (decision 505).
+pub const MAX_VELOCITY_HUMANISE: u8 = 50;
 /// A step's velocity left as it is, in percent.
 pub const FULL_VELOCITY: u8 = 100;
 /// The highest a step's velocity can be, in percent.
@@ -64,7 +67,9 @@ pub const fn swing_ticks(value: u8) -> i16 {
 /// A pattern of pushes, from 1 to 16 steps long, counted on each track's own running count of its
 /// steps, from the song's start or the last reset. Each step has a push in ticks, 240 to a step,
 /// so a share of the track's step at its speed, and a velocity in percent, and the whole has a
-/// humanise, how far either way each step may land at random. The first step's push is always 0.
+/// humanise, how far either way each step may land at random, and a velocity humanise, how far
+/// either way each note's velocity may go at random (decision 505). The first step's push is
+/// always 0.
 /// As it plays, a track's `Swing` puts every other step later still, which songs never keep in a
 /// groove: it's the track's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +79,7 @@ pub struct Groove {
     pushes: [i16; MAX_GROOVE_STEPS],
     velocities: [u8; MAX_GROOVE_STEPS],
     humanise: u8,
+    velocity_humanise: u8,
     swing: i16,
 }
 
@@ -86,6 +92,8 @@ struct GrooveFile {
     velocities: Vec<u8>,
     #[serde(default, skip_serializing_if = "is_zero")]
     humanise: u8,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    velocity_humanise: u8,
 }
 
 fn is_zero(value: &u8) -> bool {
@@ -105,6 +113,8 @@ pub(crate) enum GrooveError {
     Velocity,
     #[error("a groove's humanise is up to {MAX_HUMANISE} ticks")]
     Humanise,
+    #[error("a groove's velocity humanise is up to {MAX_VELOCITY_HUMANISE}%")]
+    VelocityHumanise,
 }
 
 impl TryFrom<GrooveFile> for Groove {
@@ -128,9 +138,13 @@ impl TryFrom<GrooveFile> for Groove {
         if file.humanise > MAX_HUMANISE {
             return Err(GrooveError::Humanise);
         }
+        if file.velocity_humanise > MAX_VELOCITY_HUMANISE {
+            return Err(GrooveError::VelocityHumanise);
+        }
         let mut groove = Groove::pattern(&file.pushes);
         groove.velocities[..file.velocities.len()].copy_from_slice(&file.velocities);
         groove.humanise = file.humanise;
+        groove.velocity_humanise = file.velocity_humanise;
         Ok(groove)
     }
 }
@@ -147,6 +161,7 @@ impl From<Groove> for GrooveFile {
                 Vec::new()
             },
             humanise: groove.humanise,
+            velocity_humanise: groove.velocity_humanise,
         }
     }
 }
@@ -167,6 +182,7 @@ impl Groove {
             pushes: [0; MAX_GROOVE_STEPS],
             velocities: [FULL_VELOCITY; MAX_GROOVE_STEPS],
             humanise: 0,
+            velocity_humanise: 0,
             swing: 0,
         };
         let mut at = 1;
@@ -210,6 +226,11 @@ impl Groove {
     /// How far either way each step may land at random, in ticks.
     pub fn humanise(&self) -> u8 {
         self.humanise
+    }
+
+    /// How far either way each note's velocity may go at random, in points of its percent.
+    pub fn velocity_humanise(&self) -> u8 {
+        self.velocity_humanise
     }
 
     /// How late a step lands, in ticks, or early if it's below 0. The step is counted from the
@@ -280,6 +301,12 @@ impl Groove {
     /// The same, with this humanise, up to the most.
     pub fn with_humanise(mut self, ticks: u8) -> Self {
         self.humanise = ticks.min(MAX_HUMANISE);
+        self
+    }
+
+    /// The same, with this velocity humanise, up to the most.
+    pub fn with_velocity_humanise(mut self, points: u8) -> Self {
+        self.velocity_humanise = points.min(MAX_VELOCITY_HUMANISE);
         self
     }
 }
@@ -608,5 +635,22 @@ mod tests {
             12
         );
         assert_eq!(Groove::swing(660).with_humanise(5).lead(), 5);
+    }
+
+    #[test]
+    fn a_velocity_humanise_is_kept_only_where_set_and_read_back() {
+        let plain = Groove::swing(660);
+        assert!(
+            !ron::to_string(&plain)
+                .unwrap()
+                .contains("velocity_humanise")
+        );
+        let varied = plain.with_velocity_humanise(80);
+        assert_eq!(varied.velocity_humanise(), MAX_VELOCITY_HUMANISE);
+        assert_eq!(varied.lead(), plain.lead(), "it moves no step");
+        let text = ron::to_string(&varied).unwrap();
+        assert_eq!(ron::from_str::<Groove>(&text).unwrap(), varied);
+        let over = "(pushes: [0], velocity_humanise: 51)";
+        assert!(ron::from_str::<Groove>(over).is_err());
     }
 }

@@ -1340,6 +1340,32 @@ fn changing_a_groove_that_comes_with_it_makes_one_of_the_projects_own() {
     project_cursor_on(&mut app, ProjectControl::Humanise);
     tap(&mut app, "+");
     assert_eq!(own(&app).humanise(), 4);
+    // Under it, how far each note's velocity goes at random.
+    tap(&mut app, "j");
+    assert_eq!(
+        app.project_page.control(app.song()),
+        ProjectControl::VelocityHumanise
+    );
+    tap(&mut app, "+=");
+    assert_eq!(own(&app).velocity_humanise(), 11);
+    let lines = project_page_lines(&app);
+    assert!(
+        lines.iter().any(|line| line.contains("Vel rand  ±11%")),
+        "{lines:#?}"
+    );
+    tap(&mut app, "i60");
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(own(&app).velocity_humanise(), 11, "up to 50");
+    assert!(
+        app.services.status.contains("0 to 50%"),
+        "{}",
+        app.services.status
+    );
+    tap(&mut app, "i25");
+    special(&mut app, KeyCode::Enter);
+    assert_eq!(own(&app).velocity_humanise(), 25);
+    tap(&mut app, "x");
+    assert_eq!(own(&app).velocity_humanise(), 0);
     project_cursor_on(&mut app, ProjectControl::Velocity(3));
     tap(&mut app, "_");
     assert_eq!(own(&app).velocity(3), 90);
