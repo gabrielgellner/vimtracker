@@ -224,6 +224,11 @@ pub fn run(path: Option<PathBuf>) -> Result<(), RunError> {
     if let Some(first) = errors.first() {
         status = first.to_string();
     }
+    // Files the hash couldn't find, said once, with where to find them (decision 500).
+    let missing = vt_model::missing::missing_files(path.as_deref(), &song).len();
+    if missing > 0 {
+        status = crate::services::relinking::missing_note(missing);
+    }
     let samples = Arc::new(pool);
     let version = Arc::new(Published::new(Arc::new(song.clone()), Arc::clone(&samples)));
     let (handle, mut realtime) = connect(Engine::new(rate, version));

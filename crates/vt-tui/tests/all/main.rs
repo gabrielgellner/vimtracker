@@ -43,6 +43,7 @@ mod macro_panel;
 mod macros;
 mod marbles_rhythms;
 mod mini_line;
+mod missing_files;
 mod mixer;
 mod mod_page;
 mod notation_fields;

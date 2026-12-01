@@ -30,6 +30,8 @@ pub enum Purpose {
     Kit,
     /// A folder to render into, before the file's name is typed.
     Render,
+    /// A folder to look through for the song's missing files, from `:sample missing`.
+    Search,
     /// A preset to load on the cursor's track: its sound, or the effect in the slot under the
     /// cursor.
     Preset(PresetKind),
@@ -38,7 +40,7 @@ pub enum Purpose {
 impl Purpose {
     /// Whether it chooses a folder, which `Enter` does, before a name line.
     pub(crate) fn chooses_folder(self) -> bool {
-        matches!(self, Self::Save | Self::Render)
+        matches!(self, Self::Save | Self::Render | Self::Search)
     }
 
     /// Whether the preview starts open: only where there's something to show. A preset says
@@ -66,6 +68,7 @@ impl Purpose {
             Self::Sample => "Samples",
             Self::Kit => "Kits",
             Self::Render => "Render into",
+            Self::Search => "Search in",
             Self::Preset(PresetKind::Sound) => "Sound presets",
             Self::Preset(PresetKind::Effect) => "Effect presets",
             Self::Preset(PresetKind::Patch) => "Patches",

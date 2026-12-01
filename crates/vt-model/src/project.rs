@@ -211,35 +211,49 @@ pub fn save_as(from: Option<&Path>, to: &Path, song: &Song) -> Result<Song, Proj
     Ok(saved)
 }
 
-/// Check the bank's files against their hashes: one that's gone is looked for by its content in
-/// the project's `samples/` folder, and the bank pointed at it if it's there, and one whose content
-/// has changed since it joined the bank is reported. What's said about each is given back.
+/// Check the bank's files and Loopers' layers against their hashes: one that's gone is looked
+/// for by its content in the project's `samples/` folder, and the song pointed at it if it's
+/// there, and one whose content has changed since it joined the song is reported. What's said
+/// about each is given back.
 pub fn find_sources(folder: Option<&Path>, song: &mut Song) -> Vec<String> {
     let mut notes = Vec::new();
     let mut in_project: Option<HashMap<ContentHash, String>> = None;
-    for (number, entry) in song.bank.iter_mut() {
-        for source in entry.sources_mut() {
-            if !source.hash.is_known() {
-                continue;
-            }
-            let path = resolve_sample(folder, &source.path);
-            match ContentHash::of_file(&path) {
-                Ok(hash) if hash == source.hash => {}
-                Ok(_) => notes.push(format!(
-                    "Sample {number:02X}: {} has changed since it joined the bank",
-                    source.path
-                )),
-                Err(_) => {
-                    let found = in_project.get_or_insert_with(|| hashes_in_project(folder));
-                    if let Some(moved) = found.get(&source.hash) {
-                        notes.push(format!(
-                            "Sample {number:02X}: {} was missing, and is found at {moved}",
-                            source.path
-                        ));
-                        source.path = moved.clone();
-                    }
+    let mut check = |who: &str, source: &mut crate::bank::Source| {
+        if !source.hash.is_known() {
+            return;
+        }
+        let path = resolve_sample(folder, &source.path);
+        match ContentHash::of_file(&path) {
+            Ok(hash) if hash == source.hash => {}
+            Ok(_) => notes.push(format!(
+                "{who}: {} has changed since it joined the song",
+                source.path
+            )),
+            Err(_) => {
+                let found = in_project.get_or_insert_with(|| hashes_in_project(folder));
+                if let Some(moved) = found.get(&source.hash) {
+                    notes.push(format!(
+                        "{who}: {} was missing, and is found at {moved}",
+                        source.path
+                    ));
+                    source.path = moved.clone();
                 }
             }
+        }
+    };
+    for (number, entry) in song.bank.iter_mut() {
+        for source in entry.sources_mut() {
+            check(&format!("Sample {number:02X}"), source);
+        }
+    }
+    // A Looper's layers are the song's files too (#289).
+    for (track, own) in song.tracks.iter_mut().enumerate() {
+        for layer in own
+            .looped
+            .iter_mut()
+            .flat_map(|looped| looped.layers.iter_mut())
+        {
+            check(&format!("Track {:02}'s loop", track + 1), &mut layer.source);
         }
     }
     notes

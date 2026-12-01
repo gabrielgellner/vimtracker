@@ -140,6 +140,9 @@ pub enum Line {
     /// Point the current track's sample at another file, keeping its edits: this one, or one
     /// chosen in the explorer.
     SampleLocate(Option<PathBuf>),
+    /// List every file the song plays that's missing, or, with a folder, look through it and
+    /// every folder in it for them all by their content (decision 500).
+    SampleMissing(Option<PathBuf>),
     /// Change where the sample this track plays starts, ends or loops, or how it plays.
     SampleChange(SampleChange),
     /// Slice the sample this track plays, or change how one of its slices plays, within a range of
@@ -326,8 +329,9 @@ pub enum SampleChange {
 }
 
 /// The words `:sample` takes to change the track's sample, rather than a file to load.
-pub(crate) const SAMPLE_WORDS: [&str; 11] = [
-    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps", "default", "locate",
+pub(crate) const SAMPLE_WORDS: [&str; 12] = [
+    "start", "end", "loop", "reverse", "fade", "gain", "tune", "bars", "steps", "default",
+    "locate", "missing",
 ];
 
 /// The most bars `:sample bars` takes.
@@ -461,6 +465,10 @@ fn sample(argument: &str) -> Result<Line, LineError> {
     if word == "locate" {
         let file = argument.trim_start().strip_prefix("locate").unwrap_or("");
         return Ok(Line::SampleLocate(optional_path(file.trim())));
+    }
+    if word == "missing" {
+        let folder = argument.trim_start().strip_prefix("missing").unwrap_or("");
+        return Ok(Line::SampleMissing(optional_path(folder.trim())));
     }
     let rest: Vec<&str> = words.collect();
     if word == "default" {
@@ -1991,6 +1999,11 @@ mod tests {
             ("kit! 909", Err(LineError::KitSave)),
             ("sample default", Ok(Line::SampleDefault)),
             ("sample locate", Ok(Line::SampleLocate(None))),
+            ("sample missing", Ok(Line::SampleMissing(None))),
+            (
+                "sample missing old drive",
+                Ok(Line::SampleMissing(Some("old drive".into()))),
+            ),
             (
                 "sample locate a b.wav",
                 Ok(Line::SampleLocate(Some("a b.wav".into()))),

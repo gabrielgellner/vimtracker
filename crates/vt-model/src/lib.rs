@@ -31,6 +31,7 @@ pub mod live;
 pub mod looper;
 pub mod machine;
 pub mod macros;
+pub mod missing;
 pub mod modulation;
 pub mod names;
 pub mod notation;

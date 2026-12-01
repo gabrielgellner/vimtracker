@@ -22,6 +22,7 @@ pub(crate) mod heard;
 pub mod loading;
 pub mod looping;
 pub mod meter;
+pub(crate) mod relinking;
 pub mod rendering;
 pub mod sampling;
 pub(crate) mod scope;

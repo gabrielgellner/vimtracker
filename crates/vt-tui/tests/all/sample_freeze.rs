@@ -426,4 +426,24 @@ fn the_ruler_shows_frozen_regions_and_the_strip_its_settings() {
         ruler_background(&draw(&app), 60),
         ruler_background(&before, 60)
     );
+
+    // The effect turned round marks its tail before the region too, where the swell is: a
+    // second of it reaches back past the sound's start from slice 01, so to the ruler's first
+    // column, and nothing after the region.
+    keys(&mut app, "V ! Enter = = Enter");
+    let Step::Freeze { reverse, .. } = &steps(&app)[0];
+    assert_eq!(*reverse, Reverse::Effect);
+    let swelled = draw(&app);
+    for x in [1, 10, 60] {
+        assert_eq!(
+            ruler_background(&swelled, x),
+            ruler_background(&frozen, 60),
+            "column {x} is marked"
+        );
+    }
+    assert_eq!(
+        ruler_background(&swelled, 100),
+        ruler_background(&before, 100),
+        "after the region it isn't"
+    );
 }

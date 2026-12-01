@@ -29,6 +29,15 @@ use crate::services::Services;
 use crate::services::config::home_folder;
 use crate::services::loading::{Loader, Read};
 
+/// A file the explorer chooses another in place of (decisions 499 and 500).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Locating {
+    /// As the song names it.
+    pub old: vt_model::bank::Source,
+    /// The entry `:sample locate` was for, which the status line names first.
+    pub number: Option<u8>,
+}
+
 /// What a folder chosen in the explorer goes on to: a command line, waiting for the name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Naming {
@@ -71,8 +80,9 @@ pub struct Explorer {
     /// Whether the patch the explorer adds goes over the last mod slots and macros where there
     /// are too few free, as after `:patch!`.
     pub(crate) patch_over: bool,
-    /// The bank entry whose file the sample chosen takes the place of, as after `:sample locate`.
-    pub(crate) locating: Option<u8>,
+    /// The file the sample chosen takes the place of, as after `:sample locate`, or a missing
+    /// file chosen in `:sample missing`'s list.
+    pub(crate) locating: Option<Locating>,
 }
 
 impl Explorer {
@@ -357,6 +367,17 @@ impl App {
                 found.extend(around.map(|folder| (folder.to_path_buf(), "projects")));
             }
             Purpose::Render => found.extend(project.map(|folder| (folder, "project"))),
+            // Where samples are kept, without the library, which only has its own.
+            Purpose::Search => {
+                found.extend(project.map(|folder| (folder, "project")));
+                found.extend(
+                    self.services
+                        .settings
+                        .sample_folders()
+                        .into_iter()
+                        .map(|folder| (folder, "samples")),
+                );
+            }
             Purpose::Preset(kind) => found.extend(
                 self.services
                     .settings
@@ -396,6 +417,7 @@ impl App {
             Purpose::Kit => "Enter use  L on tracks  T tag",
             Purpose::Project => "Enter open",
             Purpose::Save | Purpose::Render => "l open  Enter choose",
+            Purpose::Search => "l open  Enter search",
             Purpose::Preset(vt_model::preset::PresetKind::Patch)
                 if self.overlays.explorer.patch_over =>
             {
@@ -648,17 +670,7 @@ impl App {
             self.services.status = format!("Sample {number:02X} plays no file");
             return;
         };
-        let was = project::resolve_sample(self.services.folder.as_deref(), &old.path);
-        let on = match was.is_file() {
-            true => Some(was.clone()),
-            false => was
-                .parent()
-                .filter(|folder| folder.is_dir())
-                .map(Path::to_path_buf),
-        };
-        self.overlays.explorer.locating = Some(number);
-        let roots = self.places(Purpose::Sample);
-        self.open_explorer(Purpose::Sample, roots, on.as_deref());
+        let was = self.open_locating(old, Some(number));
         let missing = if was.is_file() {
             ""
         } else {
@@ -669,6 +681,90 @@ impl App {
              points and edits stay",
             name_of(&was)
         );
+    }
+
+    /// Open the sample explorer to choose a file in place of `old`, on the folder it was in if
+    /// that's still there, and give back where it was.
+    fn open_locating(&mut self, old: vt_model::bank::Source, number: Option<u8>) -> PathBuf {
+        let was = project::resolve_sample(self.services.folder.as_deref(), &old.path);
+        let on = match was.is_file() {
+            true => Some(was.clone()),
+            false => was
+                .parent()
+                .filter(|folder| folder.is_dir())
+                .map(Path::to_path_buf),
+        };
+        self.overlays.explorer.locating = Some(Locating { old, number });
+        let roots = self.places(Purpose::Sample);
+        self.open_explorer(Purpose::Sample, roots, on.as_deref());
+        was
+    }
+
+    /// `:sample missing`: every file the song plays that's missing, bank entries' and Loopers'
+    /// layers' alike, each with what plays it, after a row that searches a folder for them all,
+    /// as Live's File Manager lists a set's missing files (decision 500).
+    pub(crate) fn open_missing_picker(&mut self) {
+        let missing = self.services.missing_files();
+        if missing.is_empty() {
+            self.services.status = crate::services::relinking::NOTHING_MISSING.to_owned();
+            return;
+        }
+        let count = missing.len();
+        let (noun, them) = if count == 1 {
+            ("file", "it")
+        } else {
+            ("files", "them")
+        };
+        let search = if count == 1 {
+            "Search a folder for it".to_owned()
+        } else {
+            format!("Search a folder for all {count}")
+        };
+        let mut items = vec![
+            Item::new(search, Pick::MissingSearch)
+                .meaning("by what's in each, in the folder and every folder in it"),
+        ];
+        items.extend(missing.into_iter().map(|file| {
+            let was = project::resolve_sample(self.services.folder.as_deref(), &file.source.path);
+            Item::new(name_of(&was), Pick::MissingFile(file.source))
+                .meaning(crate::services::relinking::uses_text(&file.uses))
+        }));
+        self.show_picker(Picker::new("Missing files", items));
+        self.services.status = format!(
+            "{count} {noun} the song plays can't be found: Enter on the first row searches a \
+             folder for {them}, on a file chooses where it is"
+        );
+    }
+
+    /// Choose a file in place of a missing one from `:sample missing`'s list.
+    pub(crate) fn locate_missing(&mut self, old: vt_model::bank::Source) {
+        let users = self
+            .services
+            .missing_files()
+            .into_iter()
+            .find(|file| file.source.path == old.path)
+            .map(|file| crate::services::relinking::uses_text(&file.uses))
+            .unwrap_or_default();
+        let mut users = users.chars();
+        let users: String = users
+            .next()
+            .map(|first| first.to_lowercase().chain(users).collect())
+            .unwrap_or_default();
+        let was = self.open_locating(old, None);
+        self.services.status = format!(
+            "Choose the file in place of {}, which is missing, for {users}: everything else stays",
+            name_of(&was)
+        );
+    }
+
+    /// Choose a folder to search for every missing file in, from the places samples are kept.
+    pub(crate) fn open_search_explorer(&mut self) {
+        let roots = self.places(Purpose::Search);
+        let on = self.services.folder.clone();
+        self.open_explorer(Purpose::Search, roots, on.as_deref());
+        self.services.status =
+            "Choose a folder: every missing file is looked for in it, and in every folder in it"
+                .to_owned();
     }
 
     /// Choose a sample from one folder, open.

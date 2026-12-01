@@ -447,9 +447,8 @@ fn ruler_backgrounds(state: &SamplePage, shown: &Shown) -> Vec<Option<Color>> {
     let mut backgrounds = vec![None; state.columns];
     let whole = 0..shown.length();
     for step in &shown.entry.edit.recipe.steps {
-        let frames = step
-            .range()
-            .map_or(whole.clone(), |range| range.start..range.end);
+        // An effect turned round has its tail before the region, over the frames it swells into.
+        let frames = step.marked(shown.length(), shown.rate());
         for at in columns_over(state, frames) {
             backgrounds[at] = Some(theme::dimmed(FROZEN_COLOR));
         }
