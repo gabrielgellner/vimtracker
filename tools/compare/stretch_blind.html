@@ -51,14 +51,16 @@ th:first-child, td:first-child { text-align: left; }
 #summary { display: none; }
 #export { display: none; }
 progress { width: 140px; }
+.scale { margin: 8px 0; padding: 6px 8px; background: var(--chip); border-radius: 4px; }
 </style>
 </head>
 <body>
 <main>
-<h1>Stretch and shift, blind</h1>
+<h1>__HEADING__</h1>
 <p class="muted">Each case: the original, then candidates under shuffled letters, all loudness-matched and
 lined up at the start. Play switches keep the position between letters (keys: <b>0</b> original,
-<b>1</b>-<b>8</b> letters, <b>space</b> stop). Rate each 1-5 (5 = as good as you'd want). Answers are kept in this browser.</p>
+<b>1</b>-<b>8</b> letters, <b>space</b> stop). Rate each 1-5. Answers are kept in this browser.</p>
+<p class="scale"><b>5</b> clean · <b>4</b> small artifacts · <b>3</b> clearly processed but usable · <b>2</b> distracting · <b>1</b> broken</p>
 <div class="bar">
   <span id="progress-text"></span><progress id="progress" max="1" value="0"></progress>
   <button id="reveal">Reveal</button>
@@ -178,7 +180,8 @@ function updateProgress() {
 function results() {
   const rows = [];
   CASES.forEach((c) => c.letters.forEach((letter) => {
-    rows.push({ case: c.id, source: c.source, kind: c.kind, group: c.group, letter,
+    rows.push({ case: c.id, base: c.base ?? c.id, take: c.take ?? 0, formant: c.formant ?? null,
+                source: c.source, kind: c.kind, group: c.group, letter,
                 stretcher: KEY[c.id][letter], rating: state.ratings[rid(c, letter)] ?? null,
                 note: state.notes[rid(c, letter)] || "" });
   }));
@@ -193,13 +196,27 @@ function renderSummary() {
   const names = [...new Set(results().map((r) => r.stretcher))];
   const columns = [["All", () => true], ["Moderate", (r) => r.group === "moderate"], ["Extreme", (r) => r.group === "extreme"],
                    ["Speed", (r) => r.kind === "speed"], ["Shift", (r) => r.kind === "shift"],
-                   ...Object.entries(SOURCES).map(([k, v]) => [v, (r) => r.source === k])];
+                   ...Object.entries(SOURCES).map(([k, v]) => [v, (r) => r.source === k]),
+                   ...(CASES.some((c) => c.formant === false) ? [["Formants moved", (r) => r.formant === false],
+                                                                 ["Formants kept", (r) => r.formant === true]] : [])]
+    .filter(([, f]) => results().some(f));
   const cell = (list) => list.length ? `${(list.reduce((a, r) => a + r.rating, 0) / list.length).toFixed(2)} <span class="muted">(${list.length})</span>` : "–";
   const sorted = names.map((n) => [n, rows.filter((r) => r.stretcher === n)])
     .sort((a, b) => (b[1].reduce((s, r) => s + r.rating, 0) / (b[1].length || 1)) - (a[1].reduce((s, r) => s + r.rating, 0) / (a[1].length || 1)));
   box.innerHTML = `<h2>Mean rating per stretcher</h2><p class="muted">Mean of your 1-5 ratings (count). Rated: ${rows.length}.</p>
     <div class="scroll"><table><thead><tr><th>Stretcher</th>${columns.map(([n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
     ${sorted.map(([n, list]) => `<tr><td>${n}</td>${columns.map(([, f]) => `<td>${cell(list.filter(f))}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>${byCase(rows, sorted.map(([n]) => n), cell)}`;
+}
+
+// With each case heard more than once, the mean per case and stretcher over its hearings.
+function byCase(rows, names, cell) {
+  if (!CASES.some((c) => c.take)) return "";
+  const bases = [...new Set(CASES.map((c) => c.base))];
+  const title = (b) => CASES.find((c) => c.base === b).title;
+  return `<h2 style="margin-top:12px">Per case, both hearings</h2><div class="scroll"><table><thead><tr><th>Case</th>
+    ${names.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
+    ${bases.map((b) => `<tr><td>${title(b)}</td>${names.map((n) => `<td>${cell(rows.filter((r) => r.base === b && r.stretcher === n))}</td>`).join("")}</tr>`).join("")}
     </tbody></table></div>`;
 }
 

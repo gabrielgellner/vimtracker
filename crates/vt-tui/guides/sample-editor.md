@@ -255,7 +255,7 @@ either opens a strip of both where the settings rows are, as `:stretch` and
 | `Stretch` | Its speed, same pitch: `off`, 0.250x to 4.000x, `tempo` |
 | `Shift` | Its pitch, same length, in semitones |
 | `Cents` | And in cents |
-| `Formant` | `kept` keeps a voice's formants as it shifts |
+| `Formant` | `kept` keeps a voice's formants as it shifts; off, they move with it |
 | `Quality` | `Fast`, `Normal` or `High` (the default): how carefully |
 
 `h` `l`, `=` `-` `+` `_`, `x` and `K` work as they do on the freeze's strip, `=`

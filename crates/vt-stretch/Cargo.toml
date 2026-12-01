@@ -12,5 +12,9 @@ links = "vt_signalsmith_stretch"
 [lints]
 workspace = true
 
+[dependencies]
+# The resample that turns a stretch into a shift, its windowed sinc (decision 508).
+rubato.workspace = true
+
 [build-dependencies]
 cc.workspace = true

@@ -2,7 +2,7 @@
 //! the entry, or a region of it, through a chain of slot effects, the very [`InsertState`]s a
 //! track's slots play through, with a tail for them to ring on. Stretch and shift run the whole
 //! sound through Signalsmith Stretch (`vt_stretch`), longer or shorter at the same pitch, or
-//! higher or lower at the same length.
+//! higher or lower at the same length, a shift by stretching it and resampling it back.
 //!
 //! A render repeats bit for bit: it works [`RENDER_BLOCK`] frames at a time whatever the device's
 //! buffer, each slot and each stretcher draws its random numbers from the step's seed,
@@ -85,7 +85,7 @@ pub fn render_recipe(
                 let ratio = ratios[at];
                 scale *= ratio;
                 let length = (frames.len() as f64 * ratio).round() as usize;
-                stretch(&frames, length, *quality, 1.0, false, rate, seed, cancel)?
+                stretch(&frames, length, *quality, rate, seed, cancel)?
             }
             Step::Shift {
                 semitones,
@@ -93,46 +93,59 @@ pub fn render_recipe(
                 formant,
                 quality,
             } => {
-                let semitones = f32::from(*semitones) + f32::from(*cents) / 100.0;
-                let transpose = 2_f32.powf(semitones / 12.0);
-                let length = frames.len();
-                stretch(
-                    &frames, length, *quality, transpose, *formant, rate, seed, cancel,
-                )?
+                let semitones = f64::from(*semitones) + f64::from(*cents) / 100.0;
+                let transpose = 2_f64.powf(semitones / 12.0);
+                shift(&frames, transpose, *formant, *quality, rate, seed, cancel)?
             }
         };
     }
     Some(frames)
 }
 
-/// The frames through Signalsmith Stretch, to `length` frames with every frequency multiplied by
-/// `transpose`, keeping the formants where they were if `keep_formants`. One that changes
-/// nothing, as long as it was at the same pitch, is the frames as they were: a stretch by 1 and a
-/// shift of nothing are bypassed, not run through the stretcher's windows.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::float_cmp, reason = "a transpose of exactly 1 is no shift")]
+/// The frames through Signalsmith Stretch to `length` frames at the same pitch. A stretch by 1 is
+/// the frames as they were, not run through the stretcher's windows.
 fn stretch(
     frames: &[[f32; 2]],
     length: usize,
     quality: Quality,
-    transpose: f32,
-    keep_formants: bool,
     rate: u32,
     seed: u64,
     cancel: &AtomicBool,
 ) -> Option<Vec<[f32; 2]>> {
-    if length == frames.len() && transpose == 1.0 {
+    if length == frames.len() {
         return Some(frames.to_vec());
     }
+    vt_stretch::stretch(frames, length, &options(quality, rate, seed), cancel)
+}
+
+/// The frames with every frequency multiplied by `transpose` at the same length, stretched and
+/// resampled (`vt_stretch::shift`), keeping the formants where they were if `keep_formants`. A
+/// shift of nothing is the frames as they were, formants or not.
+#[allow(clippy::float_cmp, reason = "a transpose of exactly 1 is no shift")]
+fn shift(
+    frames: &[[f32; 2]],
+    transpose: f64,
+    keep_formants: bool,
+    quality: Quality,
+    rate: u32,
+    seed: u64,
+    cancel: &AtomicBool,
+) -> Option<Vec<[f32; 2]>> {
+    if transpose == 1.0 {
+        return Some(frames.to_vec());
+    }
+    let options = options(quality, rate, seed);
+    vt_stretch::shift(frames, transpose, keep_formants, &options, cancel)
+}
+
+/// The stretcher's windows for `quality` at `rate`, seeded.
+fn options(quality: Quality, rate: u32, seed: u64) -> vt_stretch::Options {
     let (block, interval) = quality.windows(rate);
-    let options = vt_stretch::Options {
+    vt_stretch::Options {
         block,
         interval,
-        transpose,
-        keep_formants,
         seed,
-    };
-    vt_stretch::stretch(frames, length, &options, cancel)
+    }
 }
 
 /// The frames with those in `range` run through a chain, and its effects ringing on for `tail`
@@ -667,6 +680,43 @@ mod tests {
             "nothing to fit by"
         );
         assert_eq!(render(&dry, &shifted(0, true)), dry);
+    }
+
+    #[test]
+    fn a_shift_moves_a_tones_pitch_by_its_semitones_and_cents() {
+        let dry: Vec<[f32; 2]> = (0..48_000)
+            .map(|at| {
+                let value = (at as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin() * 0.5;
+                [value, value]
+            })
+            .collect();
+        // The middle half's rising zero crossings, each placed between its frames by a line.
+        let pitch = |frames: &[[f32; 2]]| {
+            let crossings: Vec<f64> = frames[12_000..36_000]
+                .windows(2)
+                .enumerate()
+                .filter(|(_, pair)| pair[0][0] <= 0.0 && pair[1][0] > 0.0)
+                .map(|(at, pair)| at as f64 + f64::from(pair[0][0] / (pair[0][0] - pair[1][0])))
+                .collect();
+            let span = crossings[crossings.len() - 1] - crossings[0];
+            (crossings.len() - 1) as f64 * f64::from(RATE) / span
+        };
+        for (semitones, cents) in [(-5, 0), (7, 10), (-12, -25)] {
+            let recipe = Recipe {
+                steps: vec![Step::Shift {
+                    semitones,
+                    cents,
+                    formant: false,
+                    quality: Quality::High,
+                }],
+            };
+            let asked = f64::from(semitones) * 100.0 + f64::from(cents);
+            let got = 1200.0 * (pitch(&render(&dry, &recipe)) / 440.0).log2();
+            assert!(
+                (got - asked).abs() < 0.5,
+                "{asked} cents asked, {got:.2} given"
+            );
+        }
     }
 
     #[test]
