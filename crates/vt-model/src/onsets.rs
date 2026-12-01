@@ -72,7 +72,7 @@ pub struct Onset {
 
 /// The least strength an onset needs to count at a `Sens`: 1, the strongest alone, at 0, falling
 /// by a thousand times to [`MOST_SENS`], so each step of 10 is the same ratio.
-pub(crate) fn sens_threshold(sens: u8) -> f32 {
+pub fn sens_threshold(sens: u8) -> f32 {
     let sens = f32::from(sens.min(MOST_SENS)) / f32::from(MOST_SENS);
     10_f32.powf(-3.0 * sens)
 }

@@ -1302,6 +1302,57 @@ mod tests {
         }
     }
 
+    /// Where a sound's level rises from quiet past half its peak, as frames.
+    fn rises(frames: &[[f32; 2]]) -> Vec<usize> {
+        let mut found = Vec::new();
+        let mut quiet = true;
+        let mut level = 0.0_f32;
+        for (at, frame) in frames.iter().enumerate() {
+            // A peak follower falling by half every 100 frames.
+            level = (level * 0.993).max(frame[0].abs());
+            if quiet && level > 0.5 {
+                found.push(at);
+                quiet = false;
+            } else if level < 0.1 {
+                quiet = true;
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn stretched_longer_each_hit_is_played_once_and_on_time() {
+        // A hit every 6000 frames, each a ringing tone dying away well before the next: played
+        // an octave up at its own speed, the stretcher lengthens it to twice its pitch's length.
+        const HITS: usize = 8;
+        let data = SampleData {
+            frames: (0..HITS * 6_000)
+                .map(|at| {
+                    let since = (at % 6_000) as f32;
+                    let value = (-since / 400.0).exp() * (since * 0.2).sin();
+                    [value, value]
+                })
+                .collect(),
+        };
+        for pitch in [2.0, 1.25, 1.498] {
+            let (mut reader, perc) = stretched(&data, PlayMode::OneShot);
+            let mut out = Vec::new();
+            while let Some(frame) = reader.next_with((&data).into(), Some(&perc)) {
+                out.push(frame);
+                if !reader.advance(pitch) {
+                    break;
+                }
+            }
+            let found = rises(&out);
+            assert_eq!(found.len(), HITS, "{pitch}: {found:?}");
+            for (hit, at) in found.iter().enumerate() {
+                // On time to within a millisecond, as the hit's own rise is.
+                let due = hit * 6_000;
+                assert!(at.abs_diff(due) < 48, "{pitch}: hit {hit} at {at}");
+            }
+        }
+    }
+
     #[test]
     fn stretched_silence_stays_silent() {
         let data = SampleData {

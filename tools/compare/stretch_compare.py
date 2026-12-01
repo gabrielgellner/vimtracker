@@ -6,6 +6,7 @@ Stretch at Normal and High) against Rubber Band 4 and Ableton Live 12's warp mod
     uv run stretch_compare.py --out ~/somewhere
     uv run stretch_compare.py --round 2       # the shift round: shifts only, each case heard twice
     uv run stretch_compare.py --round 3       # the live stretcher (#285), each case heard twice
+    uv run stretch_compare.py --round 4       # the live stretcher lengthening (decision 510), twice each
 
 Round 2 (decision 508) compares the shift as it renders now, a stretch and a resample, with round
 1's, Signalsmith's own transpose, as a regression anchor: round 1's files are read from
@@ -57,6 +58,7 @@ WORK = HERE / "out" / "stretch"
 DEFAULT_OUT = Path.home() / "Music" / "vimtracker" / "listening" / "stretch-compare"
 DEFAULT_OUT_SHIFT = Path.home() / "Music" / "vimtracker" / "listening" / "stretch-compare-shift"
 DEFAULT_OUT_LIVE = Path.home() / "Music" / "vimtracker" / "listening" / "stretch-live-285"
+DEFAULT_OUT_LIVE4 = Path.home() / "Music" / "vimtracker" / "listening" / "stretch-live-round4"
 RATE = 48_000
 LIBRARY = Path("/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library")
 RUBBERBAND = shutil.which("rubberband") or "/opt/homebrew/bin/rubberband"
@@ -78,6 +80,7 @@ STRETCHERS = {
     "ours-shift-high": "vimtracker High (stretch and resample)",
     "ours-round1-high": "vimtracker High, round 1 (Signalsmith transpose)",
     "ours-live": "vimtracker live (the Deluge's stretcher, Stretch warp)",
+    "ours-live-round3": "vimtracker live, round 3 (the Deluge's grains alone)",
     "rb-r3": "Rubber Band R3 (--fine)",
     "rb-r2-perc": "Rubber Band R2 (crisp 6, percussive)",
     "live-complex-pro": "Live Complex Pro",
@@ -213,6 +216,32 @@ def live_cases() -> list[Case]:
     return [take(c, 1) for c in found] + second
 
 
+def live_cases_round4() -> list[Case]:
+    """Round 4: the live stretcher where it lengthens, its grains locked to the onsets (decision
+    510): the drums and the synth line at 0.8x and 0.5x and transposed +7, and the drums at 1.25x
+    as a check that shortening is as it was, each heard twice. The candidates are the live
+    stretcher as it plays now, round 3's as the anchor, the rendered stretch at High, Live's Beats
+    (drums) or Complex Pro (synth line), and Rubber Band R2 percussive for the drums."""
+    found = []
+    for source in ("drums", "bass"):
+        who = ["ours-live", "ours-live-round3", "ours-high"]
+        who += ["live-beats", "rb-r2-perc"] if source == "drums" else ["live-complex-pro"]
+        speeds = (0.8, 0.5, 1.25) if source == "drums" else (0.8, 0.5)
+        for speed in speeds:
+            found.append(Case(f"{source}-live-{speed:.2f}x", source, speed=speed, stretchers=who, apart=True))
+        found.append(Case(f"{source}-live-shift+7", source, shift=7, stretchers=who, formant=False, apart=True))
+    order = {"drums": 0, "bass": 1}
+    found.sort(key=lambda c: (c.speed > 1, order[c.source], c.kind == "shift", -c.speed))
+
+    def take(c: Case, number: int) -> Case:
+        return Case(f"{c.id}~{number}", c.source, speed=c.speed, shift=c.shift, stretchers=c.stretchers,
+                    formant=c.formant, take=number, apart=True)
+
+    second = [take(c, 2) for c in found]
+    random.Random("stretch-live-round4 second hearing").shuffle(second)
+    return [take(c, 1) for c in found] + second
+
+
 # Audio files.
 
 
@@ -279,13 +308,24 @@ def ours_round1(case: Case) -> np.ndarray:
     return audio
 
 
-def ours_live(case: Case) -> np.ndarray:
-    """The live stretcher's render of a case, played by the engine (`live_stretch_listening`)."""
-    folder = WORK / "live" / case.source
+# Where the live stretcher's renders go, and round 3's for round 4's anchor: set by `main`.
+LIVE_RENDERS = WORK / "live"
+ROUND3_LIVE = DEFAULT_OUT_LIVE4 / "renders" / "round3-live"
+
+
+def ours_live(case: Case, round3: bool = False) -> np.ndarray:
+    """The live stretcher's render of a case, played by the engine (`live_stretch_listening`), or
+    round 3's, rendered by it at commit 50f142ff, for round 4's anchor."""
+    root = ROUND3_LIVE if round3 else LIVE_RENDERS
+    folder = root / case.source
+    if round3 and not (folder / "00-original.wav").exists():
+        sys.exit(f"round 3's live renders aren't in {folder}: check out commit 50f142ff and run\n"
+                 f"  cargo run --release -p vt-engine --example live_stretch_listening -- {root} "
+                 f"{case.source}={source_file(case.source)}")
     if not (folder / "00-original.wav").exists():
         subprocess.run(
             ["cargo", "run", "--release", "-q", "-p", "vt-engine", "--example", "live_stretch_listening", "--",
-             str(WORK / "live"), f"{case.source}={source_file(case.source)}"],
+             str(root), f"{case.source}={source_file(case.source)}"],
             cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
         )
     if case.kind == "speed":
@@ -303,6 +343,8 @@ def ours(case: Case, stretcher: str) -> np.ndarray:
         return ours_round1(case)
     if stretcher == "ours-live":
         return ours_live(case)
+    if stretcher == "ours-live-round3":
+        return ours_live(case, round3=True)
     folder = WORK / "ours" / case.source
     if not (folder / "00-original.wav").exists():
         subprocess.run(
@@ -555,7 +597,7 @@ def rise_time(audio: np.ndarray, times: np.ndarray) -> float:
 
 def build(out: Path, use_live: bool, round_number: int = 1) -> None:
     shift_round = round_number == 2
-    all_cases = {1: cases, 2: shift_cases, 3: live_cases}[round_number]()
+    all_cases = {1: cases, 2: shift_cases, 3: live_cases, 4: live_cases_round4}[round_number]()
     original = {key: read(source_file(key))[0] for key in SOURCES}
     results = []
     missing = []
@@ -625,11 +667,12 @@ def build(out: Path, use_live: bool, round_number: int = 1) -> None:
         made[case.base] = (rendered, level, target)
         write_case(folder, case, dry, rendered, level, target)
         case.folder, case.target = folder_name, target
-    metrics = {1: "metrics.json", 2: "metrics-shift.json", 3: "metrics-live.json"}[round_number]
+    metrics = {1: "metrics.json", 2: "metrics-shift.json", 3: "metrics-live.json",
+               4: "metrics-live-round4.json"}[round_number]
     (WORK / metrics).write_text(json.dumps(results, indent=1))
     write_html(out, all_cases, round_number)
-    if round_number == 3:
-        write_readme_live(out, all_cases, results, missing)
+    if round_number in (3, 4):
+        write_readme_live(out, all_cases, results, missing, round_number)
     else:
         write_readme(out, all_cases, results, missing, shift_round)
     print(f"wrote {len(all_cases)} cases to {out}")
@@ -652,7 +695,7 @@ def write_case(folder: Path, case: Case, dry: np.ndarray, rendered: dict, level:
 
 
 def write_html(out: Path, all_cases: list[Case], round_number: int = 1) -> None:
-    twice = round_number in (2, 3)
+    twice = round_number in (2, 3, 4)
     data = [
         {
             "id": c.id, "folder": c.folder, "title": c.title, "source": c.source,
@@ -667,7 +710,7 @@ def write_html(out: Path, all_cases: list[Case], round_number: int = 1) -> None:
     set_id = hashlib.sha256(json.dumps([data, key], sort_keys=True).encode()).hexdigest()[:12]
     page = (HERE / "stretch_blind.html").read_text()
     heading = {1: "Stretch and shift, blind", 2: "Shift, blind: round 2",
-               3: "Live stretch, blind: round 3"}[round_number]
+               3: "Live stretch, blind: round 3", 4: "Live stretch, longer: round 4"}[round_number]
     page = page.replace("__CASES__", json.dumps(data)).replace("__KEY__", hidden).replace("__SET__", set_id)
     page = page.replace("__HEADING__", heading)
     (out / "blind.html").write_text(page)
@@ -843,18 +886,22 @@ def write_readme_shift(out: Path, all_cases: list[Case], results: list[dict], mi
     (out / "README.md").write_text("\n".join(lines) + "\n")
 
 
-def write_readme_live(out: Path, all_cases: list[Case], results: list[dict], missing: list[str]) -> None:
+def write_readme_live(out: Path, all_cases: list[Case], results: list[dict], missing: list[str],
+                      round_number: int = 3) -> None:
+    fourth = round_number == 4
+    title = ("# The live stretcher lengthening: a blind comparison, round 4 (decision 510)" if fourth
+             else "# The live stretcher: a blind comparison, round 3 (#285, decision 509)")
     lines = [
-        "# The live stretcher: a blind comparison, round 3 (#285, decision 509)",
+        title,
         "",
         "Open `blind.html` in a browser and listen before reading further: the tables below name",
         "the stretchers. Each case has the original and its candidates under shuffled letters, and each",
         "case comes twice, the second time later, in another order and under other letters, so each",
         "candidate gets two ratings. Rate each 1 to 5 on the scale the page gives, note what you",
         "hear, then **Reveal** for the key and the means, and **Export** to copy the results as JSON.",
-        "Answers stay in the browser's localStorage for this page. About 30 minutes.",
+        f"Answers stay in the browser's localStorage for this page. About {20 if fourth else 30} minutes.",
         "",
-        "Made by `cd tools/compare && uv run stretch_compare.py --round 3`. Every file is 48 kHz",
+        f"Made by `cd tools/compare && uv run stretch_compare.py --round {round_number}`. Every file is 48 kHz",
         "24-bit, lined up with the original's start, cut to its length with a 10 ms fade, and matched",
         "to the same integrated loudness (BS.1770) per case, so louder doesn't win.",
         "",
@@ -873,7 +920,10 @@ def write_readme_live(out: Path, all_cases: list[Case], results: list[dict], mis
         "",
         "- **vimtracker live**: the `Stretch` warp as the engine plays it, the Deluge's time-domain",
         "  stretcher per voice (decision 509): a transpose is the note on a one-shot, a speed is",
-        "  `Play`'s `Tempo` at a song tempo that much faster or slower than the sample's.",
+        "  `Play`'s `Tempo` at a song tempo that much faster or slower than the sample's."
+        + (" Lengthening, its grains are locked to the sample's onsets (decision 510)." if fourth else ""),
+        *(["- **vimtracker live, round 3**: the same as round 3 rated it, the Deluge's grains alone,",
+           "  rendered at commit 50f142ff into `renders/round3-live/`, as the anchor."] if fourth else []),
         "- **vimtracker High**: the rendered stretch and shift at High (decisions 507 and 508),",
         "  formants moved, as `:stretch` and `:shift` render.",
         "- **Live Beats** (drums) and **Complex Pro** (synth line): Ableton Live 12 warping the clip",
@@ -908,14 +958,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="where the set goes (default by round)")
     parser.add_argument("--no-live", action="store_true", help="leave Live's warp modes out")
-    parser.add_argument("--round", type=int, choices=(1, 2, 3), default=1,
+    parser.add_argument("--round", type=int, choices=(1, 2, 3, 4), default=1,
                         help="1: stretches and shifts against the references; 2: shifts, each heard twice; "
-                             "3: the live stretcher, each heard twice")
+                             "3: the live stretcher, each heard twice; 4: the live stretcher lengthening, "
+                             "against round 3's")
     parser.add_argument("--round1", type=Path, help="round 1's shift renders, for round 2's anchor")
     args = parser.parse_args()
     sys.path.insert(0, str(HERE))
-    default = {1: DEFAULT_OUT, 2: DEFAULT_OUT_SHIFT, 3: DEFAULT_OUT_LIVE}[args.round]
+    default = {1: DEFAULT_OUT, 2: DEFAULT_OUT_SHIFT, 3: DEFAULT_OUT_LIVE, 4: DEFAULT_OUT_LIVE4}[args.round]
     out = (args.out or default).expanduser()
+    global LIVE_RENDERS, ROUND3_LIVE
+    if args.round == 4:
+        # Kept with the set, so the renders rated stay beside the ratings.
+        LIVE_RENDERS = out / "renders" / "live"
+        STRETCHERS["ours-live"] = "vimtracker live, grains locked to onsets (decision 510)"
+    ROUND3_LIVE = out / "renders" / "round3-live"
     global ROUND1
     ROUND1 = (args.round1 or out / "renders" / "round1").expanduser()
     out.mkdir(parents=True, exist_ok=True)

@@ -5,6 +5,13 @@
 //! grain rather than across a splice, and each splice is moved to where the two heads' short
 //! moving averages match best, so the waveforms meet in phase.
 //!
+//! Lengthening a sound with onsets in its analysis, read forward, grains are also placed by them
+//! (decision 510): a grain is locked to each onset as the note reaches it, so the attack is played
+//! once, whole and on time, and the grains between repeat only the sound after the last attack,
+//! ending before the next, so no hit is played twice. The Deluge's own grains, which keep a
+//! stretch of high percussiveness inside a grain but don't keep an attack out of what a grain
+//! repeats, played a hit twice a few tens of milliseconds apart whenever it lengthened.
+//!
 //! Ported to Rust from the Synthstrom Audible Deluge firmware's `TimeStretcher`
 //! (`src/deluge/dsp/timestretch/time_stretcher.cpp`), its `hopEnd`'s grain search, phase match,
 //! tuning tables and pre-margin loop crossfade, and the crossfade between heads in
@@ -402,6 +409,10 @@ impl Stretcher {
                 longest = frames_left - anti_click + 32.0 * scale;
             }
         }
+        // Lengthening a sound with onsets, the bounds the phase match keeps a grain's start
+        // within, and whether the grain is locked to an onset.
+        let mut bounds = None;
+        let mut locking = false;
         let (place, crossfade) = match placed {
             Some(placed) => placed,
             None => {
@@ -428,6 +439,29 @@ impl Stretcher {
                 }
                 hop = (hop - crossfade).min(longest);
                 crossfade = crossfade.min(hop);
+                if ratio < 1.0
+                    && speed > 0.0
+                    && let Some(onsets) = Onsets::around(ground, &self.older, time, back, pitch)
+                {
+                    let grain = onsets.grain(&Grain {
+                        time,
+                        speed,
+                        pitch,
+                        start,
+                        width,
+                        hop,
+                        crossfade,
+                        older: if self.older.active {
+                            self.older.place
+                        } else {
+                            time
+                        },
+                        rate: f64::from(ground.rate),
+                    });
+                    (start, hop, crossfade) = (grain.start, grain.hop, grain.crossfade);
+                    bounds = grain.bounds;
+                    locking = grain.locking;
+                }
                 self.until_hop = hop;
                 // Started past the end, it doesn't sound, and the older head fades out.
                 let past = if back {
@@ -446,8 +480,11 @@ impl Stretcher {
         };
         self.start_fade(crossfade);
         let mut place = place;
+        // A grain locked to an onset starts where the onset says, its attack on time.
         if self.older.active
+            && !locking
             && let Some(matched) = self.match_phase(ground, place, crossfade, pitch)
+            && bounds.is_none_or(|(low, high)| (low..=high).contains(&matched))
         {
             place = matched;
         }
@@ -583,6 +620,173 @@ impl Stretcher {
             }
         }
         Some(from as f64 + (best as f64 + share) * way as f64)
+    }
+}
+
+/// How far, in seconds of the sound, the older head may be from where a grain locked to an onset
+/// starts for the grain to start where the head is instead, the attack that little early or
+/// late, so the splice is between the same sound and none is heard.
+const LOCK_SLACK: f64 = 0.002;
+
+/// How long before an onset, in seconds, a grain locked to it is at full level, so the attack
+/// sounds whole, a little early rather than cut.
+const PRE_ROLL: f64 = 0.001;
+
+/// How long the crossfade into a grain locked to an onset is, in seconds: short, so the sound
+/// before isn't heard over the attack.
+const LOCK_FADE: f64 = 0.003;
+
+/// How long after an onset its attack is, in seconds, which a grain repeating some of the sound
+/// to lengthen it never starts in, or half the time to the next onset if that's less.
+const ATTACK: f64 = 0.04;
+
+/// The onsets from the file's analysis a lengthening grain is placed by: the last the sound has
+/// played and the next it hasn't, and the one after, in play order. Only reading forward
+/// through the file, where an onset is where a sound starts.
+struct Onsets {
+    last: Option<f64>,
+    next: Option<f64>,
+    after: Option<f64>,
+    /// Where the sound starts, which stands for the last onset if there's none.
+    start: f64,
+}
+
+/// A grain as the tables and the percussiveness have it: where it starts, its width in frames
+/// of the sound, and its length and crossfade in frames played; with where the note is, how
+/// fast it and the heads move a frame, where the older head is, and the program's rate.
+struct Grain {
+    time: f64,
+    speed: f64,
+    pitch: f64,
+    start: f64,
+    width: f64,
+    hop: f64,
+    crossfade: f64,
+    older: f64,
+    rate: f64,
+}
+
+/// A grain placed by the onsets: where it starts, its length and crossfade, the bounds the phase
+/// match may move its start within, and whether it's locked to an onset.
+struct Placed {
+    start: f64,
+    hop: f64,
+    crossfade: f64,
+    bounds: Option<(f64, f64)>,
+    locking: bool,
+}
+
+impl Onsets {
+    /// The onsets about the head that's been sounding, if the sound has any and the note reads
+    /// forward through the file. An onset the head has reached, or all but, is played.
+    fn around(
+        ground: &Ground<'_>,
+        older: &Head,
+        time: f64,
+        back: bool,
+        pitch: f64,
+    ) -> Option<Self> {
+        let perc = ground.perc?;
+        let onsets = &perc.analysis.onsets;
+        if back || ground.region.reverse || perc.to_file <= 0.0 || onsets.is_empty() {
+            return None;
+        }
+        let threshold = vt_model::onsets::sens_threshold(vt_model::onsets::DEFAULT_SENS);
+        let head = if older.active { older.place } else { time };
+        let played = head + PRE_ROLL * f64::from(ground.rate) * pitch;
+        let place = |onset: &vt_model::onsets::Onset| onset.frame as f64 / perc.to_file;
+        let split = onsets.partition_point(|onset| place(onset) <= played);
+        let strong = |onset: &&vt_model::onsets::Onset| onset.strength >= threshold;
+        let region = ground.region;
+        let mut coming = onsets[split..]
+            .iter()
+            .filter(strong)
+            .map(place)
+            .take_while(|onset| *onset < region.end);
+        Some(Self {
+            last: onsets[..split]
+                .iter()
+                .rev()
+                .find(strong)
+                .map(place)
+                .filter(|last| *last >= region.start),
+            next: coming.next(),
+            after: coming.next(),
+            start: region.start,
+        })
+    }
+
+    /// The grain, lengthening: locked to the next onset once the note reaches it, so its attack
+    /// is played once, on time, from its start; otherwise repeating some of the sound after the
+    /// last onset's attack and ending before the next onset, so no attack is played twice.
+    fn grain(&self, grain: &Grain) -> Placed {
+        let rate = grain.rate;
+        let pitch = grain.pitch;
+        // How many frames played before an onset's attack a grain locked to it starts.
+        let lead = (PRE_ROLL + LOCK_FADE) * rate;
+        // Frames played until the note is where a grain locked to an onset starts, and where in
+        // the sound that grain starts.
+        let until = |onset: f64| (onset - lead * grain.speed - grain.time) / grain.speed;
+        let locked = |onset: f64| onset - lead * pitch;
+        if let Some(onset) = self.next.filter(|onset| until(*onset) <= 1.0) {
+            // The older head is where the locked grain starts, or as near as makes the attack a
+            // little early or late rather than splicing between two places.
+            let start = if (grain.older - locked(onset)).abs() <= LOCK_SLACK * rate * pitch {
+                grain.older
+            } else {
+                locked(onset)
+            };
+            // Until the next onset's lock, and no further than its attack, but at least till the
+            // head is past this one, so it isn't locked to again.
+            let hop = self
+                .after
+                .map_or(grain.hop, |after| {
+                    grain
+                        .hop
+                        .min(until(after))
+                        .min((locked(after) - start) / pitch)
+                })
+                .max(lead + 1.0);
+            return Placed {
+                start,
+                hop,
+                crossfade: (LOCK_FADE * rate).min(hop),
+                bounds: None,
+                locking: true,
+            };
+        }
+        let anchor = self.last.unwrap_or(self.start);
+        let high = self.next.map_or(f64::INFINITY, locked);
+        let attack = if self.last.is_some() {
+            (ATTACK * rate).min((high - anchor) / 2.0).max(0.0)
+        } else {
+            0.0
+        };
+        // While the older head is still in the attack, the grain carries on from it rather than
+        // skipping the rest.
+        let low = (anchor + attack).min(grain.older).min(high);
+        let left = self.next.map_or(f64::INFINITY, until);
+        // A grain that would reach the next onset's lock anyway ends there, its head where the
+        // locked grain starts as the note gets there.
+        let start = if left * pitch <= grain.width {
+            high - left * pitch
+        } else {
+            grain.start
+        }
+        .max(low)
+        .min(high);
+        let hop = grain.hop.min(left).min((high - start) / pitch).max(1.0);
+        // The older head fades out before it reaches the next onset.
+        let room = self.next.map_or(f64::INFINITY, |onset| {
+            (onset - PRE_ROLL * rate * pitch - grain.older) / pitch
+        });
+        Placed {
+            start,
+            hop,
+            crossfade: grain.crossfade.min(room).min(hop).max(1.0),
+            bounds: Some((low, (high - hop * pitch).max(low))),
+            locking: false,
+        }
     }
 }
 
