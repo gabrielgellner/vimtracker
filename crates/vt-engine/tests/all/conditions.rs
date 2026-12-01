@@ -312,6 +312,31 @@ fn neighbour_follows_the_track_to_the_left() {
 }
 
 #[test]
+fn gap_plays_only_where_the_track_to_the_left_starts_no_note() {
+    // The left track's third row plays every other pass, so the gap it leaves comes and goes.
+    let left = ["C-3 --", "--- --", "C-3 -- cnd:12", "--- --"];
+    let gaps = ["C-3 -- cnd:0B"; 4];
+    let both = song(&[&left, &gaps]);
+    assert_eq!(hits(&both, 8, 0), [0, 2, 4]);
+    assert_eq!(hits(&both, 8, 1), [1, 3, 5, 6, 7]);
+    let answers = ["C-3 -- cnd:0C"; 4];
+    assert_eq!(hits(&song(&[&left, &answers]), 8, 1), [0, 2, 4], "!GAP");
+    // A note the left track's condition drops leaves a gap too, and one it drops with its `CHA`.
+    let dropped = ["C-3 -- cha:00", "--- --", "--- --", "--- --"];
+    assert_eq!(hits(&song(&[&dropped, &gaps]), 4, 1), [0, 1, 2, 3]);
+    // The first track has none to its left, so it's all gaps.
+    assert_eq!(hits(&song(&[&gaps]), 4, 0), [0, 1, 2, 3]);
+}
+
+#[test]
+fn gap_reads_the_left_tracks_own_grid() {
+    // At an eighth, the left track starts a note every other sixteenth, so the gaps are between.
+    let mut eighths = song(&[&["C-3 --"], &["C-3 -- cnd:0B"]]);
+    eighths.tracks[0].speed = Speed::Eighth;
+    assert_eq!(hits(&eighths, 8, 1), [1, 3, 5, 7]);
+}
+
+#[test]
 fn fill_plays_its_rows_only_while_on() {
     let rows = ["C-3 -- cnd:01", "C-3 -- cnd:02"];
     let song = song(&[&rows]);

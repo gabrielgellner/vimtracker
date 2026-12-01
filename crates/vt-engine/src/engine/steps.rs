@@ -800,6 +800,10 @@ impl Engine {
         };
         // What the row's note does on this pulse.
         let event = event_of(step.note, gate, first);
+        // Where it starts a note, for `GAP` on the track to its right (decision 504).
+        if row && plays && matches!(event, Note::On(_)) {
+            self.tracks[index].note_step = Some(pending.step);
+        }
         let tying = first && self.tracks[index].tied && self.tracks[index].voice.active();
         // The last note's locks end where the step's first part lands, so a lane's lock on a step
         // whose note is nudged late lasts that note.
@@ -1634,6 +1638,10 @@ impl Engine {
         let neighbour = index
             .checked_sub(1)
             .is_some_and(|left| self.tracks[left].passed);
+        // With no track to its left, nothing starts a note there.
+        let gap = index
+            .checked_sub(1)
+            .is_none_or(|left| self.tracks[left].note_step != Some(pending.step));
         let mut holds = true;
         let mut decided = chance;
         for (number, slot) in fx.iter().enumerate() {
@@ -1658,6 +1666,7 @@ impl Engine {
                 fill: self.fill,
                 previous,
                 neighbour,
+                gap,
                 last,
                 rolled,
             });

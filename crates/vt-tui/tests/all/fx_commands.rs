@@ -878,7 +878,7 @@ fn k_chooses_cnd_then_its_condition_from_a_list() {
     assert_eq!(slot(&app).coarse(), 0x44, "back through 1:5 to 4:4");
 
     // A value that isn't a condition isn't taken.
-    press(&mut app, "r0B");
+    press(&mut app, "r0D");
     assert_eq!(slot(&app).coarse(), 0x44);
     assert!(
         app.services.status.contains("isn't a condition"),

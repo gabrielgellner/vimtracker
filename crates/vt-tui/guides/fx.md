@@ -330,6 +330,7 @@ them again, and `=` and `-` step through them.
 | `01` `02` | `FILL` `!FILL` | While fill is on, or off |
 | `03` `04` | `PRE` `!PRE` | When this track's last condition passed, or not |
 | `05` `06` | `NEI` `!NEI` | Likewise for the track to the left |
+| `0B` `0C` | `GAP` `!GAP` | Where the track to the left starts no note, or one |
 | `07` `08` | `1ST` `!1ST` | The first time round only, or every time after |
 | `09` `0A` | `LST` `!LST` | The last time round before moving on, or not |
 | `92` to `9F` | `>2` to `>15` | From pass `n` on, so a part joins and stays |
@@ -389,7 +390,17 @@ faint when its `CND` or `CHA` skipped it.
 
 `PRE` and `NEI` read what the last `CND` or `CHA` decided, and aren't counted
 themselves, so after a `1:2`, a `PRE` row plays with it and a `!PRE` row plays
-instead of it. Nothing has passed when playing starts. `CHA` is still rolled when a
+instead of it.
+
+`GAP` reads what the track to the left plays rather than what it decided: its
+row plays only on a step where that track starts no note, so a part written on
+every row fills whatever the left track leaves out, its rests, the notes its
+`CHA` and conditions drop, and the steps between a slower track's. `!GAP` plays
+only where it does start one, an answer or a doubling. It's a condition like the
+others, so `PRE` and `NEI` read it. The left track's note has to have started by
+the time this row's is decided: one nudged or grooved later on the same step
+isn't seen yet, as `NEI` doesn't see a condition decided after it. The first
+track has none to its left, so its `GAP` always plays. Nothing has passed when playing starts. `CHA` is still rolled when a
 condition fails it, so its results stay the same. A failed `CHA` drops its row's
 note with its events and locks, as a condition does, but on a row with no note
 it has nothing to drop, and the row's events and locks run.

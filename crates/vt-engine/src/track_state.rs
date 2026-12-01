@@ -82,6 +82,9 @@ pub(crate) struct TrackState {
     /// Whether the last condition decided on this track passed, `CHA` included, which `PRE`
     /// reads here and `NEI` on the track to the right.
     pub passed: bool,
+    /// The step, on the grid, where this track's row last started a note, which `GAP` on the
+    /// track to the right reads (decision 504).
+    pub note_step: Option<u64>,
     /// Whether the note sounding is a `Hold`, to be tied into the next row's note.
     pub tied: bool,
     /// How many times its chain has started, which its accumulators count from.
@@ -381,6 +384,7 @@ impl TrackState {
             lane_held: [lanes_at_rest(); FX_SLOTS],
             row: Decided::PLAYS,
             passed: false,
+            note_step: None,
             tied: false,
             chain_starts: 0,
             realign_waiting: false,
@@ -559,6 +563,7 @@ impl TrackState {
     pub(crate) fn forget_conditions(&mut self) {
         self.row = Decided::PLAYS;
         self.passed = false;
+        self.note_step = None;
     }
 
     /// Put its accumulators back to the notes as written, as playing starts.
