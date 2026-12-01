@@ -783,9 +783,12 @@ loop.
 
 | From | Guesses |
 |---|---|
-| A tempo, from an `.ot`, an ACID chunk or its name | Its steps at that tempo, if whole beats |
-| Its sounds alone | The beats, a power of two, at 60 to 200 BPM whose steps hold its sounds, nearest the song's |
-| How its sounds fall away | `Beats` for hits that ring out, `Spectral` for held sounds |
+| A tempo in its name, `.ot` or ACID chunk | `Steps` at it, if whole beats |
+| Its sounds | `Steps`, a power of two of beats |
+| How its sounds fall away | `Beats`, or `Spectral` if held |
+
+From its sounds alone, the length is the one whose tempo, between 60 and 200
+BPM, puts its sounds on its steps and is nearest the song's.
 
 `auto_warp: false` in `settings.ron` turns it off. `:warp auto` does it on
 asking, to the track's sample whenever it's in the bank: its `Steps` if it

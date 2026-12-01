@@ -187,7 +187,7 @@ one stretch to the next, `Beats` starts each marked sound on its step, and
 |---|---|
 | `:warp sounds` | As `g W` |
 | `:warp groove` | As `g W`, each step where the track's groove puts it |
-| `:warp take 1` | The loop's feel as played, as the groove `Custom 1`, over its `Steps` |
+| `:warp take 1` | The loop's feel as played, as the groove `Custom 1` |
 | `:warp snap` | Every marker onto its nearest step |
 | `:warp clear` | Every marker taken away |
 | `:warp auto` | Its `Steps` and `Warp` guessed, as auto-warp |
