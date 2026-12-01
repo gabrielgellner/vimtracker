@@ -100,6 +100,7 @@ mod timing;
 mod track_reset;
 mod tracking;
 mod trim;
+mod tutorial_breaks;
 mod tutorial_songs;
 mod variations;
 mod velocity_delta;

@@ -1,4 +1,5 @@
-//! The tutorials' songs, the generators chapter's and the glides and slides chapter's, in
+//! The tutorials' songs, the generators chapter's, the glides and slides chapter's and the sample
+//! editor chapter's (built in [`tutorial_breaks`](crate::tutorial_breaks)), in
 //! `docs/manual/src/tutorials/songs`: each is built here through the model, as its chapter builds
 //! it by keys, and kept on disk as a project folder the manual links to and the program opens. A test checks each file is what its builder makes, so a
 //! change to the song format can't leave them stale, and another plays every one. Each is
@@ -88,6 +89,7 @@ fn songs() -> Vec<(&'static str, Song)> {
     ];
     songs
         .into_iter()
+        .chain(crate::tutorial_breaks::songs())
         .map(|(name, song)| {
             let song = Song {
                 saved_read_only: true,
@@ -2504,21 +2506,31 @@ fn every_tutorial_song_is_read_only_and_loads() {
             "{name} is read-only, so :w can't change it"
         );
         assert!(
-            song.bank.is_empty() || LIVE_SONGS.contains(&name.as_str()),
-            "{name} plays synths only, so it needs no samples"
+            song.bank.is_empty()
+                || LIVE_SONGS.contains(&name.as_str())
+                || crate::tutorial_breaks::plays_the_break(&name),
+            "{name} plays synths only, or Live's own audio, so it brings no samples of its own"
         );
     }
 }
 
 /// Their live generators rest, so the engine plays each as written, sample for sample as before
-/// it could render them (decision 288), and each plays for over a second, below full scale.
+/// it could render them (decision 288), and each plays for over a second, below full scale. The
+/// sample editor chapter's play a break from Ableton Live's Core Library, so they're heard only
+/// where Live is installed.
 #[test]
 fn every_tutorial_song_renders_as_it_did_before_the_engine_ran_generators() {
+    let found = crate::tutorial_breaks::find_break();
     for (name, song) in songs() {
-        let version = Arc::new(Published::new(
-            Arc::new(song),
-            Arc::new(SamplePool::default()),
-        ));
+        let pool = match (crate::tutorial_breaks::plays_the_break(name), &found) {
+            (false, _) => SamplePool::default(),
+            (true, Some(file)) => crate::tutorial_breaks::pool_for(&song, file),
+            (true, None) => {
+                crate::tutorial_breaks::skipped(&format!("Rendering {name}"));
+                continue;
+            }
+        };
+        let version = Arc::new(Published::new(Arc::new(song), Arc::new(pool)));
         let out = render_loop(version, RATE, RenderOptions::default());
         support::golden(&format!("tutorial-{name}"), &out);
         assert!(out.len() > RATE as usize, "{name} plays for over a second");
