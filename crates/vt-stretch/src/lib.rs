@@ -14,6 +14,10 @@
 //! as varispeed does it. Signalsmith's own transpose, which moves spectral peaks within each window,
 //! measured a cent or two sharp and further from varispeed, and with its formant compensation,
 //! which round 1 rated, it was heard flanging.
+//!
+//! [`Live`] runs the same stretcher as the audio plays, one per voice under the `Spectral` warp
+//! (#290, decision 511): made off the audio thread, then started, fed and read on it with nothing
+//! allocated.
 
 #![warn(unreachable_pub)]
 
@@ -261,6 +265,215 @@ fn stretch_with_formants(
     )
 }
 
+/// The live side's stretcher, as the C interface makes it.
+#[repr(C)]
+struct RawLive {
+    _private: [u8; 0],
+}
+
+unsafe extern "C" {
+    fn vt_live_new(channels: c_int, block: c_int, interval: c_int, split: c_int) -> *mut RawLive;
+    fn vt_live_free(live: *mut RawLive);
+    fn vt_live_input_latency(live: *const RawLive) -> c_int;
+    fn vt_live_output_latency(live: *const RawLive) -> c_int;
+    fn vt_live_seek_length(live: *const RawLive, playback_rate: f32) -> c_int;
+    fn vt_live_start(
+        live: *mut RawLive,
+        seed: u64,
+        inputs: *const *const f32,
+        length: c_int,
+    ) -> c_int;
+    fn vt_live_set_transpose(live: *mut RawLive, factor: f32);
+    fn vt_live_process(
+        live: *mut RawLive,
+        inputs: *const *const f32,
+        input_length: c_int,
+        outputs: *const *mut f32,
+        output_length: c_int,
+    ) -> c_int;
+}
+
+/// A stretcher that runs as the audio plays, one per voice that stretches spectrally live (#290),
+/// of one channel or two. Making it allocates everything it will need, so it's made off the audio
+/// thread and kept; after that, [`Live::start`], [`Live::set_transpose`] and [`Live::process`]
+/// allocate nothing and take no lock. Each window's work is split over the frames until the next
+/// window, as the library's `splitComputation` does, so a block of audio carries a share of it
+/// rather than all of it at once; that adds a window's hop to the output's latency, which the
+/// start's seek takes up, so a note still starts on time.
+pub struct Live {
+    raw: *mut RawLive,
+    channels: usize,
+    block: usize,
+    interval: usize,
+}
+
+// SAFETY: the stretcher is owned by this one value and touched only through `&mut self`, or
+// `&self` for its latencies, which read fields set as it was made.
+unsafe impl Send for Live {}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        // SAFETY: made by `vt_live_new`, freed once, here.
+        unsafe { vt_live_free(self.raw) }
+    }
+}
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Live")
+            .field("channels", &self.channels)
+            .field("block", &self.block)
+            .field("interval", &self.interval)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The channels' pointers, as the C interface takes them, if there are as many as the stretcher's
+/// and all are `length` long.
+fn pointers<T>(
+    channels: usize,
+    slices: impl ExactSizeIterator<Item = (usize, *const T)>,
+) -> Option<([*const T; 2], usize)> {
+    if slices.len() != channels {
+        return None;
+    }
+    let mut out = [std::ptr::null(); 2];
+    let mut length = None;
+    for (at, (len, pointer)) in slices.enumerate() {
+        if *length.get_or_insert(len) != len {
+            return None;
+        }
+        out[at] = pointer;
+    }
+    Some((out, length.unwrap_or(0)))
+}
+
+impl Live {
+    /// A stretcher of `channels`, one or two, with a window of `block` frames, `interval` apart,
+    /// or none if the library failed. It allocates.
+    pub fn new(channels: usize, block: usize, interval: usize) -> Option<Self> {
+        Self::with_split(channels, block, interval, true)
+    }
+
+    /// The same, its work split over each hop or not: unsplit, each window's work is done whole
+    /// on the frame it falls due, for measuring what the split saves a block.
+    #[doc(hidden)]
+    pub fn with_split(channels: usize, block: usize, interval: usize, split: bool) -> Option<Self> {
+        let channels = channels.clamp(1, 2);
+        let block = block.max(2);
+        let interval = interval.max(1);
+        // SAFETY: a new stretcher, checked for null.
+        let raw = unsafe {
+            vt_live_new(
+                int(channels)?,
+                int(block)?,
+                int(interval)?,
+                c_int::from(split),
+            )
+        };
+        (!raw.is_null()).then_some(Self {
+            raw,
+            channels,
+            block,
+            interval,
+        })
+    }
+
+    /// How many channels it takes, its window and its hop, in frames.
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    pub fn block(&self) -> usize {
+        self.block
+    }
+
+    pub fn interval(&self) -> usize {
+        self.interval
+    }
+
+    /// How far ahead of what it plays its input is, in input frames, as it plays at `rate`, so
+    /// many frames of input a frame of output: what [`Live::start`] takes.
+    pub fn seek_length(&self, rate: f32) -> usize {
+        // SAFETY: the library's own call on a stretcher it made.
+        unsafe { vt_live_seek_length(self.raw, rate) }.max(0) as usize
+    }
+
+    /// Its input and output latencies, in frames.
+    pub fn latencies(&self) -> (usize, usize) {
+        // SAFETY: as above.
+        unsafe {
+            (
+                vt_live_input_latency(self.raw).max(0) as usize,
+                vt_live_output_latency(self.raw).max(0) as usize,
+            )
+        }
+    }
+
+    /// Start again from silence, its random numbers drawn from `seed`, the input `inputs`, the
+    /// [`Live::seek_length`] frames from where the sound starts at the rate it will play, so the
+    /// next frame [`Live::process`] gives is the input's first. False if the library failed, or
+    /// the channels are the wrong number or differ in length.
+    pub fn start(&mut self, seed: u64, inputs: &[&[f32]]) -> bool {
+        let Some((reading, length)) = pointers(
+            self.channels,
+            inputs
+                .iter()
+                .map(|channel| (channel.len(), channel.as_ptr())),
+        ) else {
+            return false;
+        };
+        let Some(length) = int(length) else {
+            return false;
+        };
+        // SAFETY: as above, reading `length` frames of each channel.
+        unsafe { vt_live_start(self.raw, seed, reading.as_ptr(), length) != 0 }
+    }
+
+    /// Move its pitch by `factor`, 2 being an octave up, from the next window it works out.
+    pub fn set_transpose(&mut self, factor: f32) {
+        // SAFETY: as above.
+        unsafe { vt_live_set_transpose(self.raw, factor) }
+    }
+
+    /// Take `inputs`, the frames that follow what it took last, and fill `outputs`, the stretch
+    /// running at as many input frames to an output frame as their lengths say. False if the
+    /// library failed, or the channels are the wrong number or a pair differ in length.
+    pub fn process(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]) -> bool {
+        let Some((reading, input_length)) = pointers(
+            self.channels,
+            inputs
+                .iter()
+                .map(|channel| (channel.len(), channel.as_ptr())),
+        ) else {
+            return false;
+        };
+        let Some((writing, output_length)) = pointers(
+            self.channels,
+            outputs
+                .iter_mut()
+                .map(|channel| (channel.len(), channel.as_mut_ptr().cast_const())),
+        ) else {
+            return false;
+        };
+        let writing = writing.map(<*const f32>::cast_mut);
+        let (Some(input_length), Some(output_length)) = (int(input_length), int(output_length))
+        else {
+            return false;
+        };
+        // SAFETY: as above, reading and writing within the slices' lengths.
+        unsafe {
+            vt_live_process(
+                self.raw,
+                reading.as_ptr(),
+                input_length,
+                writing.as_ptr(),
+                output_length,
+            ) != 0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,5 +652,158 @@ mod tests {
         let cancel = AtomicBool::new(true);
         assert!(stretch(&sine(48_000, 440.0), 48_000, &options(), &cancel).is_none());
         assert!(shift(&sine(48_000, 440.0), 1.5, false, &options(), &cancel).is_none());
+    }
+
+    /// A live stretcher's output for so many frames, fed a voice's 32 frames at a time at `rate`
+    /// input frames to an output frame, as the sampler feeds it, from the input's first frame.
+    fn stream(live: &mut Live, input: &[[f32; 2]], rate: f64, frames: usize) -> Vec<[f32; 2]> {
+        let at = |from: usize, to: usize, channel: usize| -> Vec<f32> {
+            (from..to)
+                .map(|place| input.get(place).map_or(0.0, |frame| frame[channel]))
+                .collect()
+        };
+        let seek = live.seek_length(rate as f32);
+        assert!(live.start(7, &[&at(0, seek, 0), &at(0, seek, 1)]));
+        let (mut fed, mut owed) = (seek, 0.0);
+        let mut out = Vec::new();
+        let (mut left, mut right) = ([0.0; 32], [0.0; 32]);
+        while out.len() < frames {
+            owed += rate * 32.0;
+            let take = owed.floor() as usize;
+            owed -= take as f64;
+            let ins = [at(fed, fed + take, 0), at(fed, fed + take, 1)];
+            assert!(live.process(&[&ins[0], &ins[1]], &mut [&mut left, &mut right]));
+            fed += take;
+            out.extend(left.iter().zip(&right).map(|(l, r)| [*l, *r]));
+        }
+        out.truncate(frames);
+        out
+    }
+
+    fn live() -> Live {
+        Live::new(2, 5760, 1440).unwrap()
+    }
+
+    /// The first frame from `from` on where the sound rises over a level.
+    fn rises_at(frames: &[[f32; 2]], from: usize, level: f32) -> usize {
+        frames[from..]
+            .iter()
+            .position(|frame| frame[0].abs() > level)
+            .map_or(usize::MAX, |at| at + from)
+    }
+
+    #[test]
+    fn a_live_stretch_starts_on_time_and_keeps_its_hits_on_time() {
+        // A tone from the first frame, and a burst of it after a gap, 200 ms in.
+        let mut dry = sine(48_000, 330.0);
+        for frame in &mut dry[4_800..9_600] {
+            *frame = [0.0; 2];
+        }
+        for rate in [0.5, 0.8, 1.0, 1.25] {
+            let mut live = live();
+            let out = stream(&mut live, &dry, rate, (40_000.0 / rate) as usize);
+            let starts = rises_at(&out, 0, 0.05);
+            assert!(starts < 48, "{rate}: starts at {starts}");
+            // Where it reaches half its level, within 2 ms: a window smears the burst's
+            // attack either way, earlier where it lengthens, but doesn't move it.
+            let expected = (9_600.0 / rate) as usize;
+            let heard = rises_at(&out, (7_200.0 / rate) as usize, 0.25);
+            assert!(
+                heard.abs_diff(expected) < 96,
+                "{rate}: {heard} for {expected}"
+            );
+        }
+    }
+
+    fn noise(frames: usize) -> Vec<[f32; 2]> {
+        let mut seed = 3_u64;
+        (0..frames)
+            .map(|_| {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                let value = (seed >> 40) as f32 / (1 << 24) as f32 * 2.0 - 1.0;
+                [value, -value * 0.5]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_live_stretch_repeats_bit_for_bit_whatever_it_played_before() {
+        let dry = noise(30_000);
+        // Slower than half speed, where the library draws random phases.
+        let fresh = stream(&mut live(), &dry, 0.4, 40_000);
+        let mut used = live();
+        used.set_transpose(1.3);
+        stream(&mut used, &sine(20_000, 200.0), 1.7, 9_000);
+        used.set_transpose(1.0);
+        let again = stream(&mut used, &dry, 0.4, 40_000);
+        assert_eq!(bits(&fresh), bits(&again));
+    }
+
+    #[cfg(target_os = "macos")]
+    fn allocations() -> usize {
+        #[repr(C)]
+        #[derive(Default)]
+        struct Statistics {
+            blocks_in_use: u32,
+            size_in_use: usize,
+            max_size_in_use: usize,
+            size_allocated: usize,
+        }
+        unsafe extern "C" {
+            fn malloc_zone_statistics(zone: *const u8, statistics: *mut Statistics);
+        }
+        let mut statistics = Statistics::default();
+        // SAFETY: a null zone asks for every zone's, written into one struct.
+        unsafe { malloc_zone_statistics(std::ptr::null(), &mut statistics) };
+        statistics.size_allocated
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_live_stretch_allocates_nothing_once_made() {
+        // Alone, in a process of its own, as the other tests allocate on their threads meanwhile.
+        if std::env::var_os("VT_STRETCH_ALONE").is_none() {
+            let alone = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::a_live_stretch_allocates_nothing_once_made",
+                ])
+                .args(["--test-threads", "1"])
+                .env("VT_STRETCH_ALONE", "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&alone.stdout);
+            assert!(
+                alone.status.success() && said.contains("1 passed"),
+                "{said}"
+            );
+            return;
+        }
+        let dry = noise(60_000);
+        let mut live = live();
+        let inputs = [
+            dry.iter().map(|frame| frame[0]).collect::<Vec<_>>(),
+            dry.iter().map(|frame| frame[1]).collect::<Vec<_>>(),
+        ];
+        let mut out = [vec![0.0; 32], vec![0.0; 32]];
+        let before = allocations();
+        let mut grew = 0;
+        for (rate, transpose) in [(0.4_f32, 1.0), (1.25, 1.5), (0.8, 0.6), (2.0, 2.0)] {
+            live.set_transpose(transpose);
+            let seek = live.seek_length(rate);
+            assert!(live.start(9, &[&inputs[0][..seek], &inputs[1][..seek]]));
+            let mut fed = seek;
+            for _ in 0..600 {
+                let take = (rate * 32.0) as usize;
+                let [left, right] = &mut out;
+                assert!(live.process(
+                    &[&inputs[0][fed..fed + take], &inputs[1][fed..fed + take]],
+                    &mut [left, right]
+                ));
+                fed += take;
+            }
+            grew = grew.max(allocations().saturating_sub(before));
+        }
+        assert_eq!(grew, 0, "the zones grew by {grew} bytes");
     }
 }

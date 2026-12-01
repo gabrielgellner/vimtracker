@@ -183,13 +183,17 @@ pub enum Warp {
     /// its pitch. Stretched live, per voice, by the Deluge's time-domain stretcher (#285), as the
     /// Deluge's pitch/speed independence and the Octatrack's timestretch do.
     Stretch,
+    /// Its pitch and its speed apart, as with `Stretch`, but stretched live per voice by a phase
+    /// vocoder, Signalsmith Stretch, the offline stretch's library (#290): smooth where it
+    /// lengthens and on held tones, at a share of a core a voice. After Ableton's Complex.
+    Spectral,
 }
 
 /// What each warp is called, in order, as the sample page lists them.
-pub(crate) const WARP_NAMES: [&str; 3] = ["Re-pitch", "Beats", "Stretch"];
+pub(crate) const WARP_NAMES: [&str; 4] = ["Re-pitch", "Beats", "Stretch", "Spectral"];
 
 impl Warp {
-    pub const ALL: [Self; 3] = [Self::Repitch, Self::Beats, Self::Stretch];
+    pub const ALL: [Self; 4] = [Self::Repitch, Self::Beats, Self::Stretch, Self::Spectral];
 
     pub fn name(self) -> &'static str {
         WARP_NAMES[self as usize]

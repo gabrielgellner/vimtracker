@@ -297,6 +297,8 @@ pub struct Engine {
     recorder: Recorder,
     /// Whether the input is heard through the output, mixed in before the master.
     monitor: bool,
+    /// The spectral stretchers the `Spectral` warp's voices take, once a version has needed them.
+    spectral: Option<Box<crate::reader::SpectralPool>>,
 }
 
 impl Engine {
@@ -310,6 +312,7 @@ impl Engine {
         let scale = current.song.saved_scale;
         let memory = MemoryPool::for_song(&current.song, rate);
         let gens = GenScratch::for_song(&current.song, &current.waits);
+        let spectral = crate::published::spectral_pool(&current.song, rate);
         let mut engine = Self {
             rate,
             current,
@@ -356,6 +359,7 @@ impl Engine {
             gens,
             recorder: Recorder::new(rate),
             monitor: false,
+            spectral,
         };
         engine.follow_levels();
         engine.reset_tracks();
@@ -373,6 +377,11 @@ impl Engine {
         for (state, track) in self.tracks.iter_mut().zip(&self.current.song.tracks) {
             state.input_trim.target = trim_gain(track.trim);
         }
+    }
+
+    /// Whether it has the pool of spectral stretchers.
+    pub(crate) fn has_spectral_pool(&self) -> bool {
+        self.spectral.is_some()
     }
 
     /// The output sample rate.

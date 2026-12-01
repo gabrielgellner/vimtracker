@@ -232,6 +232,16 @@ impl Engine {
                 perc_of(&current.bank, &track.tail),
             ];
         }
+        // The spectral stretchers no voice holds any longer go back to the pool, here between runs,
+        // as notes only start between them.
+        if let Some(pool) = &mut self.spectral {
+            let tracks = self
+                .tracks
+                .iter()
+                .flat_map(|track| [&track.voice, &track.tail]);
+            let voices = tracks.chain(self.previews.voices());
+            pool.keep(voices.filter_map(Voice::spectral_ticket));
+        }
         let run = self.run;
         let resting = self.resting_buses(&routes[..count], run);
         self.rested = resting;
@@ -290,7 +300,13 @@ impl Engine {
             let mut send_b = [0.0_f32; 2];
             for (&index, &route) in playing[..count].iter().zip(&routes[..count]) {
                 let track = &mut self.tracks[index];
-                let preview = self.previews.next(&previews, index, &samples, &self.files);
+                let preview = self.previews.next(
+                    &previews,
+                    index,
+                    &samples,
+                    &self.files,
+                    self.spectral.as_deref_mut(),
+                );
                 let looping = track.looper.busy();
                 if !track.sounding() && preview.is_none() && !looping && !track.ringing(self.rate) {
                     self.sidechains.frames[index] = [0.0; 2];
@@ -298,18 +314,22 @@ impl Engine {
                     continue;
                 }
                 let [voice_perc, tail_perc] = percs[index];
-                let mut main = track
-                    .voice
-                    .next_with(samples.frames(track.voice.sample()), voice_perc);
+                let mut main = track.voice.next_with(
+                    samples.frames(track.voice.sample()),
+                    voice_perc,
+                    self.spectral.as_deref_mut(),
+                );
                 if looping {
                     let played = self.current.played_loop(index);
                     let looped = track.looper.next(input, played, &samples);
                     main[0] += looped[0];
                     main[1] += looped[1];
                 }
-                let tail = track
-                    .tail
-                    .next_with(samples.frames(track.tail.sample()), tail_perc);
+                let tail = track.tail.next_with(
+                    samples.frames(track.tail.sample()),
+                    tail_perc,
+                    self.spectral.as_deref_mut(),
+                );
                 self.stopwatch.lap(TimedPart::Voice(index));
                 let preview = preview.unwrap_or([0.0; 2]);
                 let shaped = track.shape(

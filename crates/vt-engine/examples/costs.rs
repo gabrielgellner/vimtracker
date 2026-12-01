@@ -164,15 +164,22 @@ fn machines(pool: &Arc<SamplePool>) {
             ns: cost(&one(machine, true, |_| {}), pool) - base,
         })
         .collect();
-    // The sampler with its pitch and speed apart, stretching each note live (#285).
-    let mut stretched = one(Machine::Sampler, true, |_| {});
-    let mut entry = BankEntry::of_file("tone", STRETCHED);
-    entry.edit.play.warp = vt_model::bank::Warp::Stretch;
-    stretched.bank.set(1, Some(entry));
-    rows.push(Row {
-        name: "Sampler, Stretch".to_owned(),
-        ns: cost(&stretched, pool) - base,
-    });
+    // The sampler with its pitch and speed apart, stretching each note live, in the time domain
+    // (#285) and spectrally (#290), its notes from the sound's own pitch to an octave up, which
+    // the spectral stretcher makes as many frames for as it moves the pitch.
+    for warp in [
+        vt_model::bank::Warp::Stretch,
+        vt_model::bank::Warp::Spectral,
+    ] {
+        let mut stretched = one(Machine::Sampler, true, |_| {});
+        let mut entry = BankEntry::of_file("tone", STRETCHED);
+        entry.edit.play.warp = warp;
+        stretched.bank.set(1, Some(entry));
+        rows.push(Row {
+            name: format!("Sampler, {}", warp.name()),
+            ns: cost(&stretched, pool) - base,
+        });
+    }
     print_table("Machines, each playing on a track of its own", base, rows);
 }
 

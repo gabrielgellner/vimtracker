@@ -12,6 +12,7 @@ use vt_model::samples::{Frames, SampleId, SamplePool};
 use vt_model::song::SynthVoice;
 
 use crate::dsp::voices::Settings;
+use crate::reader::SpectralPool;
 use crate::voice::{NoteOn, Voice};
 
 /// The ids a one-off file plays under, which no sample in the pool has. There are two places, so a
@@ -307,6 +308,11 @@ impl Previews {
     }
 
     /// The voices sounding through a track, for where each is in its sample.
+    /// Every voice, sounding or not.
+    pub(crate) fn voices(&self) -> impl Iterator<Item = &Voice> {
+        self.voices.iter().map(|preview| &preview.voice)
+    }
+
     pub(crate) fn on(&self, track: usize) -> impl Iterator<Item = &Voice> {
         self.voices
             .iter()
@@ -331,6 +337,7 @@ impl Previews {
         track: usize,
         samples: &SamplePool,
         files: &Files,
+        mut pool: Option<&mut SpectralPool>,
     ) -> Option<[f32; 2]> {
         let mut frame: Option<[f32; 2]> = None;
         for &place in sounding.places() {
@@ -338,9 +345,11 @@ impl Previews {
             if preview.track != track || !preview.voice.active() {
                 continue;
             }
-            let next = preview
-                .voice
-                .next(data(samples, files, preview.voice.sample()));
+            let next = preview.voice.next_with(
+                data(samples, files, preview.voice.sample()),
+                None,
+                pool.as_deref_mut(),
+            );
             let sum = frame.get_or_insert([0.0; 2]);
             sum[0] += next[0];
             sum[1] += next[1];

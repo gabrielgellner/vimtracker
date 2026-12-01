@@ -15,7 +15,12 @@
 //! With the `Stretch` warp, its pitch and its speed are apart: its place moves through the sample
 //! at its own speed, or the tempo's under `Tempo`, and the live stretcher's two heads read around
 //! that place at the note's pitch (#285).
+//!
+//! With the `Spectral` warp, they're apart too, and its place moves the same way, but a phase
+//! vocoder from the engine's pool stretches the sound, fed by a copy of the reader running ahead
+//! of it (#290). With none of the pool's to take, it stretches as `Stretch` does.
 
+mod spectral;
 mod stretch;
 
 use vt_model::constants::DECLICK_FRAMES;
@@ -23,6 +28,7 @@ use vt_model::playable::{PercMap, Span};
 use vt_model::samples::Frames;
 use vt_model::settings::PlayMode;
 
+pub(crate) use spectral::{SpectralPool, Ticket};
 use stretch::{Ground, Stretcher};
 
 /// The shortest a fade at a cut can be, in frames, so a cut into the sound doesn't click.
@@ -209,6 +215,22 @@ struct Crossing {
     length: f64,
 }
 
+/// A note stretched spectrally: the stretcher it has taken from the pool, if it has, and the seed
+/// it starts from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Spectral {
+    ticket: Option<Ticket>,
+    seed: u64,
+}
+
+/// The last frame a note played before its way of reading changed, held as the new way fades in
+/// over a declick, so nothing jumps.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Hold {
+    frame: [f32; 2],
+    left: f64,
+}
+
 /// How a note under `Tempo` keeps time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Tempo {
@@ -276,6 +298,13 @@ pub(crate) struct Reader {
     stretch: Option<Stretcher>,
     rate: u32,
     seed: u64,
+    /// The spectral stretcher, while its span asks for one and it hasn't fallen back on the live
+    /// stretcher.
+    spectral: Option<Spectral>,
+    /// The last frame it gave before its fades, and the frame it fades from as its way of reading
+    /// changes.
+    last: [f32; 2],
+    hold: Option<Hold>,
 }
 
 impl Default for Reader {
@@ -304,6 +333,9 @@ impl Reader {
             stretch: None,
             rate: 48_000,
             seed: 0,
+            spectral: None,
+            last: [0.0; 2],
+            hold: None,
         };
         reader.edge = reader.edge_target();
         reader
@@ -314,9 +346,54 @@ impl Reader {
     pub(crate) fn start_stretch(&mut self, rate: u32, seed: u64) {
         self.rate = rate;
         self.seed = seed;
-        if self.span.is_some_and(|span| span.stretch) {
-            self.stretch = Some(Stretcher::new(self.place, self.backwards, seed, rate));
+        match self.span {
+            Some(span) if span.spectral => {
+                self.spectral = Some(Spectral { ticket: None, seed });
+                self.edge = self.edge_target();
+            }
+            Some(span) if span.stretch => {
+                self.stretch = Some(Stretcher::new(self.place, self.backwards, seed, rate));
+            }
+            _ => {}
         }
+    }
+
+    /// The spectral stretcher it holds, if it holds one.
+    pub(crate) fn ticket(&self) -> Option<Ticket> {
+        self.spectral.and_then(|spectral| spectral.ticket)
+    }
+
+    /// A copy of it reading the sound itself, its pitch and speed together and never keeping
+    /// time, from where it is: what the spectral stretcher reads ahead through.
+    fn feeding(&self) -> Self {
+        let mut feed = *self;
+        feed.span = self.span.map(|span| Span {
+            stretch: false,
+            spectral: false,
+            ..span
+        });
+        feed.stretch = None;
+        feed.spectral = None;
+        feed.tempo = None;
+        feed.hold = None;
+        feed
+    }
+
+    /// Fall back on the live stretcher, from where it is.
+    fn fall_back(&mut self) {
+        let seed = self
+            .spectral
+            .take()
+            .map_or(self.seed, |spectral| spectral.seed);
+        self.stretch = Some(Stretcher::new(self.place, self.backwards, seed, self.rate));
+    }
+
+    /// Fade from the last frame it gave into whatever it reads now.
+    fn hold_last(&mut self) {
+        self.hold = Some(Hold {
+            frame: self.last,
+            left: DECLICK,
+        });
     }
 
     /// The span it's reading.
@@ -354,11 +431,31 @@ impl Reader {
                 crossing.place = self.region.frames - 1.0 - crossing.place;
             }
         }
+        let was_spectral = self.span.is_some_and(|span| span.spectral);
         self.span = Some(span);
         self.region = region;
+        // Stretched spectrally, it carries on as it is, through the pool's stretcher or the live
+        // one it fell back on; starting to, or stopping, it fades from the last frame it gave.
+        if span.spectral {
+            if self.spectral.is_none() && !(was_spectral && self.stretch.is_some()) {
+                self.seed = vt_model::random::splitmix64_nth(self.seed, 1);
+                self.stretch = None;
+                self.crossing = None;
+                self.spectral = Some(Spectral {
+                    ticket: None,
+                    seed: self.seed,
+                });
+                self.hold_last();
+            }
+        } else if self.spectral.take().is_some() || (was_spectral && self.stretch.is_some()) {
+            self.stretch = span
+                .stretch
+                .then(|| Stretcher::new(self.place, self.backwards, self.seed, self.rate));
+            self.hold_last();
+        }
         // Its pitch and speed coming apart, the stretcher starts here; coming together again, the
         // sound fades from where the stretcher's head was to where the note is.
-        match (span.stretch, self.stretch) {
+        match (span.stretch && !span.spectral, self.stretch) {
             (true, None) => {
                 self.seed = vt_model::random::splitmix64_nth(self.seed, 1);
                 self.stretch = Some(Stretcher::new(
@@ -394,9 +491,9 @@ impl Reader {
         });
     }
 
-    /// Whether the live stretcher reads it.
+    /// Whether the live stretcher reads it, or the spectral one, which falls back on it.
     pub(crate) fn stretches(&self) -> bool {
-        self.stretch.is_some()
+        self.stretch.is_some() || self.spectral.is_some()
     }
 
     /// Whether it keeps to the song's tempo, so the engine tells it the tempo before each run.
@@ -485,10 +582,12 @@ impl Reader {
     /// comes first, so the frame read is always in the loop.
     #[inline]
     pub(crate) fn next(&mut self, data: Frames<'_>) -> Option<[f32; 2]> {
-        self.next_with(data, None)
+        self.next_with(data, None, None, 1.0)
     }
 
-    /// The same, with the percussiveness the live stretcher chooses its grains by, if it has it.
+    /// The same, with the percussiveness the live stretcher chooses its grains by, if it has it,
+    /// the pool the spectral stretcher is taken from, and how fast the voice reads its sound at
+    /// the note's pitch, which a stretcher plays at.
     #[inline]
     #[allow(
         clippy::float_cmp,
@@ -498,12 +597,14 @@ impl Reader {
         &mut self,
         data: Frames<'_>,
         perc: Option<&PercMap>,
+        pool: Option<&mut SpectralPool>,
+        pitch: f64,
     ) -> Option<[f32; 2]> {
         let clock = self.tempo.and_then(|tempo| tempo.clock);
         if let Some(looping) = self.region.looping {
             match clock {
                 Some(_) => self.follow_beats(looping),
-                None if self.stretch.is_some() => self.follow_stretched(looping),
+                None if self.stretches() => self.follow_stretched(looping),
                 None => self.follow(looping),
             }
         }
@@ -514,6 +615,7 @@ impl Reader {
             Some(clock) if self.place >= clock.until => [0.0; 2],
             Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
             None => match self.at(data, self.place) {
+                Some(_) if self.spectral.is_some() => self.spectral(data, perc, pool, pitch),
                 Some(_) if self.stretch.is_some() => self.stretched(data, perc),
                 Some(frame) => frame,
                 // A file still decoding hasn't got here yet: it's silent here, not at its end.
@@ -529,6 +631,18 @@ impl Reader {
             // Nothing here to fade from: it comes in with a declick once its frames are in.
             self.edge = 0.0;
         }
+        if let Some(hold) = &mut self.hold {
+            let left = (hold.left / DECLICK) as f32;
+            frame = [
+                frame[0] + (hold.frame[0] - frame[0]) * left,
+                frame[1] + (hold.frame[1] - frame[1]) * left,
+            ];
+            hold.left -= 1.0;
+            if hold.left <= 0.0 {
+                self.hold = None;
+            }
+        }
+        self.last = frame;
         if let Some(crossing) = &mut self.crossing {
             let left = (crossing.left / crossing.length) as f32;
             let old = at(data, &self.region, crossing.place).unwrap_or([0.0; 2]);
@@ -557,7 +671,7 @@ impl Reader {
     pub(crate) fn advance(&mut self, by: f64) -> bool {
         let pitch = by;
         let mut by = by;
-        if self.stretch.is_some() {
+        if self.stretches() {
             by = 1.0;
         }
         if let Some(tempo) = &mut self.tempo
@@ -648,6 +762,45 @@ impl Reader {
         at(data, &self.region, place)
     }
 
+    /// The spectral stretcher's frame here, taking one from the pool and starting it here first
+    /// if the note has none: falling back on the live stretcher if there's none to take, and
+    /// holding its last frame if its stretcher has gone to a newer note, which takes only one
+    /// fading out, whose fade takes the frame down.
+    fn spectral(
+        &mut self,
+        data: Frames<'_>,
+        perc: Option<&PercMap>,
+        pool: Option<&mut SpectralPool>,
+        pitch: f64,
+    ) -> [f32; 2] {
+        let Some(spectral) = self.spectral else {
+            return [0.0; 2];
+        };
+        let Some(pool) = pool else {
+            self.fall_back();
+            return self.stretched(data, perc);
+        };
+        let time = self.tempo.and_then(|tempo| tempo.rate).unwrap_or(1.0);
+        let ticket = match spectral.ticket {
+            Some(ticket) => ticket,
+            None => match pool.start(self, data, spectral.seed, pitch, time) {
+                Some(ticket) => {
+                    self.spectral = Some(Spectral {
+                        ticket: Some(ticket),
+                        ..spectral
+                    });
+                    ticket
+                }
+                None => {
+                    self.fall_back();
+                    return self.stretched(data, perc);
+                }
+            },
+        };
+        pool.next(ticket, data, self.span, pitch, time, self.read)
+            .unwrap_or(self.last)
+    }
+
     /// The stretcher's frame here, starting a grain first if one is due.
     fn stretched(&mut self, data: Frames<'_>, perc: Option<&PercMap>) -> [f32; 2] {
         let Some(stretch) = &mut self.stretch else {
@@ -674,20 +827,24 @@ impl Reader {
     /// itself, and the stretcher's grains cross the seam, a grain starting just before the loop's
     /// start to reach it as the place goes round, or a new grain at the start if there's no room
     /// before it.
+    ///
+    /// Stretched spectrally, only the place goes round: the stretcher's feed goes round on its
+    /// own, ahead of it, with the loop's crossfade.
     fn follow_stretched(&mut self, looping: Looping) {
-        let Some(stretch) = &mut self.stretch else {
-            return;
-        };
         if looping.ping_pong {
             let top = looping.end - 1.0;
             if !self.backwards && self.place > top {
                 self.place = (2.0 * top - self.place).max(looping.start);
                 self.backwards = true;
-                stretch.went_round(true);
+                if let Some(stretch) = &mut self.stretch {
+                    stretch.went_round(true);
+                }
             } else if self.backwards && self.place < looping.start {
                 self.place = (2.0 * looping.start - self.place).min(top);
                 self.backwards = false;
-                stretch.went_round(true);
+                if let Some(stretch) = &mut self.stretch {
+                    stretch.went_round(true);
+                }
             }
             return;
         }
@@ -696,7 +853,9 @@ impl Reader {
             if self.place >= looping.end || self.place < looping.start {
                 self.place = looping.start;
             }
-            stretch.went_round(false);
+            if let Some(stretch) = &mut self.stretch {
+                stretch.went_round(false);
+            }
         }
     }
 
@@ -742,15 +901,20 @@ impl Reader {
         }
         let region = &self.region;
         let mut edge = 1.0;
-        if self.read < region.fade_in {
-            edge = self.read / region.fade_in;
+        // Stretched spectrally, the fades are in what the stretcher reads, so it fades out only
+        // over a declick before the end, as a smear of the sound can reach past it.
+        let spectral = self.spectral.is_some();
+        let fade_in = if spectral { 0.0 } else { region.fade_in };
+        let fade_out = if spectral { DECLICK } else { region.fade_out };
+        if self.read < fade_in {
+            edge = self.read / fade_in;
         }
         if region.looping.is_none() {
             let left = region.end - self.place;
             if left <= 0.0 {
                 edge = 0.0;
-            } else if left < region.fade_out {
-                edge *= left / region.fade_out;
+            } else if left < fade_out {
+                edge *= left / fade_out;
             }
         }
         // A sound `Beats` started fades out as it reaches the next one's start.
@@ -1286,7 +1450,8 @@ mod tests {
                 let (most, count) = crate::rt_guard::forbidden(|| {
                     let mut most = 0.0_f32;
                     for _ in 0..96_000 {
-                        let Some(frame) = reader.next_with((&data).into(), Some(&perc)) else {
+                        let Some(frame) = reader.next_with((&data).into(), Some(&perc), None, 1.0)
+                        else {
                             break;
                         };
                         most = most.max(frame[0].abs()).max(frame[1].abs());
@@ -1337,7 +1502,7 @@ mod tests {
         for pitch in [2.0, 1.25, 1.498] {
             let (mut reader, perc) = stretched(&data, PlayMode::OneShot);
             let mut out = Vec::new();
-            while let Some(frame) = reader.next_with((&data).into(), Some(&perc)) {
+            while let Some(frame) = reader.next_with((&data).into(), Some(&perc), None, 1.0) {
                 out.push(frame);
                 if !reader.advance(pitch) {
                     break;
@@ -1360,7 +1525,9 @@ mod tests {
         };
         let (mut reader, perc) = stretched(&data, PlayMode::Loop);
         for _ in 0..60_000 {
-            let frame = reader.next_with((&data).into(), Some(&perc)).unwrap();
+            let frame = reader
+                .next_with((&data).into(), Some(&perc), None, 1.0)
+                .unwrap();
             assert_eq!(frame, [0.0; 2]);
             reader.advance(1.7);
         }
@@ -1372,7 +1539,10 @@ mod tests {
         for pitch in [0.5, 1.0, 2.0] {
             let (mut reader, perc) = stretched(&data, PlayMode::OneShot);
             let mut frames = 0;
-            while reader.next_with((&data).into(), Some(&perc)).is_some() {
+            while reader
+                .next_with((&data).into(), Some(&perc), None, 1.0)
+                .is_some()
+            {
                 frames += 1;
                 if !reader.advance(pitch) {
                     break;
@@ -1380,5 +1550,134 @@ mod tests {
             }
             assert!((30_000..30_000 + 70).contains(&frames), "{pitch}: {frames}");
         }
+    }
+
+    /// A reader stretching a sound spectrally, round a loop or once through.
+    fn spectral(data: &SampleData, mode: PlayMode) -> Reader {
+        let span = Span {
+            stretch: true,
+            spectral: true,
+            ..Span::whole(data.frames.len() as u64)
+        };
+        let cut = Cut {
+            mode,
+            ..Cut::default()
+        };
+        let mut reader = Reader::new(Some(span), cut);
+        reader.start_stretch(48_000, 7);
+        reader
+    }
+
+    #[test]
+    fn spectrally_it_stays_bounded_and_never_allocates() {
+        let data = harsh(48_000);
+        let mut pool = SpectralPool::new(48_000).unwrap();
+        for mode in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot] {
+            for pitch in [0.5, 1.0, 1.498, 3.7] {
+                pool.keep([]);
+                let mut reader = spectral(&data, mode);
+                let (most, count) = crate::rt_guard::forbidden(|| {
+                    let mut most = 0.0_f32;
+                    for _ in 0..96_000 {
+                        let Some(frame) =
+                            reader.next_with((&data).into(), None, Some(&mut pool), pitch)
+                        else {
+                            break;
+                        };
+                        most = most.max(frame[0].abs()).max(frame[1].abs());
+                        if !reader.advance(pitch) {
+                            break;
+                        }
+                    }
+                    most
+                });
+                assert!(reader.ticket().is_some(), "{mode:?} at {pitch}: took one");
+                assert_eq!(count, 0, "{mode:?} at {pitch}: allocated");
+                assert!(
+                    most.is_finite() && most < 4.0,
+                    "{mode:?} at {pitch}: {most}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn spectral_silence_stays_silent() {
+        let data = SampleData {
+            frames: vec![[0.0; 2]; 20_000],
+        };
+        let mut pool = SpectralPool::new(48_000).unwrap();
+        let mut reader = spectral(&data, PlayMode::Loop);
+        for _ in 0..60_000 {
+            let frame = reader
+                .next_with((&data).into(), None, Some(&mut pool), 1.7)
+                .unwrap();
+            assert_eq!(frame, [0.0; 2]);
+            reader.advance(1.7);
+        }
+    }
+
+    #[test]
+    fn with_no_pool_a_spectral_note_falls_back_on_the_live_stretcher() {
+        let data = harsh(30_000);
+        let mut reader = spectral(&data, PlayMode::OneShot);
+        let mut frames = 0;
+        while reader.next_with((&data).into(), None, None, 2.0).is_some() {
+            frames += 1;
+            if !reader.advance(2.0) {
+                break;
+            }
+        }
+        assert!(reader.stretch.is_some() && reader.spectral.is_none());
+        assert!((30_000..30_000 + 70).contains(&frames), "{frames}");
+    }
+
+    #[test]
+    fn past_the_pool_or_the_starts_a_run_a_note_falls_back_and_a_fading_one_gives_way() {
+        let data = harsh(30_000);
+        let mut pool = SpectralPool::new(48_000).unwrap();
+        let start = |pool: &mut SpectralPool| {
+            let mut reader = spectral(&data, PlayMode::Loop);
+            reader.next_with((&data).into(), None, Some(pool), 1.0);
+            reader
+        };
+        // Only so many start in one run.
+        let first: Vec<Reader> = (0..spectral::STARTS_A_RUN)
+            .map(|_| start(&mut pool))
+            .collect();
+        assert!(first.iter().all(|reader| reader.ticket().is_some()));
+        let late = start(&mut pool);
+        assert!(late.ticket().is_none() && late.stretch.is_some());
+        // Over runs, the pool fills, and then a note gets one only from a voice fading out.
+        let mut held: Vec<Reader> = first;
+        while held.len() < spectral::VOICES {
+            pool.keep(
+                held.iter()
+                    .filter_map(|reader| Some((reader.ticket()?, false))),
+            );
+            held.push(start(&mut pool));
+            assert!(held.last().unwrap().ticket().is_some());
+        }
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        assert!(start(&mut pool).ticket().is_none(), "the pool is full");
+        let tickets: Vec<_> = held.iter().filter_map(Reader::ticket).collect();
+        pool.keep(
+            tickets
+                .iter()
+                .enumerate()
+                .map(|(at, ticket)| (*ticket, at == 3)),
+        );
+        let newer = start(&mut pool);
+        assert!(newer.ticket().is_some(), "it took the fading one's");
+        // The fading one holds its last frame for its fade, no longer stretching.
+        let mut fading = held[3];
+        let last = fading.last;
+        assert_eq!(
+            fading.next_with((&data).into(), None, Some(&mut pool), 1.0),
+            Some(last)
+        );
     }
 }

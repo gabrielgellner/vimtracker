@@ -4,7 +4,8 @@
 //! plays it, on one track, at 48 kHz, as 32-bit float WAVs in a folder of its own per file.
 //!
 //! `cargo run --release -p vt-engine --example live_stretch_listening -- <folder> <name>=<file> ...`,
-//! where a file can be `live:Samples/...` in Ableton Live's Core Library.
+//! where a file can be `live:Samples/...` in Ableton Live's Core Library. With `--spectral` first,
+//! the stretched ones play under the `Spectral` warp instead, Signalsmith Stretch per voice (#290).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,9 +27,14 @@ pub const SPEEDS: [u32; 3] = [500, 800, 1250];
 const OWN_MILLIBPM: u32 = 120_000;
 
 fn main() {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let warp = if args.next_if(|arg| arg == "--spectral").is_some() {
+        Warp::Spectral
+    } else {
+        Warp::Stretch
+    };
     let Some(folder) = args.next().map(PathBuf::from) else {
-        eprintln!("live_stretch_listening <folder> <name>=<file> ...");
+        eprintln!("live_stretch_listening [--spectral] <folder> <name>=<file> ...");
         std::process::exit(2);
     };
     for given in args {
@@ -39,12 +45,12 @@ fn main() {
         let path = vt_model::live::resolve(file).unwrap_or_else(|| PathBuf::from(file));
         let into = folder.join(name);
         std::fs::create_dir_all(&into).expect("the folder is made");
-        listen(&path, &into);
+        listen(&path, &into, warp);
     }
 }
 
-/// Every render of one file into its folder.
-fn listen(path: &Path, into: &Path) {
+/// Every render of one file into its folder, stretched under a warp.
+fn listen(path: &Path, into: &Path, warp: Warp) {
     let bytes = std::fs::read(path).expect("the file is read");
     let hash = ContentHash::of(&bytes);
     let decoded = decode_sample(path).unwrap_or_else(|error| panic!("{error}"));
@@ -77,13 +83,7 @@ fn listen(path: &Path, into: &Path) {
         let name = format!("1{at}-shift-{direction}{:02}.wav", semitones.abs());
         play(
             &name,
-            song(
-                hash,
-                Warp::Stretch,
-                PlayMode::OneShot,
-                semitones,
-                OWN_MILLIBPM,
-            ),
+            song(hash, warp, PlayMode::OneShot, semitones, OWN_MILLIBPM),
             frames,
         );
     }
@@ -93,7 +93,7 @@ fn listen(path: &Path, into: &Path) {
         let length = (frames as f64 * 1000.0 / f64::from(speed)).round() as usize;
         play(
             &name,
-            song(hash, Warp::Stretch, PlayMode::Tempo, 0, millibpm),
+            song(hash, warp, PlayMode::Tempo, 0, millibpm),
             length,
         );
     }

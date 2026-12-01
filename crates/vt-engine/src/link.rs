@@ -224,6 +224,8 @@ pub struct Handle {
     /// How many long buffers the callback has or is getting, beyond any it's been told to release.
     held: MemoryCount,
     rate: u32,
+    /// Whether the callback has, or is getting, the pool of spectral stretchers, which it keeps.
+    spectral_sent: bool,
 }
 
 /// The callback's end. Nothing here allocates, frees or locks.
@@ -277,6 +279,7 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
     let (looped_tx, looped_rx) = RingBuffer::new(LOOPER_QUEUE);
     let held = MemoryCount::of(&engine.current().song);
     let rate = engine.rate();
+    let spectral_sent = engine.has_spectral_pool();
     (
         Handle {
             versions: version_tx,
@@ -299,6 +302,7 @@ pub fn connect(engine: Engine) -> (Handle, Realtime) {
             unsent: Vec::new(),
             held,
             rate,
+            spectral_sent,
         },
         Realtime {
             engine,
@@ -330,7 +334,20 @@ impl Handle {
     /// Send a new version. If an unsent one is waiting, this replaces it, and it is freed here.
     pub fn publish(&mut self, version: Arc<Published>) {
         self.meet_memory_needs(MemoryCount::of(&version.song));
-        self.pending = Some(Handover::new(version));
+        // The pool of spectral stretchers goes with the first version that needs it, or stays
+        // with the one it was going with if that's replaced before it's sent.
+        let carried = self.pending.take().and_then(|pending| pending.spectral);
+        let mut handover = if carried.is_none()
+            && !self.spectral_sent
+            && crate::published::stretches_spectrally(&version.song)
+        {
+            Handover::with_spectral(version, self.rate)
+        } else {
+            Handover::new(version)
+        };
+        handover.spectral = handover.spectral.take().or(carried);
+        self.spectral_sent |= handover.spectral.is_some();
+        self.pending = Some(handover);
         self.pump();
     }
 

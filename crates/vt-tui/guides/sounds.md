@@ -749,7 +749,8 @@ that says neither is taken to be the power of two of steps,
 |---|---|
 | `Re-pitch` | Faster or slower, its pitch moving with it, as a record |
 | `Beats` | Each slice starts at its own time and plays at its own speed |
-| `Stretch` | Faster or slower at its own pitch, stretched live |
+| `Stretch` | Faster or slower at its own pitch, stretched live by grains |
+| `Spectral` | Faster or slower at its own pitch, stretched live spectrally |
 
 With `Re-pitch`, the note and the sample's tune don't change its speed, which
 the tempo has, as Ableton's Re-Pitch takes no transpose. With `Beats`, each
@@ -757,10 +758,10 @@ slice, or each sound its `Sens` finds if it has no slices, starts when its time
 comes at the tempo and plays as recorded, its note and tune moving its pitch: a
 slice the next one's start comes before is cut short with a fade, and one that
 ends first leaves a gap, as Ableton's Beats does. It's the cleanest for drums.
-With `Stretch`, the tempo sets its speed and the note and tune its pitch, apart:
-see **Pitch and speed apart** below. To keep the pitch with a spectral stretcher
-instead, as Ableton's Complex does, rendered rather than live, stretch the sample
-to the tempo: see **Stretching and shifting** below.
+With `Stretch` and `Spectral`, the tempo sets its speed and the note and tune its
+pitch, apart: see **Pitch and speed apart** below, which says which to use. To
+render the stretch once instead of working it out as it plays, stretch the
+sample to the tempo: see **Stretching and shifting** below.
 
 A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
@@ -963,14 +964,30 @@ rendering. They're never saved with the song.
 ## Pitch and speed apart
 
 A sample's pitch and speed go together, as a record's do: a note an octave up
-plays it twice as fast and half as long. `Warp` at `Stretch`, on the sample page's
-settings row, takes them apart, as the Deluge's `Pitch/speed` and the Octatrack's
-timestretch do: the note, the sample's tune, a step's `PTCH`, a glide and an LFO
-on pitch move its pitch and keep its length, and under `Play`'s `Tempo` the tempo
-moves its speed and keeps its pitch, following every tempo change at once.
+plays it twice as fast and half as long. `Warp` at `Stretch` or `Spectral`, on the
+sample page's settings row, takes them apart, as the Deluge's `Pitch/speed`, the
+Octatrack's timestretch and Ableton's warp modes do: the note, the sample's tune,
+a step's `PTCH`, a glide and an LFO on pitch move its pitch and keep its length,
+and under `Play`'s `Tempo` the tempo moves its speed and keeps its pitch,
+following every tempo change at once. The two differ in how they stretch:
 
-It's stretched live, by each voice as it plays, with the Deluge's time-domain
-stretcher: two play heads read the sample at the note's pitch, a new one started
+| | `Stretch` | `Spectral` | `:stretch` `:shift` |
+|---|---|---|---|
+| How | Grains, live | Spectral, live | Spectral, rendered |
+| Follows | Notes, LFOs, tempo | Notes, LFOs, tempo | Its own settings |
+| Best on | Drums sped up | Slower; tones, pads | As `Spectral`, finer |
+| Weak on | Slower; held tones | Softer hit edges | One length and pitch |
+| Costs | A little a voice | 1.6% of a core a voice | Nothing as it plays |
+
+So: drums and percussive loops played faster, or shifted down, `Stretch`; drums
+played slower, or a synth line, chords, a pad or a voice at any speed or pitch,
+`Spectral`; a sound that stays at one speed and pitch, where the finest stretch
+is worth a render, `:stretch` and `:shift`, whose `Quality`'s `High` takes twice
+the work `Spectral` does. `Beats` keeps drums cleanest of all under `Tempo` when
+they can be cut into slices, as it doesn't stretch at all.
+
+`Stretch` is stretched live, by each voice as it plays, with the Deluge's
+time-domain stretcher: two play heads read the sample at the note's pitch, a new one started
 every grain, from under 10 ms to a quarter of a second, near where the note is
 in time, crossfading from the old one where the two waveforms line up. Each
 grain's length is chosen so a hit falls inside one grain rather than across a
@@ -979,22 +996,33 @@ rest of its analysis when it's first loaded and kept. Played slower than its
 pitch, longer than its own length, a new grain starts on each of the sample's
 onsets as the note reaches it, so each hit is played once, whole and on time,
 and the grains between repeat only the sound after a hit's attack to fill out
-the time. It's best on drums and percussive loops, as the Deluge's is, and fine
-on most else; a sustained chord or a pad can warble, where a rendered stretch is
-smoother.
+the time. It's best on drums and percussive loops played faster, as the Deluge's is;
+played slower, a hit's tail is repeated to fill the time, which can be heard,
+and a sustained chord or a pad can warble.
 
-| | Live: `Warp` `Stretch` | Rendered: `:stretch` `:shift` |
-|---|---|---|
-| How | The Deluge's stretcher, per voice | Signalsmith Stretch, spectral |
-| When | At once | In the background |
-| Follows | Notes, `PTCH`, LFOs, glides, tempo | Its settings; the tempo at `tempo` |
-| Best on | Drums, percussive loops | Chords, pads, voices |
-| Costs | A little more per voice | Nothing more as it plays |
+`Spectral` is stretched live by each voice too, with Signalsmith Stretch, the
+spectral stretcher `:stretch` and `:shift` render with, at its `Normal` windows,
+120 ms long and 30 ms apart. It reads the sound a little ahead of the note, so
+the note's first frame is the sound's and each hit lands on time, and a pitch
+moves as a shift does: the sound is stretched at its own pitch, then read back
+faster or slower, so every frequency, its formants too, moves by just what the
+note asks, as with `Re-pitch`. Its stretcher's own transpose, which can keep the
+formants, was a few cents out an octave down; to keep a voice's formants, shift
+it with `:shift` and `Formant` instead. Reversed, it stretches the sound
+backwards, as a reversed sample reads.
 
-The two go together: a sample stretched by `:stretch 0.8` plays its render, and
-`Warp` at `Stretch` then keeps that render's pitch apart from its speed. A
-render's own percussiveness isn't worked out, so its grains are a middling
-length.
+It costs about 1.6% of a core a voice at the sample's own pitch, on the
+author's Mac, more as the note goes up, as there's that much more to stretch:
+2.4% a fifth up, 3.3% an octave up. Eight voices can stretch spectrally at once,
+and four can start at the same moment, each start working out its first windows,
+about a millisecond. A note past either plays through `Stretch` instead, its
+pitch and speed still apart; a note fading out gives its stretcher up to a newer
+one.
+
+The warps and the renders go together: a sample stretched by `:stretch 0.8`
+plays its render, and `Warp` at `Stretch` or `Spectral` then keeps that render's
+pitch apart from its speed. A render's own percussiveness isn't worked out, so
+`Stretch`'s grains on it are a middling length.
 
 ## Stretching and shifting
 

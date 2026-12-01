@@ -40,7 +40,7 @@ use vt_model::song::SynthVoice;
 use crate::dsp::blocks::coefficient::of_time;
 use crate::dsp::blocks::smoother::fast_coefficient;
 pub(crate) use crate::reader::Cut;
-use crate::reader::Reader;
+use crate::reader::{Reader, SpectralPool, Ticket};
 
 /// How a voice's level is changing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -903,6 +903,16 @@ impl Voice {
         self.active() && self.synth.is_none() && self.reader.stretches()
     }
 
+    /// The spectral stretcher it holds from the engine's pool, if it's sounding and holds one, and
+    /// whether it's fading out, so a newer note may take it.
+    pub(crate) fn spectral_ticket(&self) -> Option<(Ticket, bool)> {
+        if !self.active() || self.synth.is_some() {
+            return None;
+        }
+        let fading = matches!(self.stage, Stage::Cut { .. });
+        self.reader.ticket().map(|ticket| (ticket, fading))
+    }
+
     /// Keep to the song's tempo for the next run, at this many frames a step. With `Beats`,
     /// `around` says where the sound its clock is in starts, and where the next does.
     pub(crate) fn keep_time(&mut self, step: f64, around: impl FnOnce(&Span, f64) -> (f64, f64)) {
@@ -922,18 +932,20 @@ impl Voice {
     }
 
     /// The next stereo frame, with reads bounds-checked. A voice past its sample's end stops.
-    #[inline]
+    #[cfg(test)]
     pub(crate) fn next(&mut self, data: Option<Frames<'_>>) -> [f32; 2] {
-        self.next_with(data, None)
+        self.next_with(data, None, None)
     }
 
-    /// The same, with its sample's percussiveness for the live stretcher, if it has it.
+    /// The same, with its sample's percussiveness for the live stretcher, if it has it, and the
+    /// pool of spectral stretchers, if there is one.
     #[inline]
     #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
     pub(crate) fn next_with(
         &mut self,
         data: Option<Frames<'_>>,
         perc: Option<&PercMap>,
+        pool: Option<&mut SpectralPool>,
     ) -> [f32; 2] {
         if self.stage == Stage::Idle {
             return [0.0, 0.0];
@@ -942,7 +954,9 @@ impl Voice {
             let frequency = MIDDLE_C * self.increment * self.pitch / f64::from(self.rate);
             synth.next_sides(frequency as f32, self.settings)
         } else {
-            let Some(frame) = data.and_then(|data| self.reader.next_with(data, perc)) else {
+            let pitch = self.increment * self.pitch;
+            let Some(frame) = data.and_then(|data| self.reader.next_with(data, perc, pool, pitch))
+            else {
                 self.stage = Stage::Idle;
                 return [0.0, 0.0];
             };
