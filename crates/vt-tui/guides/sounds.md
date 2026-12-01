@@ -971,13 +971,17 @@ moves its speed and keeps its pitch, following every tempo change at once.
 
 It's stretched live, by each voice as it plays, with the Deluge's time-domain
 stretcher: two play heads read the sample at the note's pitch, a new one started
-every grain, from under 10 ms to a quarter of a second, near where the note is in time, crossfading
-from the old one where the two waveforms line up. Each grain's length is chosen
-so a hit falls inside one grain rather than across a splice, from how percussive
-the sample is every 128 frames, worked out with the rest of its analysis when
-it's first loaded and kept. It's best on drums and percussive loops, as the
-Deluge's is, and fine on most else; a sustained chord or a pad can warble, where
-a rendered stretch is smoother.
+every grain, from under 10 ms to a quarter of a second, near where the note is
+in time, crossfading from the old one where the two waveforms line up. Each
+grain's length is chosen so a hit falls inside one grain rather than across a
+splice, from how percussive the sample is every 128 frames, worked out with the
+rest of its analysis when it's first loaded and kept. Played slower than its
+pitch, longer than its own length, a new grain starts on each of the sample's
+onsets as the note reaches it, so each hit is played once, whole and on time,
+and the grains between repeat only the sound after a hit's attack to fill out
+the time. It's best on drums and percussive loops, as the Deluge's is, and fine
+on most else; a sustained chord or a pad can warble, where a rendered stretch is
+smoother.
 
 | | Live: `Warp` `Stretch` | Rendered: `:stretch` `:shift` |
 |---|---|---|

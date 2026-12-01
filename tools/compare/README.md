@@ -585,6 +585,22 @@ exports each rating with its case and hearing. Its README adds the **varispeed d
 far each shift's spectrum is from the original played faster or slower by the same ratio, at
 the same moment, which is what a shift with its formants moved should sound like.
 
+### Rounds 3 and 4: the live stretcher
+
+```sh
+uv run stretch_compare.py --round 3     # the live stretcher (decision 509), 12 cases each heard twice
+uv run stretch_compare.py --round 4     # it lengthening (decision 510), 7 cases each heard twice
+```
+
+Round 3 puts the `Stretch` warp, rendered by `vt-engine`'s `live_stretch_listening` example, against
+`High`, Live's Beats or Complex Pro and Rubber Band R2 percussive, into
+`~/Music/vimtracker/listening/stretch-live-285/`. Round 4 checks decision 510's fix where it
+lengthens, the drums and the synth line at 0.8x, 0.5x and +7, and the drums at 1.25x as a check on
+shortening, into `~/Music/vimtracker/listening/stretch-live-round4/`, with round 3's live renders as
+the anchor, read from `<out>/renders/round3-live/` as the example rendered them at commit 50f142ff
+(the script says how to make them if they're missing), and its own live renders kept beside them
+in `<out>/renders/live/`.
+
 ## Performance takes
 
 A knob swept on its own never meets the others, and a riff played with the knobs moving does
