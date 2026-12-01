@@ -34,7 +34,7 @@ use vt_model::selection::StepRange;
 use vt_model::settings::{SettingId, glide_value};
 use vt_model::shape::{
     Acid, Bar, CellStart, Cells, Divisions, DrumPart, Edge, FillKind, Follow, GenParam, Grids,
-    Loops, MoveList, Mutations, Random, Ring, Role, Shape, ShapeColumn, Source, Tonnetz,
+    Loops, MoveList, Mutations, Own, Random, Ring, Role, Shape, ShapeColumn, Source, Tonnetz,
     TonnetzMove, TonnetzVoice, Walk, WaveRate, Where, World, divisions_seed, on_track, track_seed,
 };
 use vt_model::song::{GlideMode, Lane, Machine, Phrase, Song, SynthVoice, Track, VoiceMode};
@@ -83,6 +83,8 @@ fn songs() -> Vec<(&'static str, Song)> {
         ("glide-always", glide_always()),
         ("glide-one-row", glide_one_row()),
         ("acid-slide", acid_slide()),
+        ("mini-lines", mini_lines()),
+        ("kit-line", kit_line()),
     ];
     songs
         .into_iter()
@@ -2490,7 +2492,11 @@ fn every_tutorial_song_is_read_only_and_loads() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names.len(), songs().len(), "a folder for each song");
+    assert_eq!(
+        names.len(),
+        songs().len() + live_songs().len(),
+        "a folder for each song"
+    );
     for name in names {
         let song = load_song(&songs_folder().join(&name)).unwrap();
         assert!(
@@ -2498,7 +2504,7 @@ fn every_tutorial_song_is_read_only_and_loads() {
             "{name} is read-only, so :w can't change it"
         );
         assert!(
-            song.bank.is_empty(),
+            song.bank.is_empty() || LIVE_SONGS.contains(&name.as_str()),
             "{name} plays synths only, so it needs no samples"
         );
     }
@@ -3081,4 +3087,472 @@ fn acid_slide_slides_after_each_hld_by_its_own_slide() {
     let early = semitones(&out, 3, 20);
     assert!((1.8..2.8).contains(&early), "{early}");
     assert!((semitones(&out, 3, 90) - 3.0).abs() < 0.1);
+}
+
+// The Mini lines chapter's songs: a bass entered as patterns with `!`, a fill at a phrase speed of
+// its own, and a kit line across three drums. Synths only, so CI renders them.
+
+/// Fill a column of a phrase's every row from a `Mini` line counted from row 00, as `!` and
+/// `Enter` write it: plain rows.
+fn pattern(
+    song: Song,
+    track: usize,
+    phrase: u32,
+    column: ShapeColumn,
+    step: u8,
+    text: &str,
+) -> Song {
+    let rows = song.tracks[track].phrases[&phrase].steps().len();
+    apply(
+        song,
+        &Action::Shape {
+            track,
+            phrase,
+            range: StepRange::between(0, rows - 1),
+            column,
+            shape: Shape {
+                kind: FillKind::Mini,
+                mini: Own {
+                    step,
+                    ..Own::default()
+                },
+                seed: 1,
+                ..Shape::default()
+            },
+            list: Box::default(),
+            rhythm: text.into(),
+        },
+    )
+}
+
+/// The bass both songs play, entered on an `Acid` with three patterns: its notes, its accents and
+/// its tie.
+fn mini_bass(mut song: Song, track: usize) -> Song {
+    voice(&mut song, track, "BS", SynthVoice::Acid, &[REST; 16]);
+    set(&mut song, track, "acid.cutoff", 0x48);
+    set(&mut song, track, "acid.resonance", 0xA0);
+    set(&mut song, track, "acid.envmod", 0x90);
+    song.tracks[track].level = 0xB8;
+    let notes = empty_notes(&song);
+    let song = pattern(song, track, 0, notes, 2, MINI_BASS);
+    let song = pattern(song, track, 0, ShapeColumn::Velocity, 4, MINI_ACCENTS);
+    pattern(song, track, 0, ShapeColumn::Length, 2, MINI_TIES)
+}
+
+/// The bass's three lines, on its Note, Velocity and Length columns.
+const MINI_BASS: &str = "C-2 . C-2 [. G-2] D#2 . C-3 [. A#2]";
+const MINI_ACCENTS: &str = "7F 40 60 40";
+const MINI_TIES: &str = ". . . [. _] . . . .";
+/// The fill, on a phrase of its own at `1/32`.
+const MINI_FILL: &str = "[C-3 A#2 G-2 D#2]*2 [C-2 D#2 G-2 A#2]*2";
+
+/// A bass from three patterns, and a fill of its own at twice the speed, written at `1/32` on the
+/// phrase, under the kick and the hats.
+fn mini_lines() -> Song {
+    let mut song = song("mini-lines", 120, 0, ScaleKind::Minor, 3);
+    song = mini_bass(song, 0);
+    let rests: Vec<Step> = (0..16).map(|_| REST.parse().unwrap()).collect();
+    song.tracks[0]
+        .phrases
+        .insert(1, Arc::new(Phrase::from_steps(rests)));
+    let notes = empty_notes(&song);
+    song = pattern(song, 0, 1, notes, 8, MINI_FILL);
+    song = apply(
+        song,
+        &Action::SetPhraseSpeed {
+            track: 0,
+            phrase: 1,
+            speed: Some(Speed::ThirtySecond),
+        },
+    );
+    let chain = Arc::make_mut(song.tracks[0].chains.get_mut(&0).unwrap());
+    chain.entries = [0, 0, 0, 1, 1]
+        .into_iter()
+        .map(|phrase| vt_model::song::ChainEntry {
+            phrase,
+            transpose: 0,
+        })
+        .collect();
+    four_on_the_floor(&mut song, 1);
+    off_beat_hats(&mut song, 2);
+    song
+}
+
+/// The kit line: one line across three drums of group 1, kept live, each playing where its name
+/// is, at its own note.
+const KIT_LINE: &str = "bd . sn . . bd sn [. bd], hh hh hh hh? hh hh hh [hh hh]";
+
+/// Three drums named `BD`, `SN` and `HH` in group 1, one kit line across them kept live, and
+/// `mini-lines`' bass.
+fn kit_line() -> Song {
+    let mut song = song("kit-line", 120, 0, ScaleKind::Minor, 4);
+    let drums = [
+        ("BD", SynthVoice::Kick, "C-1"),
+        ("SN", SynthVoice::Snare, "G-2"),
+        ("HH", SynthVoice::Hat, "C-4"),
+    ];
+    for (track, (name, synth, _)) in drums.iter().enumerate() {
+        voice(&mut song, track, name, *synth, &[REST; 16]);
+        song.tracks[track].group = Some(1);
+    }
+    set(&mut song, 0, "kick.decay", 0x70);
+    song.tracks[0].level = 0xF0;
+    song.tracks[1].level = 0xC8;
+    song.tracks[1].send_b = 0x60;
+    set(&mut song, 2, "hat.decay", 0x30);
+    song.tracks[2].level = 0xB0;
+    let kit = song.next_kit_line(1);
+    let column = empty_notes(&song);
+    let lines = drums
+        .iter()
+        .enumerate()
+        .map(|(track, (_, _, from))| Action::Generate {
+            track,
+            phrase: 0,
+            column,
+            span: Span::rows(StepRange::between(0, 15)),
+            shape: Shape {
+                kind: FillKind::Mini,
+                from: note(from),
+                seed: 1,
+                kit: Some(kit),
+                mini: Own {
+                    step: 2,
+                    ..Own::default()
+                },
+                ..Shape::default()
+            },
+            list: Box::default(),
+            rhythm: KIT_LINE.into(),
+        })
+        .collect();
+    let song = apply(song, &Action::Batch(lines));
+    mini_bass(song, 3)
+}
+
+/// The patterns write what the chapter's rows show: the bass's notes, accents and tie, and the
+/// fill's eight notes twice at `1/32`.
+#[test]
+fn mini_lines_bass_and_fill_are_their_patterns() {
+    let song = load_song(&songs_folder().join("mini-lines")).unwrap();
+    let rows = |phrase: u32| -> Vec<String> {
+        song.tracks[0].phrases[&phrase]
+            .steps()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    let bass = rows(0);
+    let notes: Vec<&str> = bass.iter().map(|row| &row[..3]).collect();
+    assert_eq!(
+        notes,
+        [
+            "C-2", "---", "---", "---", "C-2", "---", "---", "G-2", "D#2", "---", "---", "---",
+            "C-3", "---", "---", "A#2"
+        ]
+    );
+    assert_eq!(&bass[0][4..6], "7F", "{}", bass[0]);
+    assert_eq!(&bass[4][4..6], "40", "{}", bass[4]);
+    assert!(bass[7].contains("HLD"), "G-2 ties into D#2: {}", bass[7]);
+    let fill = rows(1);
+    let fill: Vec<&str> = fill.iter().map(|row| &row[..3]).collect();
+    assert_eq!(
+        fill,
+        [
+            "C-3", "A#2", "G-2", "D#2", "C-3", "A#2", "G-2", "D#2", "C-2", "D#2", "G-2", "A#2",
+            "C-2", "D#2", "G-2", "A#2"
+        ]
+    );
+    assert_eq!(
+        song.tracks[0].phrases[&1].speed(),
+        Some(Speed::ThirtySecond)
+    );
+}
+
+/// The kit line plays each drum where its name is, the hat's `?` a `CHA` on its row.
+#[test]
+fn the_kit_lines_drums_play_their_names() {
+    let song = load_song(&songs_folder().join("kit-line")).unwrap();
+    let drawn = |track: usize| -> String {
+        song.tracks[track].phrases[&0]
+            .steps()
+            .iter()
+            .map(|step| match step.note {
+                Note::On(_) => 'x',
+                _ => '.',
+            })
+            .collect()
+    };
+    assert_eq!(drawn(0), "x.........x....x");
+    assert_eq!(drawn(1), "....x.......x...");
+    assert_eq!(drawn(2), "x.x.x.x.x.x.x.xx");
+    let hat = song.tracks[2].phrases[&0].steps()[6].to_string();
+    assert!(hat.contains("cha:80"), "{hat}");
+    for track in 0..3 {
+        let generator = &song.tracks[track].phrases[&0].generators()[0];
+        assert_eq!(generator.rhythm(), KIT_LINE);
+        assert!(generator.shape.kit.is_some());
+    }
+}
+
+// The Looper chapter's songs, which play loops from Ableton Live's Core Library: a Looper's loop
+// of two layers recorded from them, and the same loop kept as a sample. Live's audio isn't the
+// repository's to ship, so the songs name its files where Live keeps them, and their renders are
+// checked only where Live is installed; that each file on disk is what its builder makes is
+// checked everywhere.
+
+/// Where Ableton Live 12 Suite keeps its Core Library, as `kits import-ableton` finds it.
+const LIVE_LIBRARY: &str =
+    "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Core Library";
+
+/// The songs that play Live's sounds, by their folders' names.
+const LIVE_SONGS: [&str; 2] = ["looper", "looper-kept"];
+
+/// The Live songs, as [`songs`] gives the rest, each read-only.
+fn live_songs() -> Vec<(&'static str, Song)> {
+    [("looper", looper()), ("looper-kept", looper_kept())]
+        .into_iter()
+        .map(|(name, song)| {
+            let song = Song {
+                saved_read_only: true,
+                ..song
+            };
+            (name, song)
+        })
+        .collect()
+}
+
+/// A drum loop of Live's, by its place under `Samples/Loops/Drums`.
+fn live_loop(path: &str) -> vt_model::bank::Source {
+    vt_model::bank::Source {
+        path: format!("{LIVE_LIBRARY}/Samples/Loops/Drums/{path}"),
+        hash: vt_model::bank::ContentHash::UNKNOWN,
+    }
+}
+
+const LIVE_BREAK: &str = "Full/Break Funky 102 bpm.aif";
+const LIVE_SHAKER: &str = "Percussion/Shaker 102 bpm.aif";
+
+/// The songs' tempo, the loops' own, and the loop's length: two bars.
+const LOOPER_BPM: u32 = 102;
+const LOOP_STEPS: u64 = 32;
+
+/// Frames in so many steps at the songs' tempo, as the engine counts a loop's.
+fn looper_frames(steps: u64, rate: u64) -> u64 {
+    use vt_model::constants::{TICKS_PER_QUARTER, TICKS_PER_STEP};
+    steps * TICKS_PER_STEP * 60 * rate * 1000 / (TICKS_PER_QUARTER * u64::from(LOOPER_BPM) * 1000)
+}
+
+/// A bass under the loop, on an `Acid`, a bar long.
+fn looper_bass(song: &mut Song, track: usize) {
+    voice(
+        song,
+        track,
+        "BS",
+        SynthVoice::Acid,
+        &[
+            "E-1 7F",
+            REST,
+            REST,
+            "E-1 64",
+            REST,
+            REST,
+            "G-1 64",
+            REST,
+            "E-1 7F",
+            REST,
+            "D-2 64 HLD1",
+            "E-2 64",
+            REST,
+            "B-1 64",
+            REST,
+            "D-2 64",
+        ],
+    );
+    set(song, track, "acid.cutoff", 0x50);
+    set(song, track, "acid.resonance", 0x90);
+    set(song, track, "acid.envmod", 0x80);
+    song.tracks[track].level = 0xB0;
+}
+
+/// A Looper whose loop is two bars of Live's funk break, recorded at `Length` `2bar`, and a
+/// shaker overdubbed over its second bar; its phrase's `LPR`s play it from row 00, keep it to
+/// the bars at row 20, and stop it for the last two beats, under a bass.
+fn looper() -> Song {
+    let mut song = song("looper", LOOPER_BPM, 4, ScaleKind::Minor, 2);
+    let frames = looper_frames(LOOP_STEPS, u64::from(RATE));
+    let mut rows = vec![REST.to_owned(); 64];
+    rows[0x00] = "--- -- lpr:03".to_owned();
+    rows[0x20] = "--- -- lpr:03".to_owned();
+    rows[0x38] = "--- -- lpr:00".to_owned();
+    let track = &mut song.tracks[0];
+    track.name = "LP".to_owned();
+    track.level = 0xA0;
+    track.machine = Machine::Looper;
+    track.loop_length = Some(LOOP_STEPS as u16);
+    track.looped = Some(vt_model::looper::Loop {
+        frames,
+        steps: LOOP_STEPS as u32,
+        layers: vec![
+            vt_model::looper::Layer {
+                source: live_loop(LIVE_BREAK),
+                shape: vt_model::looper::LayerShape {
+                    start: 0,
+                    frames,
+                    joined: false,
+                },
+            },
+            vt_model::looper::Layer {
+                source: live_loop(LIVE_SHAKER),
+                shape: vt_model::looper::LayerShape {
+                    start: frames / 2,
+                    frames: frames / 2,
+                    joined: false,
+                },
+            },
+        ],
+    });
+    let steps: Vec<Step> = rows.iter().map(|row| row.parse().unwrap()).collect();
+    track.phrases.insert(0, Arc::new(Phrase::from_steps(steps)));
+    looper_bass(&mut song, 1);
+    song
+}
+
+/// The break's two bars kept as a sample, `01`, its length in steps so `Play` `Tempo` keeps it
+/// to the song, played by a sampler once forwards and once reversed, under the same bass.
+fn looper_kept() -> Song {
+    let mut song = song("looper-kept", LOOPER_BPM, 4, ScaleKind::Minor, 2);
+    // The break's file is at 44.1 kHz; its first two bars, as the loop recorded them.
+    let mut entry = vt_model::bank::BankEntry::of_file(
+        live_loop(LIVE_BREAK).path,
+        vt_model::bank::ContentHash::UNKNOWN,
+    );
+    entry.name = "loop LP".to_owned();
+    entry.edit.timeline.segments[0].len = Some(looper_frames(LOOP_STEPS, 44_100));
+    entry.edit.hints.set_length_steps(Some(LOOP_STEPS as u32));
+    song.bank.set(1, Some(entry));
+    let played = |reversed: bool| {
+        let mut rows = vec![REST.to_owned(); LOOP_STEPS as usize];
+        rows[0] = match reversed {
+            false => "C-3 64".to_owned(),
+            true => "C-3 64 --- --- sampler.reverse:01".to_owned(),
+        };
+        let steps: Vec<Step> = rows.iter().map(|row| row.parse().unwrap()).collect();
+        Arc::new(Phrase::from_steps(steps))
+    };
+    let track = &mut song.tracks[0];
+    track.name = "LP".to_owned();
+    track.level = 0xA0;
+    track.phrases.insert(0, played(false));
+    track.phrases.insert(1, played(true));
+    let chain = Arc::make_mut(track.chains.get_mut(&0).unwrap());
+    chain.entries = [0, 1]
+        .into_iter()
+        .map(|phrase| vt_model::song::ChainEntry {
+            phrase,
+            transpose: 0,
+        })
+        .collect();
+    set(&mut song, 0, "sampler.sample", 1);
+    set(&mut song, 0, "sampler.play", 4);
+    looper_bass(&mut song, 1);
+    song
+}
+
+#[test]
+fn each_tutorial_song_with_live_sounds_on_disk_is_what_its_builder_makes() {
+    let scratch = std::env::temp_dir().join(format!("vt-tutorial-live-{}", std::process::id()));
+    let bless = std::env::var_os("VT_BLESS").is_some();
+    for (name, song) in live_songs() {
+        let folder = songs_folder().join(name);
+        if bless {
+            save_song(&folder, &song).unwrap();
+            continue;
+        }
+        let made = saved_text(&song, &scratch);
+        let kept = std::fs::read_to_string(folder.join("song.ron"))
+            .unwrap_or_else(|_| panic!("{name} is missing: run just tutorial-songs"));
+        assert!(
+            made == kept,
+            "{name} on disk isn't what its builder makes: run just tutorial-songs"
+        );
+    }
+    let _ = std::fs::remove_dir_all(scratch);
+}
+
+/// Each plays from its folder, Live's files loaded as the program loads them, as it did before.
+/// Without Live's Core Library, as on CI, there's nothing to play, so it says so and passes.
+#[test]
+fn every_tutorial_song_with_live_sounds_renders_as_it_did() {
+    if !std::path::Path::new(LIVE_LIBRARY).is_dir() {
+        eprintln!("Skipped: no Ableton Live 12 Suite Core Library at {LIVE_LIBRARY}");
+        return;
+    }
+    for name in LIVE_SONGS {
+        let folder = songs_folder().join(name);
+        let song = load_song(&folder).unwrap();
+        let mut pool = SamplePool::default();
+        let errors = vt_model::project::load_samples(Some(&folder), &song, RATE, &mut pool);
+        assert!(errors.is_empty(), "{name}: {errors:?}");
+        let version = Arc::new(Published::new(Arc::new(song), Arc::new(pool)));
+        let out = render_loop(version, RATE, RenderOptions::default());
+        support::golden(&format!("tutorial-{name}"), &out);
+        let (peak, rms) = (support::peak(&out), support::rms(&out));
+        assert!(rms > 0.02, "{name} is nearly silent: RMS {rms}");
+        assert!(peak < 0.99, "{name} reaches full scale: peak {peak}");
+    }
+}
+
+/// A Live song's loop alone, its bass muted, from its folder: each beat's RMS over so many beats.
+/// None without Live's Core Library.
+fn live_beats(name: &str, beats: usize) -> Option<Vec<f32>> {
+    if !std::path::Path::new(LIVE_LIBRARY).is_dir() {
+        eprintln!("Skipped: no Ableton Live 12 Suite Core Library at {LIVE_LIBRARY}");
+        return None;
+    }
+    let folder = songs_folder().join(name);
+    let mut song = load_song(&folder).unwrap();
+    song.tracks[1].level = 0;
+    let mut pool = SamplePool::default();
+    assert!(vt_model::project::load_samples(Some(&folder), &song, RATE, &mut pool).is_empty());
+    let beat = looper_frames(4, u64::from(RATE)) as usize;
+    let version = Arc::new(Published::new(Arc::new(song), Arc::new(pool)));
+    let out = vt_engine::render::render_frames(version, RATE, beats * beat);
+    Some(
+        out.chunks(2 * beat)
+            .map(|frames| (frames.iter().map(|x| x * x).sum::<f32>() / frames.len() as f32).sqrt())
+            .collect(),
+    )
+}
+
+/// `LPR 03` plays the loop from row 00, as an opened song's Looper is stopped, and `LPR 00` on
+/// row 38 stops it for the last two beats, till row 00 plays it again.
+#[test]
+fn the_looper_plays_from_row_00_and_stops_for_the_last_two_beats() {
+    let Some(beats) = live_beats("looper", 18) else {
+        return;
+    };
+    for (beat, rms) in beats.iter().enumerate() {
+        let stopped = beat == 14 || beat == 15;
+        assert_eq!(*rms < 0.01, stopped, "beat {beat}: {beats:?}");
+    }
+}
+
+/// The kept loop plays two bars on one note, at `Play` `Tempo`, then the same two bars reversed.
+#[test]
+fn the_kept_loop_plays_two_bars_forwards_then_back() {
+    let Some(beats) = live_beats("looper-kept", 16) else {
+        return;
+    };
+    assert!(beats.iter().all(|rms| *rms > 0.01), "{beats:?}");
+    let back: Vec<f32> = beats[8..].iter().rev().copied().collect();
+    let apart = beats[..8]
+        .iter()
+        .zip(&back)
+        .map(|(a, b)| (a - b).abs() / a.max(*b))
+        .fold(0.0_f32, f32::max);
+    assert!(
+        apart < 0.2,
+        "the second time is the first backwards: {beats:?}"
+    );
 }
