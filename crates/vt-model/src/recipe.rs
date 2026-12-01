@@ -85,7 +85,7 @@ pub enum Step {
     /// The whole sound made longer or shorter at the same pitch, every point scaled with it.
     Stretch {
         to: StretchTo,
-        #[serde(default, skip_serializing_if = "Quality::is_normal")]
+        #[serde(default, skip_serializing_if = "Quality::is_default")]
         quality: Quality,
     },
     /// The whole sound's pitch moved, at the same length, so its points stay where they were.
@@ -97,7 +97,7 @@ pub enum Step {
         /// sounds like the same voice higher rather than a smaller one.
         #[serde(default, skip_serializing_if = "is_false")]
         formant: bool,
-        #[serde(default, skip_serializing_if = "Quality::is_normal")]
+        #[serde(default, skip_serializing_if = "Quality::is_default")]
         quality: Quality,
     },
 }
@@ -126,9 +126,11 @@ pub enum Quality {
     /// Its cheaper preset: windows of 100 ms, 40 ms apart.
     Fast,
     /// Its default preset: windows of 120 ms, 30 ms apart.
-    #[default]
     Normal,
     /// Windows of 120 ms, 15 ms apart: twice as many over each stretch of sound, twice the work.
+    /// The default here, as the blind round against Live and Rubber Band rated it best for speed
+    /// (decision 507).
+    #[default]
     High,
 }
 
@@ -136,8 +138,8 @@ impl Quality {
     /// In the order the strip's `=` goes through them.
     pub const ALL: [Self; 3] = [Self::Fast, Self::Normal, Self::High];
 
-    pub fn is_normal(&self) -> bool {
-        *self == Self::Normal
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
     }
 
     /// Its name, as the strip shows it.
@@ -164,7 +166,7 @@ impl Quality {
 /// An entry's stretch and shift together, as the sample page's strip and `:stretch` and `:shift`
 /// set them: a recipe has at most one of each, the stretch first and the shift after it, before
 /// any freeze, so a freeze's region is found where the stretch moved it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StretchSpec {
     /// How fast it plays, or none to play at its own speed.
     pub to: Option<StretchTo>,
@@ -172,18 +174,6 @@ pub struct StretchSpec {
     pub cents: i8,
     pub formant: bool,
     pub quality: Quality,
-}
-
-impl Default for StretchSpec {
-    fn default() -> Self {
-        Self {
-            to: None,
-            semitones: 0,
-            cents: 0,
-            formant: false,
-            quality: Quality::Normal,
-        }
-    }
 }
 
 impl StretchSpec {
@@ -828,7 +818,7 @@ mod tests {
         let mut edit = BankEntry::of_file("a.wav", ContentHash(7)).edit;
         edit.recipe.steps.push(Step::Stretch {
             to,
-            quality: Quality::Normal,
+            quality: Quality::default(),
         });
         edit
     }
@@ -978,13 +968,13 @@ mod tests {
             semitones: -5,
             cents: 0,
             formant: false,
-            quality: Quality::Normal,
+            quality: Quality::High,
         });
         edit.recipe.steps.push(Step::Shift {
             semitones: 7,
             cents: 10,
             formant: true,
-            quality: Quality::High,
+            quality: Quality::Normal,
         });
         edit.recipe.steps.push(Step::Stretch {
             to: StretchTo::Tempo,
@@ -994,7 +984,7 @@ mod tests {
         assert_eq!(
             written,
             "(steps:[Stretch(to:Speed(800)),Shift(semitones:-5),\
-             Shift(semitones:7,cents:10,formant:true,quality:High),\
+             Shift(semitones:7,cents:10,formant:true,quality:Normal),\
              Stretch(to:Tempo,quality:Fast)])"
         );
         assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), edit.recipe);

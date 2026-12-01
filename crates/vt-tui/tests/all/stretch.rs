@@ -149,7 +149,7 @@ fn a_stretch_by_a_speed_scales_the_length_and_the_slices_land_on_the_scaled_fram
         steps(&app),
         [Step::Stretch {
             to: StretchTo::Speed(500),
-            quality: Quality::Normal,
+            quality: Quality::High,
         }]
     );
     let (length, starts) = played(&mut app);
