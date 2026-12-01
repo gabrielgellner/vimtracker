@@ -1443,6 +1443,56 @@ fn order_takes_a_snake_and_cartesian_numbers_and_the_title_shows_them() {
 }
 
 #[test]
+fn order_takes_a_beat_or_a_bar_after_shuffle_and_random() {
+    use vt_model::order::{Block, Order};
+    use vt_tui::overlays::command::parse::Line;
+    let (mut app, _realtime) = app();
+    let order = |app: &App| app.services.phrase_here().unwrap().order();
+    let heading = |app: &App| -> String {
+        let buffer = screen(app);
+        (0..80).map(|x| buffer[(x, 0)].symbol()).collect()
+    };
+    command(&mut app, "order shuffle beat");
+    assert_eq!(order(&app), Order::ShuffleBlocks(Block::Beat));
+    assert!(heading(&app).contains("Shuffle beat"), "{}", heading(&app));
+    assert!(
+        app.services.status.contains("Every beat once a pass"),
+        "{}",
+        app.services.status
+    );
+    command(&mut app, "order random bar");
+    assert_eq!(order(&app), Order::RandomBlocks(Block::Bar));
+    command(&mut app, "order random");
+    assert_eq!(order(&app), Order::Random);
+    command(&mut app, "order shuffle step");
+    assert_eq!(order(&app), Order::Random, "only a beat or a bar");
+    assert!(
+        app.services.status.contains("beat or bar"),
+        "{}",
+        app.services.status
+    );
+    // The list has them, beside the orders they deal like.
+    command(&mut app, "order");
+    let picker = app.overlays.picker.as_ref().expect("the list is open");
+    let picks: Vec<_> = picker
+        .items()
+        .iter()
+        .map(|item| item.pick.clone())
+        .collect();
+    let at = |order: Order| {
+        picks
+            .iter()
+            .position(|pick| *pick == Pick::Line(Line::Order(Some(order))))
+            .unwrap()
+    };
+    assert_eq!(
+        at(Order::ShuffleBlocks(Block::Beat)),
+        at(Order::Shuffle) + 1
+    );
+    assert_eq!(at(Order::RandomBlocks(Block::Bar)), at(Order::Random) + 2);
+}
+
+#[test]
 fn order_takes_a_jump_and_an_arps_numbers_and_the_metropolixs_other_orders() {
     use vt_model::order::{Arp, Order};
     use vt_tui::overlays::command::parse::Line;

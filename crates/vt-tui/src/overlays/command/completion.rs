@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use vt_model::groove::GrooveId;
 use vt_model::notation::Offer;
-use vt_model::order::{ORDER_WORDS, Snake};
+use vt_model::order::{Block, ORDER_WORDS, Snake};
 use vt_model::sample::is_sample_file;
 use vt_model::scale::{ROOTS, ScaleKind};
 
@@ -288,6 +288,14 @@ fn value_of(
                 let snake = snake.trim_start();
                 let at = start + typed.len() - snake.len();
                 words(at, "snake", snake, Snake::ALL.map(Snake::word))
+            }
+            Some((first, block))
+                if first.eq_ignore_ascii_case("shuffle")
+                    || first.eq_ignore_ascii_case("random") =>
+            {
+                let block = block.trim_start();
+                let at = start + typed.len() - block.len();
+                words(at, "block", block, Block::ALL.map(Block::word))
             }
             Some(_) => Completions::none(start + typed.len()),
         },

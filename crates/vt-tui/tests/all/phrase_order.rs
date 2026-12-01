@@ -192,7 +192,7 @@ fn the_chains_order_and_jump_sit_at_the_foot_of_phrase() {
     for _ in 0..40 {
         keys(&mut app, "=");
     }
-    assert_eq!(app.song().tracks[0].chain_order, 27);
+    assert_eq!(app.song().tracks[0].chain_order, 31);
     keys(&mut app, "l");
     assert_eq!(app.track_control(), Control::Base(TrackControl::ChainJump));
     keys(&mut app, "=");

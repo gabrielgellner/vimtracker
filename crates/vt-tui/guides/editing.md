@@ -1384,8 +1384,12 @@ on from one pass to the next.
 | `pedal` | 1 2 1 3, 1 4 1 2, the first between the others |
 | `brownian` | a drunken walk from the first row each pass |
 | `shuffle` | each row once a pass, dealt again each pass |
+| `shuffle beat` | each beat once a pass, its rows in order |
+| `shuffle bar` | each bar once a pass, its rows in order |
 | `quasi-random` | any row each step but the one just played |
 | `random` | any row each step, so rows repeat |
+| `random beat` | any beat each time, its rows in order |
+| `random bar` | any bar each time, its rows in order |
 | `snake spiral` | the rows as a grid, wound through by a path |
 | `cartesian 1 3` | the rows as a grid, crossed by two counters |
 
@@ -1396,6 +1400,16 @@ and alone is `arp 3 1`; the Metropolix's `Arp 4 Shift -2` is `arp 4 1` and its
 `brownian` is the Metropolix's drunken walk: half the time a row on, a quarter
 the same row and a quarter a row back. It starts from the first row each pass,
 dealt from the `:seed` as `shuffle` and `random` are, so a render repeats.
+
+`shuffle beat`, `shuffle bar`, `random beat` and `random bar` cut the phrase
+up as a breakbeat is, after the Hapax's `RANDOM BEAT` and `RANDOM BAR`: a beat
+is four rows and a bar sixteen, as `ib` and `{` `}` count them, and each plays
+its rows in order. `shuffle` deals every beat or bar once a pass, `random` picks
+any each time, so one can come twice and another not at all. Rows past the last
+whole beat or bar aren't dealt: they play where they are, at the end of the
+pass, so a phrase of 14 rows by the beat deals three beats and ends on its last
+two rows, and one with fewer than two whole beats or bars plays as written.
+They're dealt from the `:seed` as `shuffle` and `random` are.
 
 `snake` and `cartesian` read the rows as a grid, as Make Noise's René does:
 lines of four rows, a beat of sixteenths each, so 16 rows are 4×4, and lines
