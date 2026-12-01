@@ -2629,6 +2629,7 @@ dependencies = [
  "rtrb",
  "thiserror 2.0.21",
  "vt-model",
+ "vt-stretch",
  "wide",
 ]
 
@@ -2655,6 +2656,13 @@ dependencies = [
  "thiserror 2.0.21",
  "vt-roto",
  "xxhash-rust",
+]
+
+[[package]]
+name = "vt-stretch"
+version = "0.4.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

@@ -3,6 +3,13 @@
 //! chain of slot effects, the same [`Insert`]s a track's slots hold, with a tail for them to ring
 //! on. It's reversible: `:unfreeze` takes the step away, and the chain stays in it to edit.
 //!
+//! The others are stretch, the sound made longer or shorter at the same pitch, by a speed or to
+//! fit the song's tempo, and shift, its pitch moved at the same length, both with Signalsmith
+//! Stretch (#284). A stretch scales the sound's time, so every point is scaled with it: the render
+//! is held in the pool at rates that say so
+//! ([`Rates::stretched`](crate::samples::Rates::stretched)), and its points, slices and
+//! marks land on the same sounds in it.
+//!
 //! A render is known by its [`RenderKey`], a hash of everything that changes what it sounds like,
 //! so a recipe undone and redone, or a song opened again, finds its render in memory or on disk
 //! rather than rendering it again. Renders are never saved with the song.
@@ -16,7 +23,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bank::{ContentHash, SampleEdit, Segment, Source};
+use crate::bank::{ContentHash, Hints, SampleEdit, Segment, Source};
 use crate::insert::Insert;
 use crate::sample::SampleData;
 use crate::samples::SampleId;
@@ -34,6 +41,18 @@ pub const DEFAULT_TAIL_MS: u32 = 1000;
 
 /// The longest tail a freeze can have, in ms.
 pub const MAX_TAIL_MS: u32 = 60_000;
+
+/// The slowest and fastest a stretch plays its sound, in thousandths of its own speed: a quarter
+/// as fast, four times as long, to four times as fast. Past these Signalsmith Stretch smears.
+pub const SLOWEST: u16 = 250;
+pub const FASTEST: u16 = 4000;
+
+/// As fast as it was, in thousandths.
+pub const SAME_SPEED: u16 = 1000;
+
+/// The furthest a shift moves the pitch, in semitones either way, and in cents.
+pub const MAX_SHIFT: i8 = 24;
+pub const MAX_CENTS: i8 = 50;
 
 /// The steps rendered over an entry's timeline, in order. Empty for almost every entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +82,205 @@ pub enum Step {
         #[serde(default, skip_serializing_if = "Reverse::is_off")]
         reverse: Reverse,
     },
+    /// The whole sound made longer or shorter at the same pitch, every point scaled with it.
+    Stretch {
+        to: StretchTo,
+        #[serde(default, skip_serializing_if = "Quality::is_default")]
+        quality: Quality,
+    },
+    /// The whole sound's pitch moved, at the same length, so its points stay where they were.
+    Shift {
+        semitones: i8,
+        #[serde(default, skip_serializing_if = "is_zero_cents")]
+        cents: i8,
+        /// Whether the formants, a voice's character, stay where they were, so a voice shifted up
+        /// sounds like the same voice higher rather than a smaller one.
+        #[serde(default, skip_serializing_if = "is_false")]
+        formant: bool,
+        #[serde(default, skip_serializing_if = "Quality::is_default")]
+        quality: Quality,
+    },
+}
+
+fn is_zero_cents(cents: &i8) -> bool {
+    *cents == 0
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// How fast a stretch plays the sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StretchTo {
+    /// So many thousandths of its own speed: 500 is half as fast and twice as long.
+    Speed(u16),
+    /// The song's tempo, from how many steps or bars the sound says it lasts, or the tempo it
+    /// says it was made at, its `Hints`: rendered again when the tempo changes.
+    Tempo,
+}
+
+/// How carefully Signalsmith Stretch works, by the windows it analyses the sound in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Quality {
+    /// Its cheaper preset: windows of 100 ms, 40 ms apart.
+    Fast,
+    /// Its default preset: windows of 120 ms, 30 ms apart.
+    Normal,
+    /// Windows of 120 ms, 15 ms apart: twice as many over each stretch of sound, twice the work.
+    /// The default here, as the blind round against Live and Rubber Band rated it best for speed
+    /// (decision 507).
+    #[default]
+    High,
+}
+
+impl Quality {
+    /// In the order the strip's `=` goes through them.
+    pub const ALL: [Self; 3] = [Self::Fast, Self::Normal, Self::High];
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Its name, as the strip shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Fast => "Fast",
+            Self::Normal => "Normal",
+            Self::High => "High",
+        }
+    }
+
+    /// Its windows' length and how far apart they are, in frames at `rate`.
+    pub fn windows(self, rate: u32) -> (usize, usize) {
+        let (block, interval) = match self {
+            Self::Fast => (0.1, 0.04),
+            Self::Normal => (0.12, 0.03),
+            Self::High => (0.12, 0.015),
+        };
+        let frames = |seconds: f64| (f64::from(rate) * seconds) as usize;
+        (frames(block), frames(interval))
+    }
+}
+
+/// An entry's stretch and shift together, as the sample page's strip and `:stretch` and `:shift`
+/// set them: a recipe has at most one of each, the stretch first and the shift after it, before
+/// any freeze, so a freeze's region is found where the stretch moved it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StretchSpec {
+    /// How fast it plays, or none to play at its own speed.
+    pub to: Option<StretchTo>,
+    pub semitones: i8,
+    pub cents: i8,
+    pub formant: bool,
+    pub quality: Quality,
+}
+
+impl StretchSpec {
+    /// A recipe's: its first stretch and its first shift, and the quality of whichever it has.
+    pub fn of(recipe: &Recipe) -> Self {
+        let mut spec = Self::default();
+        let mut quality = None;
+        for step in &recipe.steps {
+            match step {
+                Step::Stretch { to, quality: own } if spec.to.is_none() => {
+                    spec.to = Some(*to);
+                    quality = Some(*own);
+                }
+                Step::Shift {
+                    semitones,
+                    cents,
+                    formant,
+                    quality: own,
+                } if !spec.shifts() => {
+                    spec.semitones = *semitones;
+                    spec.cents = *cents;
+                    spec.formant = *formant;
+                    quality = quality.or(Some(*own));
+                }
+                _ => {}
+            }
+        }
+        spec.quality = quality.unwrap_or_default();
+        spec
+    }
+
+    /// Whether it stretches: to the tempo, or at a speed other than its own.
+    pub fn stretches(&self) -> bool {
+        matches!(self.to, Some(to) if to != StretchTo::Speed(SAME_SPEED))
+    }
+
+    /// Whether it shifts, or keeps the formants as a shift would: a shift kept with its formants
+    /// on and no pitch moved renders the sound as it was.
+    pub fn shifts(&self) -> bool {
+        self.semitones != 0 || self.cents != 0 || self.formant
+    }
+
+    /// A recipe with its stretch and shift as these, the first and second steps, and every other
+    /// step after them as it was; a stretch at its own speed, or a shift of nothing, is left out.
+    pub fn applied(&self, recipe: &Recipe) -> Recipe {
+        let mut steps = Vec::with_capacity(recipe.steps.len() + 2);
+        if self.stretches()
+            && let Some(to) = self.to
+        {
+            steps.push(Step::Stretch {
+                to,
+                quality: self.quality,
+            });
+        }
+        if self.shifts() {
+            steps.push(Step::Shift {
+                semitones: self.semitones,
+                cents: self.cents,
+                formant: self.formant,
+                quality: self.quality,
+            });
+        }
+        steps.extend(
+            recipe
+                .steps
+                .iter()
+                .filter(|step| !matches!(step, Step::Stretch { .. } | Step::Shift { .. }))
+                .cloned(),
+        );
+        Recipe { steps }
+    }
+}
+
+/// What a stretch to the song's tempo is fitted from: the song's tempo, what the entry says of
+/// its length or tempo, and how long its start to its end lasts, before the recipe.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fit {
+    pub millibpm: u32,
+    /// How many of the song's steps it says it lasts from its start to its end.
+    pub steps: Option<u32>,
+    /// The tempo it says it was made at, in thousandths of a BPM.
+    pub own_millibpm: Option<u32>,
+    /// How long its start to its end lasts, in seconds.
+    pub seconds: f64,
+}
+
+impl Fit {
+    /// For an edit at the song's tempo, its first file at `file_rate` and its timeline this many
+    /// of the file's frames long.
+    pub fn of(edit: &SampleEdit, millibpm: u32, file_rate: u32, frames: u64) -> Self {
+        let end = edit.points.end.unwrap_or(frames).min(frames);
+        let length = end.saturating_sub(edit.points.start);
+        Self {
+            millibpm,
+            steps: edit.hints.length_steps(),
+            own_millibpm: edit.hints.millibpm,
+            seconds: length as f64 / f64::from(file_rate.max(1)),
+        }
+    }
+
+    /// One that fits nothing, for a recipe with no stretch to the tempo.
+    pub const NONE: Self = Self {
+        millibpm: 120_000,
+        steps: None,
+        own_millibpm: None,
+        seconds: 0.0,
+    };
 }
 
 /// What a freeze turns round (decision 497), as its strip's `Reverse` chooses.
@@ -104,6 +322,52 @@ impl Recipe {
     pub fn frozen_at(&self, frame: u64) -> Option<usize> {
         self.steps.iter().rposition(|step| step.covers(frame))
     }
+
+    /// How many times as long each step leaves the sound as it found it.
+    pub fn length_ratios(&self, fit: &Fit) -> Vec<f64> {
+        let mut before = 1.0;
+        self.steps
+            .iter()
+            .map(|step| {
+                let ratio = step.length_ratio(fit, before);
+                before *= ratio;
+                ratio
+            })
+            .collect()
+    }
+
+    /// How many times as long the whole recipe leaves the sound: its time map, which every point
+    /// is scaled by.
+    pub fn scale(&self, fit: &Fit) -> f64 {
+        self.length_ratios(fit).iter().product()
+    }
+
+    /// Whether a step's sound depends on the song's tempo: a freeze's, whose effects may keep
+    /// time with the song, or a stretch to it. The tempo is in such a recipe's key and in no
+    /// other, so a tempo change renders again only what it changes.
+    pub fn follows_tempo(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|step| step.is_freeze() || step.fits_tempo())
+    }
+
+    /// Whether a step stretches to the song's tempo, fitted by what the entry says of itself.
+    pub fn fits_tempo(&self) -> bool {
+        self.steps.iter().any(Step::fits_tempo)
+    }
+}
+
+impl Step {
+    /// Whether it stretches to the song's tempo.
+    pub fn fits_tempo(&self) -> bool {
+        matches!(
+            self,
+            Self::Stretch {
+                to: StretchTo::Tempo,
+                ..
+            }
+        )
+    }
 }
 
 /// A stretch of an entry, from its first frame to one past its last, at its file's own rate.
@@ -118,6 +382,7 @@ impl Step {
     pub fn range(&self) -> Option<FrameRange> {
         match self {
             Self::Freeze { range, .. } => *range,
+            Self::Stretch { .. } | Self::Shift { .. } => None,
         }
     }
 
@@ -136,43 +401,56 @@ impl Step {
                 ..
             } => range.start.saturating_sub(tail_frames(*tail_ms, rate))..range.end,
             Self::Freeze { .. } => range.start..range.end,
+            Self::Stretch { .. } | Self::Shift { .. } => 0..0,
         }
     }
 
-    /// Whether its region holds a frame: any frame, for one over the whole entry.
+    /// Whether it's a freeze, which the sample page's `g d` and `g x` find under the cursor.
+    pub fn is_freeze(&self) -> bool {
+        matches!(self, Self::Freeze { .. })
+    }
+
+    /// Whether its region holds a frame: any frame, for a freeze over the whole entry. Only a
+    /// freeze has a region; a stretch or a shift is found by `:stretch` and `:shift`, not under
+    /// the cursor.
     pub fn covers(&self, frame: u64) -> bool {
-        self.range()
-            .is_none_or(|range| (range.start..range.end).contains(&frame))
+        self.is_freeze()
+            && self
+                .range()
+                .is_none_or(|range| (range.start..range.end).contains(&frame))
+    }
+
+    /// How many times as long the sound is after it, given how many times as long the steps
+    /// before it had made it, `before`: a stretch's own, and 1 for a freeze or a shift, which keep
+    /// the sound's time. A stretch to the tempo with nothing to fit by keeps it too.
+    pub fn length_ratio(&self, fit: &Fit, before: f64) -> f64 {
+        let Self::Stretch { to, .. } = self else {
+            return 1.0;
+        };
+        let ratio = match to {
+            StretchTo::Speed(speed) => f64::from(SAME_SPEED) / f64::from((*speed).max(1)),
+            StretchTo::Tempo => {
+                let song = f64::from(fit.millibpm.max(1));
+                match (fit.steps, fit.own_millibpm) {
+                    // A step is a sixteenth, a quarter of a beat: 15 000 / millibpm seconds.
+                    (Some(steps), _) if fit.seconds > 0.0 => {
+                        f64::from(steps) * 15_000.0 / song / (fit.seconds * before)
+                    }
+                    (_, Some(own)) => f64::from(own) / (song * before),
+                    _ => 1.0,
+                }
+            }
+        };
+        ratio.clamp(
+            f64::from(SAME_SPEED) / f64::from(FASTEST),
+            f64::from(SAME_SPEED) / f64::from(SLOWEST),
+        )
     }
 
     /// The seed its effects draw random numbers from: the song's, its entry's number and its own
     /// place in the recipe, so the same step renders the same each time.
     pub fn seed(song_seed: u64, entry: u8, step: usize) -> u64 {
         song_seed ^ u64::from(entry) ^ step as u64
-    }
-
-    /// Where a point lands after the step, in frames: freeze keeps every point where it was, and
-    /// only adds its tail after the end.
-    pub fn map_point(&self, frame: u64) -> u64 {
-        match self {
-            Self::Freeze { .. } => frame,
-        }
-    }
-
-    /// How many frames the sound has after the step, from how many it had, at `rate`: a freeze
-    /// reaching the end adds its tail, unless its effect is turned round, when the tail is before
-    /// the region.
-    pub fn length_after(&self, frames: u64, rate: u32) -> u64 {
-        match self {
-            Self::Freeze {
-                reverse: Reverse::Effect,
-                ..
-            } => frames,
-            Self::Freeze { range, tail_ms, .. } => {
-                let end = range.map_or(frames, |range| range.end.min(frames));
-                frames.max(end + tail_frames(*tail_ms, rate))
-            }
-        }
     }
 }
 
@@ -226,13 +504,25 @@ impl RenderKey {
             })
             .collect();
         let described = ron::to_string(&(segments, &edit.recipe)).ok()?;
-        let mut bytes = Vec::with_capacity(described.len() + 32);
+        let mut bytes = Vec::with_capacity(described.len() + 64);
         bytes.extend_from_slice(b"VTRK");
         bytes.extend_from_slice(&version.to_le_bytes());
         bytes.extend_from_slice(&context.seed.to_le_bytes());
-        bytes.extend_from_slice(&context.millibpm.to_le_bytes());
+        // A recipe that doesn't follow the tempo keeps its render through a tempo change.
+        let millibpm = match edit.recipe.follows_tempo() {
+            true => context.millibpm,
+            false => 0,
+        };
+        bytes.extend_from_slice(&millibpm.to_le_bytes());
         bytes.push(context.entry);
         bytes.extend_from_slice(described.as_bytes());
+        // A stretch to the tempo is fitted by the entry's start, end and what it says of its
+        // length or tempo, so a change to any of them renders it again. Only then, so a freeze's
+        // key is as it was.
+        if edit.recipe.fits_tempo() {
+            let fit = fit_described(&edit.hints, edit.points.start, edit.points.end);
+            bytes.extend_from_slice(fit.as_bytes());
+        }
         Some(Self(xxhash_rust::xxh3::xxh3_128(&bytes)))
     }
 
@@ -240,6 +530,15 @@ impl RenderKey {
     pub fn file_name(self, rate: u32) -> String {
         format!("{self}-{rate}.wav")
     }
+}
+
+/// What fits a stretch to the tempo, as the key takes it in.
+fn fit_described(hints: &Hints, start: u64, end: Option<u64>) -> String {
+    format!(
+        "fit {:?} {:?} {start} {end:?}",
+        hints.length_steps(),
+        hints.millibpm
+    )
 }
 
 /// The folder renders are kept in: `vimtracker/renders` in the program's cache folder,
@@ -515,29 +814,115 @@ mod tests {
         assert_ne!(key.file_name(44_100), key.file_name(48_000));
     }
 
+    fn stretched(to: StretchTo) -> SampleEdit {
+        let mut edit = BankEntry::of_file("a.wav", ContentHash(7)).edit;
+        edit.recipe.steps.push(Step::Stretch {
+            to,
+            quality: Quality::default(),
+        });
+        edit
+    }
+
+    /// Four seconds at 48 kHz, said to last two bars, 32 steps, which is 120 BPM.
+    fn two_bars(millibpm: u32) -> (SampleEdit, Fit) {
+        let mut edit = stretched(StretchTo::Tempo);
+        edit.hints.bars = Some(2);
+        let fit = Fit::of(&edit, millibpm, 48_000, 192_000);
+        (edit, fit)
+    }
+
     #[test]
-    fn a_freeze_keeps_its_points_and_adds_its_tail() {
-        let step = &frozen(500).recipe.steps[0];
-        assert_eq!(step.map_point(1234), 1234);
-        assert_eq!(step.length_after(48_000, 48_000), 72_000);
-        let inside = Step::Freeze {
-            chain: Vec::new(),
-            range: Some(FrameRange { start: 0, end: 100 }),
-            tail_ms: 1,
-            reverse: Reverse::Off,
-        };
+    fn a_stretch_scales_by_its_speed_and_a_freeze_or_shift_keeps_the_time() {
+        let fit = Fit::NONE;
+        assert_eq!(stretched(StretchTo::Speed(500)).recipe.scale(&fit), 2.0);
+        assert_eq!(stretched(StretchTo::Speed(1250)).recipe.scale(&fit), 0.8);
         assert_eq!(
-            inside.length_after(48_000, 48_000),
-            48_000,
-            "the tail is inside"
+            stretched(StretchTo::Speed(1)).recipe.scale(&fit),
+            4.0,
+            "a quarter as fast at the slowest"
         );
-        let mut swelled = step.clone();
-        let Step::Freeze { reverse, .. } = &mut swelled;
-        *reverse = Reverse::Effect;
+        assert_eq!(frozen(500).recipe.scale(&fit), 1.0);
+        let mut both = stretched(StretchTo::Speed(500));
+        both.recipe.steps.push(Step::Shift {
+            semitones: 7,
+            cents: 0,
+            formant: true,
+            quality: Quality::High,
+        });
+        both.recipe
+            .steps
+            .push(stretched(StretchTo::Speed(2000)).recipe.steps[0].clone());
+        assert_eq!(both.recipe.length_ratios(&fit), [2.0, 1.0, 0.5]);
+        assert_eq!(both.recipe.scale(&fit), 1.0);
+    }
+
+    #[test]
+    fn a_stretch_to_the_tempo_fits_its_steps_or_its_own_tempo() {
+        let (edit, fit) = two_bars(120_000);
+        assert!((edit.recipe.scale(&fit) - 1.0).abs() < 1e-12, "made at it");
+        let (edit, fit) = two_bars(100_000);
+        assert!(
+            (edit.recipe.scale(&fit) - 1.2).abs() < 1e-12,
+            "slower is longer"
+        );
+        let (mut edit, _) = two_bars(150_000);
+        edit.hints.bars = None;
+        edit.hints.millibpm = Some(125_000);
+        let fit = Fit::of(&edit, 100_000, 48_000, 192_000);
+        assert!((edit.recipe.scale(&fit) - 1.25).abs() < 1e-12);
+        // After a stretch to half speed, the tempo's fitted from the twice as long sound.
+        let mut after = stretched(StretchTo::Speed(500));
+        after.hints.bars = Some(2);
+        after.recipe.steps.push(Step::Stretch {
+            to: StretchTo::Tempo,
+            quality: Quality::Normal,
+        });
+        let fit = Fit::of(&after, 120_000, 48_000, 192_000);
+        let ratios = after.recipe.length_ratios(&fit);
+        assert_eq!(ratios[0], 2.0);
+        assert!((ratios[1] - 0.5).abs() < 1e-12, "{ratios:?}");
+        let (mut unsaid, _) = two_bars(100_000);
+        unsaid.hints.bars = None;
+        let fit = Fit::of(&unsaid, 100_000, 48_000, 192_000);
+        assert_eq!(unsaid.recipe.scale(&fit), 1.0, "nothing to fit by");
+    }
+
+    #[test]
+    fn only_a_recipe_that_follows_the_tempo_renders_again_when_it_changes() {
+        let faster = RenderContext {
+            millibpm: 140_000,
+            ..CONTEXT
+        };
+        let speed = stretched(StretchTo::Speed(800));
         assert_eq!(
-            swelled.length_after(48_000, 48_000),
-            48_000,
-            "the effect turned round puts its tail before the region"
+            RenderKey::of(&speed, CONTEXT),
+            RenderKey::of(&speed, faster),
+            "a speed keeps its render"
+        );
+        let (tempo, _) = two_bars(120_000);
+        assert_ne!(
+            RenderKey::of(&tempo, CONTEXT),
+            RenderKey::of(&tempo, faster)
+        );
+        let frozen = frozen(10);
+        assert_ne!(
+            RenderKey::of(&frozen, CONTEXT),
+            RenderKey::of(&frozen, faster)
+        );
+        // A stretch to the tempo is fitted by its points and what it says of itself.
+        let key = RenderKey::of(&tempo, CONTEXT);
+        let mut longer = tempo.clone();
+        longer.hints.bars = Some(4);
+        assert_ne!(RenderKey::of(&longer, CONTEXT), key);
+        let mut later = tempo;
+        later.points.start = 100;
+        assert_ne!(RenderKey::of(&later, CONTEXT), key);
+        let mut later = speed.clone();
+        later.points.start = 100;
+        assert_eq!(
+            RenderKey::of(&later, CONTEXT),
+            RenderKey::of(&speed, CONTEXT),
+            "a speed's isn't"
         );
     }
 
@@ -577,6 +962,87 @@ mod tests {
     }
 
     #[test]
+    fn stretch_and_shift_are_written_and_read_again_with_their_defaults_left_out() {
+        let mut edit = stretched(StretchTo::Speed(800));
+        edit.recipe.steps.push(Step::Shift {
+            semitones: -5,
+            cents: 0,
+            formant: false,
+            quality: Quality::High,
+        });
+        edit.recipe.steps.push(Step::Shift {
+            semitones: 7,
+            cents: 10,
+            formant: true,
+            quality: Quality::Normal,
+        });
+        edit.recipe.steps.push(Step::Stretch {
+            to: StretchTo::Tempo,
+            quality: Quality::Fast,
+        });
+        let written = ron::to_string(&edit.recipe).unwrap();
+        assert_eq!(
+            written,
+            "(steps:[Stretch(to:Speed(800)),Shift(semitones:-5),\
+             Shift(semitones:7,cents:10,formant:true,quality:Normal),\
+             Stretch(to:Tempo,quality:Fast)])"
+        );
+        assert_eq!(ron::from_str::<Recipe>(&written).unwrap(), edit.recipe);
+    }
+
+    #[test]
+    fn a_stretch_and_a_shift_go_first_and_one_of_each() {
+        let spec = StretchSpec {
+            to: Some(StretchTo::Speed(800)),
+            semitones: -5,
+            quality: Quality::High,
+            ..StretchSpec::default()
+        };
+        let applied = spec.applied(&frozen(10).recipe);
+        assert_eq!(applied.steps.len(), 3);
+        assert!(matches!(
+            applied.steps[0],
+            Step::Stretch {
+                to: StretchTo::Speed(800),
+                quality: Quality::High
+            }
+        ));
+        assert!(matches!(
+            applied.steps[1],
+            Step::Shift { semitones: -5, .. }
+        ));
+        assert!(applied.steps[2].is_freeze());
+        assert_eq!(StretchSpec::of(&applied), spec);
+        // Changed, they're replaced, and at their own speed and pitch they go.
+        let again = StretchSpec {
+            to: Some(StretchTo::Tempo),
+            ..spec
+        }
+        .applied(&applied);
+        assert_eq!(again.steps.len(), 3);
+        assert_eq!(StretchSpec::of(&again).to, Some(StretchTo::Tempo));
+        let gone = StretchSpec {
+            to: Some(StretchTo::Speed(SAME_SPEED)),
+            ..StretchSpec::default()
+        }
+        .applied(&again);
+        assert_eq!(gone, frozen(10).recipe);
+        assert_eq!(StretchSpec::of(&gone), StretchSpec::default());
+    }
+
+    #[test]
+    fn only_a_freeze_is_found_under_a_frame() {
+        let mut edit = frozen(0);
+        edit.recipe.steps.push(Step::Shift {
+            semitones: 1,
+            cents: 0,
+            formant: false,
+            quality: Quality::Normal,
+        });
+        assert_eq!(edit.recipe.frozen_at(10), Some(0));
+    }
+
+    #[test]
     fn the_freeze_under_a_frame_is_the_last_whose_region_holds_it() {
         let region = |start, end| Step::Freeze {
             chain: Vec::new(),
@@ -606,7 +1072,9 @@ mod tests {
             (Reverse::Effect, "reverse:Effect"),
         ] {
             let mut reversed = edit.clone();
-            let Step::Freeze { reverse, .. } = &mut reversed.recipe.steps[0];
+            let Step::Freeze { reverse, .. } = &mut reversed.recipe.steps[0] else {
+                unreachable!()
+            };
             *reverse = turned;
             let written = ron::to_string(&reversed.recipe).unwrap();
             assert!(written.contains(text), "{written}");

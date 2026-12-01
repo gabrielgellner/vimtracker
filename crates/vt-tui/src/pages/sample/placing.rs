@@ -206,7 +206,15 @@ impl SamplePage {
         let heads: Vec<_> = services.reported.playheads.iter().flatten().collect();
         let own = heads.iter().find(|head| head.entry.is_none() && heard);
         let note = heads.iter().find(|head| head.entry == Some(shown.number));
-        own.or(note).map(|head| rates.file_frame(head.frame))
+        // A render's rates take in a stretch.
+        match (own, note) {
+            (Some(head), _) => Some(self.heard_rates.unwrap_or(*rates).file_frame(head.frame)),
+            (None, Some(head)) => {
+                let playing = services.playing_rates(shown.number).unwrap_or(*rates);
+                Some(playing.file_frame(head.frame))
+            }
+            (None, None) => None,
+        }
     }
 
     /// `Enter`: split the slice at the cursor, or at the playhead while the entry plays, so a break

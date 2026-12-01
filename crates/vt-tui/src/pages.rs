@@ -758,6 +758,11 @@ impl<'a> Ctx<'a> {
         Some(view)
     }
 
+    /// The rates of the sound a bank entry plays in the song, which take in a stretch.
+    pub(crate) fn playing_rates(&self, number: u8) -> Option<vt_model::samples::Rates> {
+        self.services.playing_rates(number)
+    }
+
     /// Whether a bank entry's recipe is still rendering.
     pub(crate) fn render_pending(&self, number: u8) -> bool {
         self.services.render_pending(number)

@@ -138,6 +138,7 @@ impl SamplePage {
             return None;
         }
         self.heard = Some((shown.number, shown.analysis.hash));
+        self.heard_rates = Some(services.samples.rates(playable.sample));
         self.hearings += 1;
         // It plays through the track, so its mute and the solos silence it as they do the track's
         // notes. The page shows neither, so it says so rather than playing in silence.
@@ -213,7 +214,11 @@ fn playable(
     let played = Playable::rendered(&shown.entry, &services.samples, key, None);
     let found = played.zip(shown.frames.as_ref());
     match found {
-        Some((playable, (_, rates))) => Some((playable, *rates)),
+        // A render's rates take in a stretch, so the file's frames land on the same sounds.
+        Some((playable, _)) => {
+            let rates = services.samples.rates(playable.sample);
+            Some((playable, rates))
+        }
         None => {
             services.status = format!(
                 "{} isn't loaded, so it can't be played",

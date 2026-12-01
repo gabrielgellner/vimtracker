@@ -68,7 +68,7 @@ impl FreezeSpec {
         }
     }
 
-    /// A step's, if it's a freeze.
+    /// A step's, if it's a freeze, or an empty chain's if it isn't.
     fn of(step: &Step) -> Self {
         match step {
             Step::Freeze {
@@ -80,6 +80,11 @@ impl FreezeSpec {
                 chain: chain.clone(),
                 tail_ms: *tail_ms,
                 reverse: *reverse,
+            },
+            Step::Stretch { .. } | Step::Shift { .. } => Self {
+                chain: Vec::new(),
+                tail_ms: DEFAULT_TAIL_MS,
+                reverse: Reverse::Off,
             },
         }
     }
@@ -437,8 +442,9 @@ impl SamplePage {
     ) -> Option<Momentary> {
         let strip = self.freeze.as_ref()?;
         let entry = strip.entry(shown);
-        let (_, rates) = shown.frames.as_ref()?;
         let playable = Playable::rendered(&entry, &services.samples, Some(key), None)?;
+        // The render's rates, which take in a stretch before the freeze.
+        let rates = services.samples.rates(playable.sample);
         let whole = playable.whole;
         let (start, end) = match strip.range {
             Some(range) => {
@@ -562,12 +568,12 @@ impl SamplePage {
     }
 
     /// `g x` on a frozen region, and `:unfreeze` on the page: its step taken away, as one undo
-    /// step, or the last if the cursor's on none.
+    /// step, or the last freeze if the cursor's on none.
     pub(crate) fn unfreeze_here(&mut self, shown: &Shown, services: &mut Services) {
         let recipe = &shown.entry.edit.recipe;
         let Some(at) = recipe
             .frozen_at(self.cursor)
-            .or_else(|| recipe.steps.len().checked_sub(1))
+            .or_else(|| recipe.steps.iter().rposition(Step::is_freeze))
         else {
             services.status = format!("Sample {:02X} isn't frozen", shown.number);
             return;

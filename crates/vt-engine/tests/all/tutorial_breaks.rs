@@ -358,6 +358,7 @@ pub fn pool_for(song: &Song, file: &Path) -> SamplePool {
         let frames = render_recipe(
             &dry.frames,
             &entry.edit.recipe,
+            &vt_model::recipe::Fit::NONE,
             rates,
             RATE,
             context,
@@ -368,6 +369,7 @@ pub fn pool_for(song: &Song, file: &Path) -> SamplePool {
             key,
             Arc::new(vt_model::sample::SampleData { frames }),
             rates,
+            1.0,
         );
     }
     pool

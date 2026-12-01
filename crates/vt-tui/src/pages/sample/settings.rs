@@ -15,12 +15,14 @@ use vt_model::bank::{BankEntry, Hints, MOST_PAN, MOST_STEPS, Warp};
 use vt_model::constants::BAR_STEPS;
 use vt_model::kit::MAX_TUNE;
 use vt_model::onsets::MOST_SENS;
+use vt_model::recipe::StretchSpec;
 
 use crate::input::wheel::Places;
 use crate::overlays::command::parse::MOST_SAMPLE_DB;
 use crate::overlays::picker::{Item, Pick, Picker};
 use crate::pages::sample::draw::time;
 use crate::pages::sample::slicing::pan_text;
+use crate::pages::sample::stretching::{StretchField, StretchStrip};
 use crate::pages::sample::{SamplePage, Shown, beat_frames};
 use crate::screen::status::format_bpm;
 use crate::services::Services;
@@ -450,7 +452,8 @@ impl SamplePage {
     }
 
     /// `K` on the waveform: the settings, each with its value, to choose one to change on the
-    /// rows, as a picker for the program to open.
+    /// rows, and the stretch and shift after them, which open their strip, as a picker for the
+    /// program to open.
     pub(crate) fn settings_picker(&self, shown: &Shown) -> Picker {
         let cursor = self.cursor;
         let items = shown
@@ -469,6 +472,7 @@ impl SamplePage {
                 )
                 .meaning(setting.meaning())
             })
+            .chain(stretch_items(shown))
             .collect();
         let at = self
             .setting
@@ -579,4 +583,23 @@ impl SamplePage {
         }
         self.setting = Some(settings[to]);
     }
+}
+
+/// The stretch and shift, as `K` on the waveform lists them after the settings: each opens the
+/// strip of both on itself.
+fn stretch_items(shown: &Shown) -> Vec<Item> {
+    let strip = StretchStrip {
+        number: shown.number,
+        spec: StretchSpec::of(&shown.entry.edit.recipe),
+        focus: 0,
+        hear_when_in: false,
+    };
+    [StretchField::Stretch, StretchField::Shift]
+        .into_iter()
+        .map(|field| {
+            let (name, value) = strip.field_text(field, None);
+            Item::new(format!("{name:<9}{value}"), Pick::StretchStrip(field))
+                .meaning(field.meaning())
+        })
+        .collect()
 }

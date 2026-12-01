@@ -385,6 +385,7 @@ impl App {
                 if self.sample_page.anchor.is_some()
                     || self.sample_page.setting.is_some()
                     || self.sample_page.freeze.is_some()
+                    || self.sample_page.stretch.is_some()
                 {
                     self.services.status.clear();
                 }
@@ -392,6 +393,7 @@ impl App {
                 self.sample_page.setting = None;
                 // A freeze's strip closes with nothing kept, as it was.
                 self.sample_page.freeze = None;
+                self.sample_page.stretch = None;
                 self.sample_page.operator = None;
                 self.sample_page.register = None;
             }

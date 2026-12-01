@@ -41,6 +41,35 @@ impl Rates {
     /// The same rate on both sides, for a sample made at the program's rate.
     pub const SAME: Self = Self { file: 1, loaded: 1 };
 
+    /// The file's own rate, for a sample loaded at a program's rate of `program`: [`Rates::SAME`]
+    /// is a sample made at the program's rate.
+    pub fn file_rate(self, program: u32) -> u32 {
+        if self == Self::SAME {
+            program
+        } else {
+            self.file
+        }
+    }
+
+    /// The rates of a render made `scale` times as long as the sound at these rates, as a recipe's
+    /// stretch makes it, so a point of the file lands on the same sound in the render: each side
+    /// multiplied up as far as `u32` leaves room for, to keep the scale to a billionth or better.
+    /// A scale of 1 leaves them as they are.
+    #[allow(clippy::float_cmp, reason = "a scale of exactly 1 is no stretch")]
+    pub fn stretched(self, scale: f64) -> Self {
+        if scale == 1.0 || !scale.is_finite() || scale <= 0.0 {
+            return self;
+        }
+        // Room for the loaded side at the longest stretch, four times as long, with some over.
+        let widest = u64::from(self.file.max(self.loaded).max(1)) * 8;
+        let by = (u64::from(u32::MAX) / widest).max(1);
+        let loaded = (f64::from(self.loaded) * by as f64 * scale).round();
+        Self {
+            file: (u64::from(self.file) * by) as u32,
+            loaded: loaded.clamp(1.0, f64::from(u32::MAX)) as u32,
+        }
+    }
+
     /// The pool's frame for a frame of the file, to the nearest, or the last there could be for
     /// one too far on to count.
     pub fn loaded_frame(self, frame: u64) -> u64 {
@@ -187,6 +216,9 @@ pub struct SamplePool {
     analyses: HashMap<ContentHash, Arc<Analysis>>,
     /// The renders of recipes held, by their keys.
     renders: HashMap<RenderKey, SampleId>,
+    /// How many times as long as its dry sound each render a stretch made is, by its ID: 1 for
+    /// any other.
+    scales: HashMap<SampleId, f64>,
 }
 
 impl SamplePool {
@@ -249,19 +281,30 @@ impl SamplePool {
     }
 
     /// Add a recipe's render, at the program's rate, with the rates of the file it was rendered
-    /// from so the entry's points land where they did, or give the ID it's already under.
+    /// from and how many times as long as its dry sound the recipe made it, so the entry's points
+    /// land on the same sounds, or give the ID it's already under.
+    #[allow(clippy::float_cmp, reason = "a scale of exactly 1 is no stretch")]
     pub fn insert_render(
         &mut self,
         key: RenderKey,
         data: Arc<SampleData>,
         rates: Rates,
+        scale: f64,
     ) -> SampleId {
         if let Some(id) = self.renders.get(&key) {
             return *id;
         }
-        let id = self.push(Sound::Loaded(data), rates);
+        let id = self.push(Sound::Loaded(data), rates.stretched(scale));
         self.renders.insert(key, id);
+        if scale != 1.0 {
+            self.scales.insert(id, scale);
+        }
         id
+    }
+
+    /// How many times as long as its dry sound a sound is: a stretched render's scale, or 1.
+    pub fn scale(&self, id: SampleId) -> f64 {
+        self.scales.get(&id).copied().unwrap_or(1.0)
     }
 
     /// The ID a recipe's render is under, if it's held.

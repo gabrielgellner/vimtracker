@@ -80,6 +80,7 @@ mod scale;
 mod snapshot;
 mod song_view;
 mod sound_page;
+mod stretch;
 mod tags;
 mod tempo;
 mod timeline;

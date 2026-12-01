@@ -1,16 +1,21 @@
 //! Rendering a bank entry's recipe off the audio thread, with the engine's own DSP: freeze runs
 //! the entry, or a region of it, through a chain of slot effects, the very [`InsertState`]s a
-//! track's slots play through, with a tail for them to ring on.
+//! track's slots play through, with a tail for them to ring on. Stretch and shift run the whole
+//! sound through Signalsmith Stretch (`vt_stretch`), longer or shorter at the same pitch, or
+//! higher or lower at the same length.
 //!
 //! A render repeats bit for bit: it works [`RENDER_BLOCK`] frames at a time whatever the device's
-//! buffer, each slot draws its random numbers from the step's seed, `song.seed ^ entry ^ step`,
-//! and it's 32-bit float stereo at the engine's rate, as the pool holds every sound.
+//! buffer, each slot and each stretcher draws its random numbers from the step's seed,
+//! `song.seed ^ entry ^ step`, and it's 32-bit float stereo at the engine's rate, as the pool
+//! holds every sound.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use vt_model::constants::{DECLICK_FRAMES, TICKS_PER_QUARTER};
 use vt_model::insert::Insert;
-use vt_model::recipe::{RENDER_BLOCK, Recipe, RenderContext, Reverse, Step, tail_frames};
+use vt_model::recipe::{
+    Fit, Quality, RENDER_BLOCK, Recipe, RenderContext, Reverse, Step, tail_frames,
+};
 use vt_model::samples::Rates;
 
 use crate::dsp::blocks::smoother::coefficient;
@@ -19,19 +24,25 @@ use crate::dsp::effects::slot::{InsertState, SidechainFrames};
 use crate::rng::Pcg32;
 
 /// Render a recipe over an entry's dry frames, at the engine's `rate`, the file's points found
-/// through `rates`. None if `cancel` was set on the way, as a newer request for the entry has
-/// taken its place.
+/// through `rates`, a stretch to the tempo fitted by `fit`. None if `cancel` was set on the way,
+/// as a newer request for the entry has taken its place.
 pub fn render_recipe(
     dry: &[[f32; 2]],
     recipe: &Recipe,
+    fit: &Fit,
     rates: Rates,
     rate: u32,
     context: RenderContext,
     cancel: &AtomicBool,
 ) -> Option<Vec<[f32; 2]>> {
     let mut frames = dry.to_vec();
+    let ratios = recipe.length_ratios(fit);
+    // How many times as long the steps so far have made it, so a freeze after a stretch finds its
+    // region where the stretch moved it.
+    let mut scale = 1.0;
     for (at, step) in recipe.steps.iter().enumerate() {
         let seed = Step::seed(context.seed, context.entry, at);
+        let rates = rates.stretched(scale);
         frames = match step {
             Step::Freeze {
                 chain,
@@ -70,9 +81,58 @@ pub fn render_recipe(
                     )?,
                 }
             }
+            Step::Stretch { quality, .. } => {
+                let ratio = ratios[at];
+                scale *= ratio;
+                let length = (frames.len() as f64 * ratio).round() as usize;
+                stretch(&frames, length, *quality, 1.0, false, rate, seed, cancel)?
+            }
+            Step::Shift {
+                semitones,
+                cents,
+                formant,
+                quality,
+            } => {
+                let semitones = f32::from(*semitones) + f32::from(*cents) / 100.0;
+                let transpose = 2_f32.powf(semitones / 12.0);
+                let length = frames.len();
+                stretch(
+                    &frames, length, *quality, transpose, *formant, rate, seed, cancel,
+                )?
+            }
         };
     }
     Some(frames)
+}
+
+/// The frames through Signalsmith Stretch, to `length` frames with every frequency multiplied by
+/// `transpose`, keeping the formants where they were if `keep_formants`. One that changes
+/// nothing, as long as it was at the same pitch, is the frames as they were: a stretch by 1 and a
+/// shift of nothing are bypassed, not run through the stretcher's windows.
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::float_cmp, reason = "a transpose of exactly 1 is no shift")]
+fn stretch(
+    frames: &[[f32; 2]],
+    length: usize,
+    quality: Quality,
+    transpose: f32,
+    keep_formants: bool,
+    rate: u32,
+    seed: u64,
+    cancel: &AtomicBool,
+) -> Option<Vec<[f32; 2]>> {
+    if length == frames.len() && transpose == 1.0 {
+        return Some(frames.to_vec());
+    }
+    let (block, interval) = quality.windows(rate);
+    let options = vt_stretch::Options {
+        block,
+        interval,
+        transpose,
+        keep_formants,
+        seed,
+    };
+    vt_stretch::stretch(frames, length, &options, cancel)
 }
 
 /// The frames with those in `range` run through a chain, and its effects ringing on for `tail`
@@ -208,7 +268,7 @@ fn swell(
 mod tests {
     use vt_model::bank::{BankEntry, ContentHash};
     use vt_model::insert::{Distort, Echo, Reverb};
-    use vt_model::recipe::FrameRange;
+    use vt_model::recipe::{FrameRange, StretchTo};
 
     use super::*;
 
@@ -261,8 +321,26 @@ mod tests {
         let dry = noise(20_000);
         let recipe = recipe(vec![crushed(), Insert::Echo(Echo::DEFAULT)], None, 250);
         let never = AtomicBool::new(false);
-        let once = render_recipe(&dry, &recipe, Rates::SAME, RATE, CONTEXT, &never).unwrap();
-        let again = render_recipe(&dry, &recipe, Rates::SAME, RATE, CONTEXT, &never).unwrap();
+        let once = render_recipe(
+            &dry,
+            &recipe,
+            &Fit::NONE,
+            Rates::SAME,
+            RATE,
+            CONTEXT,
+            &never,
+        )
+        .unwrap();
+        let again = render_recipe(
+            &dry,
+            &recipe,
+            &Fit::NONE,
+            Rates::SAME,
+            RATE,
+            CONTEXT,
+            &never,
+        )
+        .unwrap();
         assert_eq!(once.len(), 20_000 + 12_000, "the tail adds 250 ms");
         let bits = |frames: &[[f32; 2]]| -> Vec<u32> {
             frames
@@ -282,6 +360,7 @@ mod tests {
         let out = render_recipe(
             &dry,
             &recipe(vec![Insert::Empty], None, 10),
+            &Fit::NONE,
             Rates::SAME,
             RATE,
             CONTEXT,
@@ -308,6 +387,7 @@ mod tests {
         let out = render_recipe(
             &dry,
             &recipe(vec![crushed()], Some(range), 0),
+            &Fit::NONE,
             Rates::SAME,
             RATE,
             CONTEXT,
@@ -332,6 +412,7 @@ mod tests {
             render_recipe(
                 &dry,
                 &reversed(chain, Some(range), 0, reverse),
+                &Fit::NONE,
                 Rates::SAME,
                 RATE,
                 CONTEXT,
@@ -372,6 +453,7 @@ mod tests {
         let mut wet = render_recipe(
             &turned,
             &recipe(vec![reverb()], None, SWELL_MS),
+            &Fit::NONE,
             Rates::SAME,
             RATE,
             CONTEXT,
@@ -393,6 +475,7 @@ mod tests {
                 SWELL_MS,
                 Reverse::Effect,
             ),
+            &Fit::NONE,
             Rates::SAME,
             RATE,
             CONTEXT,
@@ -426,6 +509,7 @@ mod tests {
         let out = render_recipe(
             &dry,
             &reversed(vec![Insert::Empty], Some(range), 20, Reverse::Effect),
+            &Fit::NONE,
             Rates::SAME,
             RATE,
             CONTEXT,
@@ -497,6 +581,113 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let dry = noise(1000);
         let recipe = recipe(vec![crushed()], None, 0);
-        assert!(render_recipe(&dry, &recipe, Rates::SAME, RATE, CONTEXT, &cancel).is_none());
+        assert!(
+            render_recipe(
+                &dry,
+                &recipe,
+                &Fit::NONE,
+                Rates::SAME,
+                RATE,
+                CONTEXT,
+                &cancel
+            )
+            .is_none()
+        );
+    }
+
+    fn stretched(to: StretchTo, then: Option<Step>) -> Recipe {
+        let mut recipe = Recipe::default();
+        recipe.steps.push(Step::Stretch {
+            to,
+            quality: Quality::Normal,
+        });
+        recipe.steps.extend(then);
+        recipe
+    }
+
+    fn shifted(semitones: i8, formant: bool) -> Recipe {
+        Recipe {
+            steps: vec![Step::Shift {
+                semitones,
+                cents: 0,
+                formant,
+                quality: Quality::Normal,
+            }],
+        }
+    }
+
+    fn render(dry: &[[f32; 2]], recipe: &Recipe) -> Vec<[f32; 2]> {
+        let never = AtomicBool::new(false);
+        render_recipe(dry, recipe, &Fit::NONE, Rates::SAME, RATE, CONTEXT, &never).unwrap()
+    }
+
+    fn bits(frames: &[[f32; 2]]) -> Vec<u32> {
+        frames
+            .iter()
+            .flatten()
+            .map(|value| value.to_bits())
+            .collect()
+    }
+
+    #[test]
+    fn a_stretch_is_as_long_as_its_speed_says_and_renders_the_same_twice() {
+        let dry = centred(30_001);
+        for (speed, frames) in [(500, 60_002), (800, 37_501), (1250, 24_001), (2000, 15_001)] {
+            let recipe = stretched(StretchTo::Speed(speed), None);
+            let out = render(&dry, &recipe);
+            assert!(
+                out.len().abs_diff(frames) <= 1,
+                "{speed}: {} frames",
+                out.len()
+            );
+            assert_eq!(bits(&out), bits(&render(&dry, &recipe)), "{speed}");
+            assert!(level(&out) > 0.2 * level(&dry), "{speed} is heard");
+        }
+    }
+
+    #[test]
+    fn a_shift_keeps_the_length_and_renders_the_same_twice() {
+        let dry = centred(20_000);
+        for (semitones, formant) in [(-12, false), (-5, true), (7, false), (7, true)] {
+            let recipe = shifted(semitones, formant);
+            let out = render(&dry, &recipe);
+            assert_eq!(out.len(), 20_000);
+            assert_eq!(bits(&out), bits(&render(&dry, &recipe)));
+            assert_ne!(bits(&out), bits(&dry));
+        }
+    }
+
+    #[test]
+    fn a_stretch_by_nothing_and_a_shift_of_nothing_are_the_sound_as_it_was() {
+        let dry = noise(5000);
+        assert_eq!(render(&dry, &stretched(StretchTo::Speed(1000), None)), dry);
+        assert_eq!(
+            render(&dry, &stretched(StretchTo::Tempo, None)),
+            dry,
+            "nothing to fit by"
+        );
+        assert_eq!(render(&dry, &shifted(0, true)), dry);
+    }
+
+    #[test]
+    fn a_freeze_after_a_stretch_finds_its_region_where_the_stretch_moved_it() {
+        let dry = noise(20_000);
+        let range = FrameRange {
+            start: 5000,
+            end: 6000,
+        };
+        let freeze = Step::Freeze {
+            chain: vec![crushed()],
+            range: Some(range),
+            tail_ms: 0,
+            reverse: Reverse::Off,
+        };
+        let stretch = render(&dry, &stretched(StretchTo::Speed(500), None));
+        let both = render(&dry, &stretched(StretchTo::Speed(500), Some(freeze)));
+        assert_eq!(both.len(), stretch.len());
+        // Twice as long, the region's twice as far in and twice as long.
+        assert_eq!(&both[..10_000], &stretch[..10_000]);
+        assert_ne!(&both[10_000..12_000], &stretch[10_000..12_000]);
+        assert_eq!(&both[12_000..], &stretch[12_000..]);
     }
 }

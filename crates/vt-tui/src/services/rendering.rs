@@ -20,8 +20,8 @@ use vt_model::action::Action;
 use vt_model::bank::{BankEntry, ContentHash};
 use vt_model::insert::Insert;
 use vt_model::recipe::{
-    MemoryTier, Recipe, Remade, RenderContext, RenderKey, Reverse, Step, read_render, sound_bytes,
-    trim_renders, write_render,
+    Fit, MemoryTier, Recipe, Remade, RenderContext, RenderKey, Reverse, SAME_SPEED, Step,
+    StretchSpec, StretchTo, read_render, sound_bytes, trim_renders, write_render,
 };
 use vt_model::sample::SampleData;
 use vt_model::samples::{Rates, SamplePool};
@@ -44,6 +44,8 @@ struct Job {
     dry: Arc<SampleData>,
     rates: Rates,
     recipe: Recipe,
+    /// What a stretch to the tempo is fitted by.
+    fit: Fit,
     context: RenderContext,
     rate: u32,
     cancel: Arc<AtomicBool>,
@@ -65,6 +67,8 @@ pub(crate) struct Rendered {
     key: RenderKey,
     entry: u8,
     rates: Rates,
+    /// How many times as long as its dry sound its recipe made it.
+    scale: f64,
     result: Option<(Arc<SampleData>, Made)>,
     /// Whether a newer request took its place, so it's passed over: a request for the same key
     /// made again, as `=` and `-` going back to a setting make it, is a job of its own.
@@ -89,6 +93,7 @@ fn run(job: &Job, disk: Option<&Disk>) -> Option<(Arc<SampleData>, Made)> {
     let frames = render_recipe(
         &job.dry.frames,
         &job.recipe,
+        &job.fit,
         job.rates,
         job.rate,
         job.context,
@@ -225,6 +230,7 @@ impl Renderer {
                             key: job.key,
                             entry: job.entry,
                             rates: job.rates,
+                            scale: job.recipe.scale(&job.fit),
                             result,
                             cancelled: job.cancel.load(Ordering::Relaxed),
                         };
@@ -311,11 +317,15 @@ fn job_for(
     let key = render_key(song, number, entry)?;
     let played = entry.played()?;
     let id = pool.id_of(&played.path)?;
+    let dry = Arc::clone(pool.shared(id)?);
+    let rates = pool.rates(id);
+    let frames = rates.file_frame(dry.frames.len() as u64);
     Some(Job {
         key,
         entry: number,
-        dry: Arc::clone(pool.shared(id)?),
-        rates: pool.rates(id),
+        fit: Fit::of(&entry.edit, song.millibpm, rates.file_rate(rate), frames),
+        dry,
+        rates,
         recipe: entry.edit.recipe.clone(),
         context: RenderContext {
             seed: song.seed,
@@ -358,7 +368,7 @@ pub fn render_missing(
         };
         match run(&job, disk.as_ref()) {
             Some((data, _)) => {
-                pool.insert_render(key, data, job.rates);
+                pool.insert_render(key, data, job.rates, job.recipe.scale(&job.fit));
             }
             None => errors.push(format!("Sample {number:02X}'s recipe couldn't be rendered")),
         }
@@ -479,7 +489,7 @@ impl Services {
                     .tier
                     .touch(Remade::Render(rendered.key), sound_bytes(&data));
                 pool.get_or_insert_with(|| SamplePool::clone(&self.samples))
-                    .insert_render(rendered.key, data, rendered.rates);
+                    .insert_render(rendered.key, data, rendered.rates, rendered.scale);
             }
         }
         if let Some(pool) = pool {
@@ -624,6 +634,22 @@ impl Services {
     /// or its dry sound for now, as the sample page, the Sound page's `File` row and the bank's
     /// picker say.
     pub fn render_pending(&self, number: u8) -> bool {
+        self.render_pending_of(number)
+    }
+
+    /// The rates of the sound a bank entry plays in the song, its render's if it plays one,
+    /// which take in a stretch, so a playhead is found in its file's frames.
+    pub(crate) fn playing_rates(&self, number: u8) -> Option<Rates> {
+        let playable = self
+            .published
+            .as_ref()?
+            .bank
+            .get(usize::from(number))?
+            .as_ref()?;
+        Some(self.samples.rates(playable.sample))
+    }
+
+    fn render_pending_of(&self, number: u8) -> bool {
         let Some(entry) = self.song().bank.get(number) else {
             return false;
         };
@@ -675,8 +701,57 @@ impl Services {
         );
     }
 
+    /// Change the current track's sample's stretch and shift, as `:stretch` and `:shift` do, as one
+    /// undo step: recipe steps rendered into the cache in the background.
+    pub(crate) fn stretch_sample(&mut self, change: impl FnOnce(&mut StretchSpec)) {
+        let (number, mut entry) = match self.track_entry() {
+            Ok(found) => found,
+            Err(error) => {
+                self.status = error;
+                return;
+            }
+        };
+        let mut spec = StretchSpec::of(&entry.edit.recipe);
+        change(&mut spec);
+        let recipe = spec.applied(&entry.edit.recipe);
+        if recipe == entry.edit.recipe {
+            self.status = format!("Sample {number:02X}'s stretch and shift are already that");
+            return;
+        }
+        entry.edit.recipe = recipe;
+        let fit = self.fit_of(&entry);
+        self.apply(&Action::SetBankEntry {
+            number,
+            entry: Some(entry),
+        });
+        let millibpm = self.song().millibpm;
+        self.status = format!(
+            "Sample {number:02X} {}: u to undo",
+            stretch_said(&spec, &fit, millibpm)
+        );
+    }
+
+    /// What a stretch of an entry to the song's tempo is fitted by, from its file as the pool
+    /// holds it.
+    pub(crate) fn fit_of(&self, entry: &BankEntry) -> Fit {
+        let millibpm = self.song().millibpm;
+        let found = entry.played().and_then(|played| {
+            let id = self.samples.id_of(&played.path)?;
+            let rates = self.samples.rates(id);
+            let frames = self.samples.sound(id)?.length();
+            Some((rates.file_rate(self.rate), rates.file_frame(frames)))
+        });
+        match found {
+            Some((rate, frames)) => Fit::of(&entry.edit, millibpm, rate, frames),
+            None => Fit {
+                millibpm,
+                ..Fit::NONE
+            },
+        }
+    }
+
     /// Take the current track's sample's last freeze away, as one undo step, so it plays as it
-    /// did before it.
+    /// did before it. A stretch or a shift stays.
     pub(crate) fn unfreeze_sample(&mut self) {
         let (number, mut entry) = match self.track_entry() {
             Ok(found) => found,
@@ -685,10 +760,11 @@ impl Services {
                 return;
             }
         };
-        if entry.edit.recipe.steps.pop().is_none() {
+        let Some(last) = entry.edit.recipe.steps.iter().rposition(Step::is_freeze) else {
             self.status = format!("Sample {number:02X} isn't frozen");
             return;
-        }
+        };
+        entry.edit.recipe.steps.remove(last);
         self.apply(&Action::SetBankEntry {
             number,
             entry: Some(entry),
@@ -700,4 +776,46 @@ impl Services {
 /// The path a composed timeline is held under in the pool.
 fn composed_path(hash: ContentHash) -> String {
     format!("{COMPOSED_PREFIX}{hash}")
+}
+
+/// What a stretch and shift do, as the status line and the strip's heading say it.
+pub(crate) fn stretch_said(spec: &StretchSpec, fit: &Fit, millibpm: u32) -> String {
+    let speed = |speed: f64| format!("{speed:.3}x");
+    let mut said = Vec::new();
+    match spec.to.filter(|_| spec.stretches()) {
+        Some(StretchTo::Tempo) => said.push(format!(
+            "fits {} BPM, at {}",
+            format!("{:.3}", f64::from(millibpm) / 1000.0)
+                .trim_end_matches('0')
+                .trim_end_matches('.'),
+            speed(1.0 / spec.applied(&Recipe::default()).scale(fit))
+        )),
+        Some(StretchTo::Speed(thousandths)) => said.push(format!(
+            "plays at {}",
+            speed(f64::from(thousandths) / f64::from(SAME_SPEED))
+        )),
+        None => said.push("plays at its own speed".to_owned()),
+    }
+    if spec.shifts() {
+        let shift = match spec.semitones {
+            0 => "0 st".to_owned(),
+            semitones => format!("{semitones:+} st"),
+        };
+        let cents = match spec.cents {
+            0 => String::new(),
+            cents => format!(" {cents:+} c"),
+        };
+        let formant = if spec.formant {
+            ", its formants kept"
+        } else {
+            ""
+        };
+        said.push(format!("shifted {shift}{cents}{formant}"));
+    } else {
+        said.push("at its own pitch".to_owned());
+    }
+    if spec.stretches() || spec.shifts() {
+        said.push(format!("{} quality", spec.quality.name()));
+    }
+    said.join(", ")
 }

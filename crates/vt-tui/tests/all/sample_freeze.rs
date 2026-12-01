@@ -272,10 +272,16 @@ fn dot_repeats_the_last_freeze_on_a_new_region_with_the_same_chain() {
         range,
         tail_ms,
         reverse,
-    } = &made[1];
+    } = &made[1]
+    else {
+        unreachable!("a freeze")
+    };
     let Step::Freeze {
         chain: first_chain, ..
-    } = &first;
+    } = &first
+    else {
+        unreachable!("a freeze")
+    };
     assert_eq!(chain, first_chain, "the same chain");
     assert_eq!((*tail_ms, *reverse), (1500, Reverse::Sound));
     assert_eq!(
@@ -316,7 +322,9 @@ fn reverse_effect_swells_the_tail_into_the_region_from_before_it() {
     // the second is in all the same.
     let heard = strip_render(&mut app).expect("rendered");
     keys(&mut app, "Enter");
-    let Step::Freeze { reverse, .. } = &steps(&app)[0];
+    let Step::Freeze { reverse, .. } = &steps(&app)[0] else {
+        unreachable!("a freeze")
+    };
     assert_eq!(*reverse, Reverse::Effect, "kept with the step");
     let entry = app.song().bank.get(1).unwrap().clone();
     let kept = render_bits(&app, &entry).expect("the entry plays its render");
@@ -431,7 +439,9 @@ fn the_ruler_shows_frozen_regions_and_the_strip_its_settings() {
     // second of it reaches back past the sound's start from slice 01, so to the ruler's first
     // column, and nothing after the region.
     keys(&mut app, "V ! Enter = = Enter");
-    let Step::Freeze { reverse, .. } = &steps(&app)[0];
+    let Step::Freeze { reverse, .. } = &steps(&app)[0] else {
+        unreachable!("a freeze")
+    };
     assert_eq!(*reverse, Reverse::Effect);
     let swelled = draw(&app);
     for x in [1, 10, 60] {

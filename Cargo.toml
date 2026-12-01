@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/vt-model", "crates/vt-engine", "crates/vt-roto", "crates/vt-tui"]
+members = ["crates/vt-model", "crates/vt-engine", "crates/vt-roto", "crates/vt-stretch", "crates/vt-tui"]
 
 [workspace.package]
 version = "0.4.0"
@@ -23,6 +23,7 @@ redundant_clone = "warn"
 vt-model = { path = "crates/vt-model" }
 vt-engine = { path = "crates/vt-engine" }
 vt-roto = { path = "crates/vt-roto" }
+vt-stretch = { path = "crates/vt-stretch" }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 ron = "0.12.3"
 hound = "3.5.1"
@@ -56,6 +57,9 @@ midir = "0.11.1"
 # The Roto-Control's USB serial port, for reading and writing its setups. Without libudev, so
 # Linux needs no more than the ALSA headers the audio output already does.
 serialport = { version = "4.10.1", default-features = false }
+# Builds Signalsmith Stretch's C++ for `vt-stretch`. Already in the tree, through other crates'
+# build scripts.
+cc = "1.11.1"
 toml = { version = "1.2.1", default-features = false, features = ["std", "parse", "display", "serde"] }
 
 # The engine and the model optimised in debug builds, and so in the tests, which take a few
@@ -78,6 +82,10 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.realfft]
+opt-level = 2
+
+# Signalsmith Stretch's wrapper, whose C++ its build script compiles at 2 whatever the profile.
+[profile.dev.package.vt-stretch]
 opt-level = 2
 
 # A release build with symbols, for a profiler.

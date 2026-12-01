@@ -14,7 +14,10 @@ use vt_model::kit::MAX_TUNE;
 use vt_model::label::{GROUP_NAME_CHARS, NAME_RULE, is_group_name, is_name};
 use vt_model::lane::MOST_DIVISION;
 use vt_model::order::Order;
-use vt_model::recipe::{DEFAULT_TAIL_MS, MAX_TAIL_MS};
+use vt_model::recipe::{
+    DEFAULT_TAIL_MS, FASTEST, MAX_CENTS as MAX_SHIFT_CENTS, MAX_SHIFT, MAX_TAIL_MS, Quality,
+    SAME_SPEED, SLOWEST, StretchTo,
+};
 use vt_model::shape::MAX_MUTATION;
 use vt_model::song::{LAUNCH_WORDS, Launch};
 use vt_model::speed::Speed;
@@ -199,6 +202,11 @@ pub enum Line {
     },
     /// Take this track's sample's last freeze away.
     Unfreeze,
+    /// Stretch this track's sample to a speed or the song's tempo, or none to open the sample
+    /// page's strip of its stretch and shift.
+    Stretch(Option<StretchLine>),
+    /// Shift this track's sample's pitch, or none to open the strip.
+    Shift(Option<ShiftLine>),
     /// What this track's sample plays, as a new sample over a new file in `samples/`, keeping its
     /// settings, or with them printed in.
     Resample {
@@ -714,6 +722,14 @@ pub enum LineError {
         ":freeze takes the slots to freeze through, as 1 or 24, and a tail up to 60000 ms, as 1500ms"
     )]
     Freeze,
+    #[error(
+        ":stretch takes a speed from 0.25 to 4, as 0.8 or 1.25x, tempo or off, and fast, normal or high"
+    )]
+    Stretch,
+    #[error(
+        ":shift takes semitones from -24 to 24, as -5 or +7, cents as 10c, formant, and fast, normal or high, or off"
+    )]
+    Shift,
     #[error(":resample takes play, to print its settings in, or nothing")]
     Resample,
     #[error(":{0} takes nothing")]
@@ -1114,6 +1130,127 @@ fn freeze(argument: &str) -> Result<Line, LineError> {
     Ok(Line::Freeze { slots, tail_ms })
 }
 
+/// What `:stretch` sets: a speed, the tempo, or off, and how carefully, each kept as it was if
+/// it isn't said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StretchLine {
+    /// How fast it plays, none inside for its own speed, or none to keep it.
+    pub to: Option<Option<StretchTo>>,
+    pub quality: Option<Quality>,
+}
+
+/// What `:shift` sets: semitones and cents, the formants, and how carefully, each kept as it was
+/// if it isn't said. A pitch said without `formant` lets the formants move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShiftLine {
+    pub pitch: Option<(i8, i8)>,
+    pub formant: Option<bool>,
+    pub quality: Option<Quality>,
+}
+
+/// How carefully, as `:stretch` and `:shift` take it.
+fn quality_word(word: &str) -> Option<Quality> {
+    Quality::ALL
+        .into_iter()
+        .find(|quality| quality.name().eq_ignore_ascii_case(word))
+}
+
+/// The words `:stretch` and `:shift` complete.
+const STRETCH_WORDS: &[&str] = &["tempo", "off", "fast", "normal", "high"];
+const SHIFT_WORDS: &[&str] = &["formant", "off", "fast", "normal", "high"];
+
+/// `:stretch`'s speed, `tempo` or `off`, and its quality, in any order, or nothing to open the
+/// strip.
+fn stretch(argument: &str) -> Result<Line, LineError> {
+    if argument.is_empty() {
+        return Ok(Line::Stretch(None));
+    }
+    let mut to = None;
+    let mut quality = None;
+    for word in argument.split_whitespace() {
+        if let Some(found) = quality_word(word) {
+            quality = Some(found);
+            continue;
+        }
+        if to.is_some() {
+            return Err(LineError::Stretch);
+        }
+        to = Some(match word {
+            "tempo" => Some(StretchTo::Tempo),
+            "off" => None,
+            _ => {
+                let speed: f64 = word
+                    .strip_suffix('x')
+                    .unwrap_or(word)
+                    .parse()
+                    .map_err(|_| LineError::Stretch)?;
+                let thousandths = (speed * f64::from(SAME_SPEED)).round();
+                if !(f64::from(SLOWEST)..=f64::from(FASTEST)).contains(&thousandths) {
+                    return Err(LineError::Stretch);
+                }
+                Some(StretchTo::Speed(thousandths as u16))
+                    .filter(|to| *to != StretchTo::Speed(SAME_SPEED))
+            }
+        });
+    }
+    if to.is_none() && quality.is_none() {
+        return Err(LineError::Stretch);
+    }
+    Ok(Line::Stretch(Some(StretchLine { to, quality })))
+}
+
+/// `:shift`'s semitones, cents as `10c`, `formant` and its quality, in any order, `off`, or
+/// nothing to open the strip.
+fn shift(argument: &str) -> Result<Line, LineError> {
+    if argument.is_empty() {
+        return Ok(Line::Shift(None));
+    }
+    let (mut semitones, mut cents) = (None, None);
+    let (mut formant, mut off, mut quality) = (false, false, None);
+    for word in argument.split_whitespace() {
+        if let Some(found) = quality_word(word) {
+            quality = Some(found);
+        } else if word == "formant" {
+            formant = true;
+        } else if word == "off" {
+            off = true;
+        } else if let Some(said) = word.strip_suffix('c') {
+            cents = Some(
+                said.parse::<i8>()
+                    .ok()
+                    .filter(|cents| cents.abs() <= MAX_SHIFT_CENTS)
+                    .ok_or(LineError::Shift)?,
+            );
+        } else {
+            semitones = Some(
+                word.trim_start_matches('+')
+                    .parse::<i8>()
+                    .ok()
+                    .filter(|semitones| semitones.abs() <= MAX_SHIFT)
+                    .ok_or(LineError::Shift)?,
+            );
+        }
+    }
+    let pitch = match (off, semitones, cents) {
+        (true, None, None) => Some((0, 0)),
+        (true, _, _) => return Err(LineError::Shift),
+        (false, None, None) => None,
+        (false, semitones, cents) => Some((semitones.unwrap_or(0), cents.unwrap_or(0))),
+    };
+    let formant = match pitch {
+        Some(_) => Some(formant),
+        None => formant.then_some(true),
+    };
+    if pitch.is_none() && formant.is_none() && quality.is_none() {
+        return Err(LineError::Shift);
+    }
+    Ok(Line::Shift(Some(ShiftLine {
+        pitch,
+        formant,
+        quality,
+    })))
+}
+
 /// A `:set` key: its name, what it sets, what its value is, and how the value is read.
 #[derive(Debug, Clone, Copy)]
 pub struct Setting {
@@ -1214,7 +1351,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 61] = [
+pub(crate) const COMMANDS: [Command; 63] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1413,6 +1550,18 @@ pub(crate) const COMMANDS: [Command; 61] = [
             "" => Ok(Line::Unfreeze),
             _ => Err(LineError::Freeze),
         },
+    },
+    Command {
+        name: "stretch",
+        meaning: "Stretch this track's sample to a speed or the song's tempo, at the same pitch",
+        takes: Takes::Words(STRETCH_WORDS),
+        parse: stretch,
+    },
+    Command {
+        name: "shift",
+        meaning: "Shift this track's sample's pitch in semitones, at the same length",
+        takes: Takes::Words(SHIFT_WORDS),
+        parse: shift,
     },
     Command {
         name: "resample",
@@ -2081,6 +2230,88 @@ mod tests {
             ("freeze 2 3", Err(LineError::Freeze)),
             ("unfreeze", Ok(Line::Unfreeze)),
             ("unfreeze 1", Err(LineError::Freeze)),
+            ("stretch", Ok(Line::Stretch(None))),
+            (
+                "stretch 0.8",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: Some(Some(StretchTo::Speed(800))),
+                    quality: None,
+                }))),
+            ),
+            (
+                "stretch high 1.25x",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: Some(Some(StretchTo::Speed(1250))),
+                    quality: Some(Quality::High),
+                }))),
+            ),
+            (
+                "stretch tempo",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: Some(Some(StretchTo::Tempo)),
+                    quality: None,
+                }))),
+            ),
+            (
+                "stretch off",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: Some(None),
+                    quality: None,
+                }))),
+            ),
+            (
+                "stretch 1",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: Some(None),
+                    quality: None,
+                }))),
+            ),
+            (
+                "stretch fast",
+                Ok(Line::Stretch(Some(StretchLine {
+                    to: None,
+                    quality: Some(Quality::Fast),
+                }))),
+            ),
+            ("stretch 0.1", Err(LineError::Stretch)),
+            ("stretch 5", Err(LineError::Stretch)),
+            ("stretch 2 3", Err(LineError::Stretch)),
+            ("shift", Ok(Line::Shift(None))),
+            (
+                "shift -5 formant",
+                Ok(Line::Shift(Some(ShiftLine {
+                    pitch: Some((-5, 0)),
+                    formant: Some(true),
+                    quality: None,
+                }))),
+            ),
+            (
+                "shift +7 10c fast",
+                Ok(Line::Shift(Some(ShiftLine {
+                    pitch: Some((7, 10)),
+                    formant: Some(false),
+                    quality: Some(Quality::Fast),
+                }))),
+            ),
+            (
+                "shift off",
+                Ok(Line::Shift(Some(ShiftLine {
+                    pitch: Some((0, 0)),
+                    formant: Some(false),
+                    quality: None,
+                }))),
+            ),
+            (
+                "shift formant high",
+                Ok(Line::Shift(Some(ShiftLine {
+                    pitch: None,
+                    formant: Some(true),
+                    quality: Some(Quality::High),
+                }))),
+            ),
+            ("shift off 5", Err(LineError::Shift)),
+            ("shift 25", Err(LineError::Shift)),
+            ("shift 60c", Err(LineError::Shift)),
             ("resample", Ok(Line::Resample { print: false })),
             ("resample play", Ok(Line::Resample { print: true })),
             ("resample loud", Err(LineError::Resample)),

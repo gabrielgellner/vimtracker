@@ -26,6 +26,7 @@ pub(crate) mod placing;
 pub(crate) mod points;
 pub mod settings;
 pub(crate) mod slicing;
+pub mod stretching;
 pub mod wave;
 pub(crate) mod waveform;
 
@@ -178,6 +179,9 @@ pub struct SamplePage {
     /// The bank entry and content the page last played, while what it played is the one-off
     /// file the preview voices have, so its playhead is shown over this entry and no other.
     pub heard: Option<(u8, ContentHash)>,
+    /// The rates of the sound the page last played, a render's if it played one, for finding its
+    /// playhead in the file's frames.
+    pub heard_rates: Option<vt_model::samples::Rates>,
     /// How many times the page has played something, so a key let go stops only what it started.
     pub(crate) hearings: u64,
     /// The slice the keys mode's first key plays, a multiple of [`PADS`](auditioning::PADS).
@@ -204,6 +208,9 @@ pub struct SamplePage {
     pub freeze: Option<freezing::FreezeStrip>,
     /// What the last freeze `!` made ran through, for `.` to freeze through again.
     pub(crate) last_freeze: Option<freezing::FreezeSpec>,
+    /// The strip of the sample's stretch and shift, while `K`'s `Stretch` or `Shift`, `:stretch`
+    /// or `:shift` has it open.
+    pub stretch: Option<stretching::StretchStrip>,
     /// The setting the settings rows have the focus on, if they have it rather than the waveform.
     pub setting: Option<SampleSetting>,
     /// The ids of the pictures of the waveform and its overview, for the drawing to put
@@ -238,6 +245,7 @@ impl Default for SamplePage {
             held_step: None,
             pinned: None,
             heard: None,
+            heard_rates: None,
             hearings: 0,
             pads_from: 0,
             anchor: None,
@@ -250,6 +258,7 @@ impl Default for SamplePage {
             last_change: None,
             freeze: None,
             last_freeze: None,
+            stretch: None,
             setting: None,
             images: PanelIds::default(),
         }
@@ -536,6 +545,7 @@ impl SamplePage {
         self.operator = None;
         self.setting = None;
         self.freeze = None;
+        self.stretch = None;
         self.cursor = shown
             .entry
             .edit
@@ -751,6 +761,8 @@ impl SamplePage {
             Some("PADS")
         } else if self.freeze.is_some() {
             Some("FREEZE")
+        } else if self.stretch.is_some() {
+            Some("STRETCH")
         } else if self.linewise() {
             Some("V-SLICE")
         } else if self.anchor.is_some() {
@@ -773,6 +785,13 @@ impl SamplePage {
             .is_some_and(|strip| strip.number != shown.number)
         {
             self.freeze = None;
+        }
+        if self
+            .stretch
+            .as_ref()
+            .is_some_and(|strip| strip.number != shown.number)
+        {
+            self.stretch = None;
         }
         if self.slice_edges.is_some() {
             self.slice_edges = Some(shown.slice_edges());
@@ -812,11 +831,19 @@ impl SamplePage {
 
     /// Where the voices playing the entry shown are, in its file's frames, for the playheads: the
     /// track's own notes of it, any of its notes on the preview voices, and what the page itself
-    /// played, of the playheads the engine last reported.
-    pub fn playheads(&self, shown: &Shown, heads: &[Option<Playhead>]) -> Vec<u64> {
+    /// played, of the playheads the engine last reported. The song's notes play what `playing`
+    /// is the rates of, its render's if it has one, and the page's own what it last played.
+    pub fn playheads(
+        &self,
+        shown: &Shown,
+        heads: &[Option<Playhead>],
+        playing: Option<vt_model::samples::Rates>,
+    ) -> Vec<u64> {
         let Some((_, rates)) = &shown.frames else {
             return Vec::new();
         };
+        let playing = playing.unwrap_or(*rates);
+        let own = self.heard_rates.unwrap_or(*rates);
         let heard = self.heard == Some((shown.number, shown.analysis.hash));
         heads
             .iter()
@@ -825,7 +852,10 @@ impl SamplePage {
                 Some(number) => number == shown.number,
                 None => heard,
             })
-            .map(|head| rates.file_frame(head.frame))
+            .map(|head| match head.entry {
+                Some(_) => playing.file_frame(head.frame),
+                None => own.file_frame(head.frame),
+            })
             .collect()
     }
 
@@ -848,6 +878,10 @@ impl SamplePage {
         // With a freeze's strip open, `h` and `l` go along its settings, `;` hears it and
         // `Enter` keeps it.
         if let Some(outcome) = self.strip_key(cmd, times, shown, services) {
+            return outcome;
+        }
+        // The same with the stretch's strip open.
+        if let Some(outcome) = self.stretch_key(cmd, times, shown, services) {
             return outcome;
         }
         // With the focus on the settings rows, `h` and `l` go along them and the keys that change
@@ -1503,6 +1537,7 @@ impl Page for SamplePage {
                     return Outcome::Open(Box::new(picker));
                 }
                 Cmd::Audition if self.freeze.is_some() => self.hear_freeze(&shown, services),
+                Cmd::Audition if self.stretch.is_some() => self.hear_stretch(&shown, services),
                 Cmd::Audition => match self.selection() {
                     Some(selected) => self.audition_frames(&shown, selected, services),
                     None => self.audition_slice(&shown, services),
@@ -1531,6 +1566,9 @@ impl Page for SamplePage {
         if let Some(strip) = &self.freeze {
             return format!("Freeze: {}", strip.field_text(strip.focused()).0);
         }
+        if let Some(strip) = &self.stretch {
+            return format!("Stretch: {}", strip.focused().name());
+        }
         match self.setting {
             Some(setting) => format!("Sample: {}", setting.name()),
             None => "Sample".to_owned(),
@@ -1556,6 +1594,13 @@ impl Page for SamplePage {
             return Some(format!(
                 "{name}: ; hears the freeze, Enter keeps it, h l go along, = - + _ change, x puts \
                  back, K another chain; Esc leaves it as it was"
+            ));
+        }
+        if let Some(strip) = &self.stretch {
+            return Some(format!(
+                "{}: ; hears it from the cursor, Enter keeps it, h l go along, = - + _ change, K \
+                 lists its values, x puts back; Esc leaves it as it was",
+                strip.focused().name()
             ));
         }
         if self.anchor.is_some() {

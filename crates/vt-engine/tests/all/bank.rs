@@ -254,7 +254,7 @@ fn a_pending_render_plays_the_previous_render_and_then_the_dry_sound() {
     let render = Arc::new(SampleData {
         frames: vec![[0.9, 0.9]; LENGTH],
     });
-    let id = pool.insert_render(first, render, Rates::SAME);
+    let id = pool.insert_render(first, render, Rates::SAME, 1.0);
     let pool = Arc::new(pool);
     let dry = pool.id_of("ramp").unwrap();
     let rendered = Published::new(Arc::new(song.clone()), Arc::clone(&pool));
@@ -292,7 +292,7 @@ fn a_render_let_go_of_leaves_its_id_empty_for_good() {
     let data = Arc::new(SampleData {
         frames: vec![[0.5; 2]; 10],
     });
-    let id = pool.insert_render(key, data, Rates::SAME);
+    let id = pool.insert_render(key, data, Rates::SAME, 1.0);
     let kept = Published::new(Arc::new(song.clone()), Arc::new(pool.clone()));
     assert!(pool.drop_render(key));
     assert!(pool.sound(id).is_none() && pool.render(key).is_none());

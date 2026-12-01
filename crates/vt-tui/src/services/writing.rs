@@ -148,7 +148,13 @@ impl Services {
         }
         let played = self.played(number)?;
         let peak = normalize_peak(&entry, &self.samples);
-        let mut edit = baked_edit(&entry.edit, played.rates, unwritten(), peak);
+        let mut edit = baked_edit(
+            &entry.edit,
+            played.rates,
+            played.playable.scale,
+            unwritten(),
+            peak,
+        );
         let (source, written) = self.write_sample(
             &entry.name,
             &played.data.frames,
@@ -213,7 +219,13 @@ impl Services {
             }
         } else {
             let peak = normalize_peak(&entry, &self.samples);
-            baked_edit(&entry.edit, played.rates, unwritten(), peak)
+            baked_edit(
+                &entry.edit,
+                played.rates,
+                played.playable.scale,
+                unwritten(),
+                peak,
+            )
         };
         let frames = if print { &printed } else { &played.data.frames };
         let name = format!("{} resample", entry.name);
@@ -272,7 +284,13 @@ impl Services {
         let entry = self.entry_numbered(number)?;
         let played = self.played(number)?;
         let peak = normalize_peak(&entry, &self.samples);
-        let edit = baked_edit(&entry.edit, played.rates, unwritten(), peak);
+        let edit = baked_edit(
+            &entry.edit,
+            played.rates,
+            played.playable.scale,
+            unwritten(),
+            peak,
+        );
         let frames = &played.data.frames;
         let length = frames.len() as u64;
         let write = |file: &Path, bytes: Vec<u8>| {
