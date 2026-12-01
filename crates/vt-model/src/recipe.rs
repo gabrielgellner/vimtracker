@@ -121,6 +121,24 @@ impl Step {
         }
     }
 
+    /// The frames of a sound `frames` long, at `rate`, the sample page's ruler marks frozen: its
+    /// region, or the whole sound, and with its effect turned round the tail before the region
+    /// too, back to the sound's start at most, as that's where the swell is heard (decisions 497
+    /// and 500). A tail after the region isn't marked, as it wasn't before.
+    pub fn marked(&self, frames: u64, rate: u32) -> std::ops::Range<u64> {
+        let Some(range) = self.range() else {
+            return 0..frames;
+        };
+        match self {
+            Self::Freeze {
+                reverse: Reverse::Effect,
+                tail_ms,
+                ..
+            } => range.start.saturating_sub(tail_frames(*tail_ms, rate))..range.end,
+            Self::Freeze { .. } => range.start..range.end,
+        }
+    }
+
     /// Whether its region holds a frame: any frame, for one over the whole entry.
     pub fn covers(&self, frame: u64) -> bool {
         self.range()
@@ -520,6 +538,41 @@ mod tests {
             swelled.length_after(48_000, 48_000),
             48_000,
             "the effect turned round puts its tail before the region"
+        );
+    }
+
+    #[test]
+    fn an_effect_turned_round_marks_its_tail_before_the_region() {
+        let region = |start, reverse| Step::Freeze {
+            chain: Vec::new(),
+            range: Some(FrameRange {
+                start,
+                end: start + 1000,
+            }),
+            tail_ms: 500,
+            reverse,
+        };
+        assert_eq!(
+            region(48_000, Reverse::Off).marked(96_000, 48_000),
+            48_000..49_000
+        );
+        assert_eq!(
+            region(48_000, Reverse::Sound).marked(96_000, 48_000),
+            48_000..49_000
+        );
+        assert_eq!(
+            region(48_000, Reverse::Effect).marked(96_000, 48_000),
+            24_000..49_000,
+            "half a second before it"
+        );
+        assert_eq!(
+            region(10_000, Reverse::Effect).marked(96_000, 48_000),
+            0..11_000,
+            "back to the start at most"
+        );
+        assert_eq!(
+            frozen(500).recipe.steps[0].marked(96_000, 48_000),
+            0..96_000
         );
     }
 

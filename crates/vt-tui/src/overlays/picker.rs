@@ -232,6 +232,12 @@ pub enum Pick {
     Completion(String),
     /// A folder in the file explorer, which opens, or is chosen to save or render in.
     Folder(PathBuf),
+    /// A folder to look through, and every folder in it, for the song's missing files.
+    SearchIn(PathBuf),
+    /// `:sample missing`'s first row: choose a folder to search for every missing file.
+    MissingSearch,
+    /// One of `:sample missing`'s files, to choose where it is in the explorer.
+    MissingFile(vt_model::bank::Source),
     /// A project's folder, to open.
     Project(PathBuf),
     /// Run a command line, from a list of a project setting's values.

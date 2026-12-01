@@ -109,6 +109,8 @@ impl App {
                 Err(error) => self.services.status = error,
             },
             Line::SampleLocate(None) => self.open_locate_explorer(),
+            Line::SampleMissing(Some(folder)) => self.services.search_missing(&folder),
+            Line::SampleMissing(None) => self.open_missing_picker(),
             Line::KitSave { name, force } => self.services.save_bank_kit(&name, force),
             Line::Record { what, quantise } => self.record_command(what, quantise),
             Line::RecordStop => self.stop_sampling(),
@@ -488,6 +490,11 @@ impl App {
         }
         if let Some(first) = errors.first() {
             self.services.status = first.to_string();
+        }
+        // Files the hash couldn't find, said once, with where to find them (decision 500).
+        let missing = self.services.missing_files().len();
+        if missing > 0 {
+            self.services.status = crate::services::relinking::missing_note(missing);
         }
         self.services.publish();
     }

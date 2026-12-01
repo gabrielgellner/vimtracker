@@ -679,3 +679,115 @@ fn the_session_state_saved_with_a_song_is_read_into_the_saved_fields() {
     assert_eq!(song.saved_view.folded, [1]);
     assert_eq!(song.saved_view.opened, [2]);
 }
+
+/// A song whose bank plays `kick.wav` twice and `snare.wav`, and whose second track's loop has
+/// layers `take.wav` and `kick.wav` again, each by these paths.
+fn missing_song(kick: &str, snare: &str, take: &str, hashes: [ContentHash; 3]) -> Song {
+    use vt_model::looper::{Layer, LayerShape, Loop as Looped};
+    let mut song = Song::new(2);
+    song.bank.set(1, Some(BankEntry::of_file(kick, hashes[0])));
+    song.bank.set(2, Some(BankEntry::of_file(kick, hashes[0])));
+    song.bank.set(3, Some(BankEntry::of_file(snare, hashes[1])));
+    let layer = |path: &str, hash| Layer {
+        source: vt_model::bank::Source {
+            path: path.to_owned(),
+            hash,
+        },
+        shape: LayerShape {
+            start: 0,
+            frames: 10,
+            joined: false,
+        },
+    };
+    song.tracks[1].machine = Machine::Looper;
+    song.tracks[1].looped = Some(Looped {
+        rate: 48_000,
+        frames: 10,
+        steps: 16,
+        layers: vec![layer(take, hashes[2]), layer(kick, hashes[0])],
+    });
+    song
+}
+
+#[test]
+fn a_moved_loopers_layer_is_found_by_its_content_too() {
+    let dir = folder();
+    fs::create_dir_all(dir.join("samples")).unwrap();
+    wav(&dir.join("samples/take renamed.wav"), 1, 16, 48_000, 30);
+    let take = ContentHash::of_file(&dir.join("samples/take renamed.wav")).unwrap();
+    let mut song = missing_song(
+        "samples/kick.wav",
+        "samples/snare.wav",
+        "samples/take.wav",
+        [ContentHash::of(b"a"), ContentHash::of(b"b"), take],
+    );
+    let notes = find_sources(Some(&dir), &mut song);
+    assert_eq!(
+        notes,
+        ["Track 02's loop: samples/take.wav was missing, and is found at samples/take renamed.wav"]
+    );
+    let looped = song.tracks[1].looped.as_ref().unwrap();
+    assert_eq!(looped.layers[0].source.path, "samples/take renamed.wav");
+}
+
+#[test]
+fn missing_files_are_listed_once_each_with_what_plays_them_and_relinked_everywhere() {
+    use vt_model::missing::{Use, find_by_content, missing_files, relink};
+    let dir = folder();
+    wav(&dir.join("snare.wav"), 1, 16, 48_000, 20);
+    let (kick, take) = (ContentHash::of(b"kick"), ContentHash::of(b"take"));
+    let snare = ContentHash::of_file(&dir.join("snare.wav")).unwrap();
+    let mut song = missing_song("kick.wav", "snare.wav", "take.wav", [kick, snare, take]);
+    let missing = missing_files(Some(&dir), &song);
+    let listed: Vec<(&str, &[Use])> = missing
+        .iter()
+        .map(|file| (file.source.path.as_str(), file.uses.as_slice()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (
+                "kick.wav",
+                &[
+                    Use::Entry(1),
+                    Use::Entry(2),
+                    Use::Layer { track: 1, layer: 1 }
+                ][..]
+            ),
+            ("take.wav", &[Use::Layer { track: 1, layer: 0 }][..]),
+        ],
+        "the snare is there"
+    );
+
+    let new = vt_model::bank::Source {
+        path: "found/kick.wav".to_owned(),
+        hash: kick,
+    };
+    let pointed = relink(&mut song, "kick.wav", &new);
+    assert_eq!(
+        pointed,
+        [
+            Use::Entry(1),
+            Use::Entry(2),
+            Use::Layer { track: 1, layer: 1 }
+        ]
+    );
+    assert_eq!(song.bank.get(2).unwrap().source(), Some(&new));
+    assert_eq!(
+        song.tracks[1].looped.as_ref().unwrap().layers[1].source,
+        new
+    );
+
+    // Found by content anywhere under a folder, but not in a hidden one; a file with the name but
+    // not the content isn't it.
+    let search = folder();
+    fs::create_dir_all(search.join("a/b")).unwrap();
+    fs::create_dir_all(search.join(".hidden")).unwrap();
+    fs::copy(dir.join("snare.wav"), search.join("a/b/other name.wav")).unwrap();
+    fs::copy(dir.join("snare.wav"), search.join(".hidden/snare.wav")).unwrap();
+    wav(&search.join("snare.wav"), 1, 16, 48_000, 21);
+    let wanted = [snare, take].into_iter().collect();
+    let found = find_by_content(&search, &wanted);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[&snare], search.join("a/b/other name.wav"));
+}

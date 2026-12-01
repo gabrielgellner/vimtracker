@@ -806,6 +806,24 @@ one undo step. A file with other content than the one the entry was made from is
 taken too, as it may be the same sound saved again, and the status line warns that
 its slices and points may not fit it; `u` takes it back.
 
+A song that opens with files still missing says how many on the status line. To
+see them all, and find them all at once, as Live's File Manager does:
+
+| Command | Does |
+|---|---|
+| `:sample missing` | List every missing file, with what plays it |
+| `:sample missing ~/old drive` | Search that folder for them all |
+
+The list has every file a bank entry, a kit's sound or a Looper's layer plays that
+isn't there, each once with the entries and loops playing it. `Enter` on its first
+row, `Search a folder`, opens the explorer on folders, with `Enter search` in its
+hint: the folder chosen, and every folder in it, is looked through for each missing
+file by what's in it, whatever it's called now, and everything playing one found
+plays it, keeping its slices, points, edits and place in its loop, as one undo step.
+The status line says how many were found and how many are still missing. `Enter`
+on a file opens the explorer to choose where it is, as `:sample locate` does, which
+is how a Looper's layer is pointed at a file by hand.
+
 ### Long samples and memory
 
 A project opens as soon as the first second of each of its samples is read, so a

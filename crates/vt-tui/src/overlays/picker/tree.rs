@@ -891,7 +891,10 @@ impl Picker {
             && tree.purpose.chooses_folder()
             && let Some(path) = node.path.clone()
         {
-            return Outcome::Choose(Pick::Folder(path));
+            return Outcome::Choose(match tree.purpose {
+                Purpose::Search => Pick::SearchIn(path),
+                _ => Pick::Folder(path),
+            });
         }
         self.set_open(at, true);
         self.rebuild();

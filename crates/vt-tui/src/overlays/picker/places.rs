@@ -65,7 +65,7 @@ impl RecentPlaces {
     fn list(&self, purpose: Purpose) -> &Vec<PathBuf> {
         match purpose {
             Purpose::Project | Purpose::Save => &self.lists.projects,
-            Purpose::Sample => &self.lists.samples,
+            Purpose::Sample | Purpose::Search => &self.lists.samples,
             Purpose::Kit => &self.lists.kits,
             Purpose::Render => &self.lists.renders,
             Purpose::Preset(PresetKind::Sound) => &self.lists.sounds,
@@ -77,7 +77,7 @@ impl RecentPlaces {
     fn list_mut(&mut self, purpose: Purpose) -> &mut Vec<PathBuf> {
         match purpose {
             Purpose::Project | Purpose::Save => &mut self.lists.projects,
-            Purpose::Sample => &mut self.lists.samples,
+            Purpose::Sample | Purpose::Search => &mut self.lists.samples,
             Purpose::Kit => &mut self.lists.kits,
             Purpose::Render => &mut self.lists.renders,
             Purpose::Preset(PresetKind::Sound) => &mut self.lists.sounds,

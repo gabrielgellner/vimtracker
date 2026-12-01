@@ -273,15 +273,16 @@ impl App {
     /// Do what a picker's choice says.
     pub(crate) fn choose(&mut self, pick: Pick) {
         // After `:sample locate`, a sample chosen takes the place of the entry's file.
-        if let Some(number) = self.overlays.explorer.locating.take()
+        if let Some(locating) = self.overlays.explorer.locating.take()
             && let Pick::Sample(path) | Pick::KitSound(KitChoice { path, .. }) = &pick
         {
             if path.is_dir() {
-                self.overlays.explorer.locating = Some(number);
+                self.overlays.explorer.locating = Some(locating);
                 self.open_sample_folder(path);
             } else {
                 self.note_place_of(Purpose::Sample, path);
-                self.services.locate_sample(number, path);
+                self.services
+                    .locate_file(&locating.old, path, locating.number);
             }
             return;
         }
@@ -312,6 +313,12 @@ impl App {
                 self.use_kit(&path);
             }
             Pick::Folder(folder) => self.name_in(&folder),
+            Pick::SearchIn(folder) => {
+                self.note_place(Purpose::Search, &folder);
+                self.services.search_missing(&folder);
+            }
+            Pick::MissingSearch => self.open_search_explorer(),
+            Pick::MissingFile(old) => self.locate_missing(old),
             Pick::Preset { kind, path } => {
                 self.note_place_of(Purpose::Preset(kind), &path);
                 let view = self.modes.view;

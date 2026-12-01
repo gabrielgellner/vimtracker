@@ -227,7 +227,8 @@ changes, and the strip says `rendered` once it's in, so `;` plays at once.
 `Enter` keeps the render `;` played, so the freeze plays straight away, and `u`
 takes it back.
 
-A frozen region is marked in pale blue behind the ruler, and the region on an
+A frozen region is marked in pale blue behind the ruler, an `Effect` freeze's
+tail before it too, back to the sample's start at most, and the region on an
 open strip in grey, as a selection is.
 
 | Keys | Does |
