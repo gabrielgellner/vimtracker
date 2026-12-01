@@ -103,6 +103,7 @@ impl Engine {
         if !Arc::ptr_eq(&old.bank, &self.current.bank) {
             self.follow_bank();
         }
+        self.greet_loops(Some(old.song.as_ref()));
         self.follow_loopers();
         Handover {
             version: old,

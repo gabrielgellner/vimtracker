@@ -316,7 +316,7 @@ impl Engine {
             // Built on the heap a track at a time: each holds two voices with room for any synth,
             // so the whole array is too big to build on the stack first.
             tracks: (0..MAX_TRACKS)
-                .map(|index| TrackState::new(seed, index))
+                .map(|index| TrackState::new(seed, index, rate))
                 .collect::<Box<[TrackState]>>()
                 .try_into()
                 .unwrap_or_else(|_| unreachable!("one state for each track")),
@@ -363,6 +363,7 @@ impl Engine {
         for track in engine.tracks.iter_mut() {
             track.settle(rate);
         }
+        engine.greet_loops(None);
         engine
     }
 

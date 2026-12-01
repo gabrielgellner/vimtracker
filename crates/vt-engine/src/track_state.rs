@@ -367,10 +367,10 @@ pub(crate) struct TrackState {
 }
 
 impl TrackState {
-    /// A silent track with default held values.
-    pub(crate) fn new(seed: u64, index: usize) -> Self {
+    /// A silent track with default held values, at a rate.
+    pub(crate) fn new(seed: u64, index: usize, rate: u32) -> Self {
         Self {
-            looper: Box::new(Looper::new(index)),
+            looper: Box::new(Looper::new(index, rate)),
             launched: None,
             cued: None,
             playing: None,

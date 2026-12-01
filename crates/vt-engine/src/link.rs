@@ -3001,6 +3001,7 @@ mod tests {
                         match (new_loop, &mut track.looped) {
                             (Some(new_loop), _) => {
                                 track.looped = Some(Loop {
+                                    rate: new_loop.rate,
                                     frames: new_loop.frames,
                                     steps: new_loop.steps,
                                     layers: vec![layer],

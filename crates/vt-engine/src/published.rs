@@ -246,6 +246,7 @@ fn play_loop(track: &Track, samples: &SamplePool) -> Option<PlayLoop> {
     }
     let looped = track.looped.as_ref()?;
     Some(PlayLoop {
+        rate: looped.rate,
         frames: looped.frames,
         steps: looped.steps,
         layers: looped

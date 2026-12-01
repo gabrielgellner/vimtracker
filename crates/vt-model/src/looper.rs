@@ -84,12 +84,100 @@ impl LoopAction {
 /// A looper's loop, kept in the song.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loop {
-    /// How long it is, in frames at the rate it was recorded at.
+    /// The rate it was recorded at, which its frames and its layers' shapes count at. Played at
+    /// another, they're counted again at that rate, so it keeps its length in time and its steps
+    /// (#1179).
+    pub rate: u32,
+    /// How long it is, in frames at its rate.
     pub frames: u64,
     /// The song's steps it lasted as it was recorded.
     pub steps: u32,
     /// Its layers, oldest first: the first pass, then each overdub.
     pub layers: Vec<Layer>,
+}
+
+impl Loop {
+    /// How its frames are counted at a rate it plays at.
+    pub fn recount(&self, rate: u32) -> Recount {
+        Recount {
+            from: self.rate,
+            to: rate,
+        }
+    }
+}
+
+/// Frames counted at one rate counted again at another, to the nearest, as the pool converts a
+/// file at another rate than the program's: how a loop recorded at one rate plays at another,
+/// its layers' files converted by the pool and their shapes by this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recount {
+    pub from: u32,
+    pub to: u32,
+}
+
+impl Recount {
+    /// Counted at the rate it was.
+    pub const SAME: Self = Self { from: 1, to: 1 };
+
+    /// Whether it changes nothing.
+    #[inline]
+    pub fn same(self) -> bool {
+        self.from == self.to || self.from == 0 || self.to == 0
+    }
+
+    /// A frame counted again, to the nearest.
+    #[inline]
+    pub fn frame(self, frame: u64) -> u64 {
+        if self.same() {
+            return frame;
+        }
+        let (from, to) = (u64::from(self.from), u64::from(self.to));
+        match frame.checked_mul(to) {
+            Some(scaled) => (scaled + from / 2) / from,
+            None => crate::samples::Rates {
+                file: self.from,
+                loaded: self.to,
+            }
+            .loaded_frame(frame),
+        }
+    }
+
+    /// A layer's shape counted again: its start and end each to the nearest, so layers that meet
+    /// still meet and one that ends at the loop's end still does.
+    #[inline]
+    pub fn shape(self, shape: LayerShape) -> LayerShape {
+        if self.same() {
+            return shape;
+        }
+        let start = self.frame(shape.start);
+        let end = self.frame(shape.start + shape.frames);
+        LayerShape {
+            start,
+            frames: end - start,
+            joined: shape.joined,
+        }
+    }
+
+    /// The same counted back the other way.
+    pub fn back(self) -> Self {
+        Self {
+            from: self.to,
+            to: self.from,
+        }
+    }
+
+    /// How many frames a layer's tail, [`LOOP_FADE`] frames of its file, falls over counted
+    /// again: at a lower rate its converted file has fewer, so it falls over a frame less than
+    /// those, as rounding its end may take one, and never reads past its file's end into a cut.
+    #[inline]
+    pub fn tail(self) -> u64 {
+        if self.same() || self.to >= self.from {
+            return LOOP_FADE;
+        }
+        (LOOP_FADE * u64::from(self.to) / u64::from(self.from))
+            .saturating_sub(1)
+            .max(1)
+    }
 }
 
 /// One pass of a loop: its file, and where in the loop it plays.
@@ -133,20 +221,27 @@ pub fn rise(at: u64) -> f32 {
 /// How much of a layer's tail is heard `at` frames past its end: a quarter of a cosine.
 #[inline]
 pub fn fall(at: u64) -> f32 {
-    let into = (at as f32 + 0.5) / LOOP_FADE as f32;
+    fall_over(at, LOOP_FADE)
+}
+
+/// How much of a tail falling over so many frames is heard `at` frames past its end.
+#[inline]
+pub fn fall_over(at: u64, frames: u64) -> f32 {
+    let into = (at as f32 + 0.5) / frames.max(1) as f32;
     (std::f32::consts::FRAC_PI_2 * into.min(1.0)).cos()
 }
 
 /// What a layer gives at a place in a loop so many frames long, from its frames, with its tail
-/// heard or not: its own frame there, risen into if it was punched in, and its tail falling away
-/// past its end, round the loop's end if that's where it ends.
+/// falling over so many frames, none if it isn't heard: its own frame there, risen into if it was
+/// punched in, and its tail falling away past its end, round the loop's end if that's where it
+/// ends.
 #[inline]
 pub fn layer_frame(
     shape: LayerShape,
     data: Frames<'_>,
     length: u64,
     at: u64,
-    tail: bool,
+    tail: u64,
 ) -> [f32; 2] {
     let mut out = [0.0_f32; 2];
     if at >= shape.start && at < shape.start + shape.frames {
@@ -161,13 +256,13 @@ pub fn layer_frame(
             out[1] += frame[1] * gain;
         }
     }
-    if tail && length > 0 {
+    if tail > 0 && length > 0 {
         let end = (shape.start + shape.frames) % length;
         let past = (at + length - end) % length;
-        if past < LOOP_FADE
+        if past < tail
             && let Some((frame, _)) = data.pair((shape.frames + past) as usize)
         {
-            let gain = fall(past);
+            let gain = fall_over(past, tail);
             out[0] += frame[0] * gain;
             out[1] += frame[1] * gain;
         }
@@ -176,26 +271,28 @@ pub fn layer_frame(
 }
 
 /// The sum of some layers at a place in a loop so many frames long, oldest first, each with its
-/// frames: a layer's tail is heard unless the next carries on from it, and `heard` says which are
-/// summed, so a pass still being written can hide the tail before it without being heard itself.
+/// frames and the frames its tail falls over: a layer's tail is heard unless the next carries on
+/// from it, and `heard` says which are summed, so a pass still being written can hide the tail
+/// before it without being heard itself.
 #[inline]
 pub fn cycle_frame<'a>(
-    layers: impl Iterator<Item = (LayerShape, Option<Frames<'a>>, bool)>,
+    layers: impl Iterator<Item = (LayerShape, Option<Frames<'a>>, bool, u64)>,
     length: u64,
     at: u64,
 ) -> [f32; 2] {
     let mut out = [0.0_f32; 2];
-    let mut before: Option<(LayerShape, Option<Frames<'a>>, bool)> = None;
+    let mut before: Option<(LayerShape, Option<Frames<'a>>, bool, u64)> = None;
     for layer in layers {
-        if let Some((shape, Some(data), true)) = before {
-            let frame = layer_frame(shape, data, length, at, !layer.0.joined);
+        if let Some((shape, Some(data), true, tail)) = before {
+            let tail = if layer.0.joined { 0 } else { tail };
+            let frame = layer_frame(shape, data, length, at, tail);
             out[0] += frame[0];
             out[1] += frame[1];
         }
         before = Some(layer);
     }
-    if let Some((shape, Some(data), true)) = before {
-        let frame = layer_frame(shape, data, length, at, true);
+    if let Some((shape, Some(data), true, tail)) = before {
+        let frame = layer_frame(shape, data, length, at, tail);
         out[0] += frame[0];
         out[1] += frame[1];
     }
@@ -203,13 +300,14 @@ pub fn cycle_frame<'a>(
 }
 
 /// Every frame of a loop once round, from its first place, of the layers `from..to` among them,
-/// each with its frames, a layer's tail heard unless the layer after it, merged or not, carries on
-/// from it. It's what the engine plays of them, so merging the two oldest, or keeping the whole
-/// loop, sounds as it did.
+/// each with its frames, a layer's tail heard, falling over `tail` frames, unless the layer after
+/// it, merged or not, carries on from it. It's what the engine plays of them, so merging the two
+/// oldest, or keeping the whole loop, sounds as it did.
 pub fn render_cycle(
     layers: &[(LayerShape, Frames<'_>)],
     keep: std::ops::Range<usize>,
     length: u64,
+    tail: u64,
 ) -> Vec<[f32; 2]> {
     (0..length)
         .map(|at| {
@@ -218,7 +316,8 @@ pub fn render_cycle(
                 let Some((shape, data)) = layers.get(place) else {
                     continue;
                 };
-                let tail = layers.get(place + 1).is_none_or(|(after, _)| !after.joined);
+                let heard = layers.get(place + 1).is_none_or(|(after, _)| !after.joined);
+                let tail = if heard { tail } else { 0 };
                 let frame = layer_frame(*shape, *data, length, at, tail);
                 out[0] += frame[0];
                 out[1] += frame[1];
@@ -277,7 +376,7 @@ mod tests {
         };
         let data = Frames::Loaded(&frames);
         let heard: Vec<f32> = (0..length)
-            .map(|at| layer_frame(shape, data, length, at, true)[0])
+            .map(|at| layer_frame(shape, data, length, at, LOOP_FADE)[0])
             .collect();
         // Away from the join it's the take; across it, rise and fall keep the power.
         assert!(
@@ -309,14 +408,17 @@ mod tests {
             joined: true,
         };
         let layers = [
-            (a, Some(Frames::Loaded(&first)), true),
-            (b, Some(Frames::Loaded(&second)), true),
+            (a, Some(Frames::Loaded(&first)), true, LOOP_FADE),
+            (b, Some(Frames::Loaded(&second)), true, LOOP_FADE),
         ];
         // At the loop's start, a's tail is hidden and b doesn't rise.
         let at_start = cycle_frame(layers.iter().copied(), length, 0);
         assert_eq!(at_start, [0.25, -0.25]);
         // A pass not heard still hides the tail before it.
-        let hidden = [layers[0], (b, Some(Frames::Loaded(&second)), false)];
+        let hidden = [
+            layers[0],
+            (b, Some(Frames::Loaded(&second)), false, LOOP_FADE),
+        ];
         assert_eq!(cycle_frame(hidden.iter().copied(), length, 0), [0.0, 0.0]);
         // Alone, a's tail falls away past its end, round the loop's end.
         let alone = cycle_frame(layers[..1].iter().copied(), length, 0);
@@ -326,6 +428,7 @@ mod tests {
             &[(a, Frames::Loaded(&first)), (b, Frames::Loaded(&second))],
             0..2,
             length,
+            LOOP_FADE,
         );
         for (at, frame) in rendered.iter().enumerate() {
             assert_eq!(
@@ -333,6 +436,34 @@ mod tests {
                 cycle_frame(layers.iter().copied(), length, at as u64)
             );
         }
+    }
+
+    #[test]
+    fn a_loop_counted_at_another_rate_keeps_its_time_and_its_layers_meet() {
+        // Two bars at 120 BPM, recorded at 48 kHz, its second layer over the second bar.
+        let recount = Recount {
+            from: 48_000,
+            to: 44_100,
+        };
+        assert_eq!(recount.frame(192_000), 176_400, "four seconds either way");
+        let first = recount.shape(whole(192_000));
+        let second = recount.shape(LayerShape {
+            start: 96_001,
+            frames: 95_999,
+            joined: false,
+        });
+        assert_eq!(first, whole(176_400));
+        assert_eq!(
+            second.start + second.frames,
+            176_400,
+            "it still ends at the end"
+        );
+        assert_eq!(second.start, 88_201);
+        // Fewer frames of tail at the lower rate, and as many at the same or a higher one.
+        assert!(recount.tail() < LOOP_FADE * 44_100 / 48_000);
+        assert_eq!(recount.back().tail(), LOOP_FADE);
+        assert_eq!(Recount::SAME.tail(), LOOP_FADE);
+        assert_eq!(Recount::SAME.frame(12_345), 12_345);
     }
 
     #[test]

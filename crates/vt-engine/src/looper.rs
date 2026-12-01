@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use vt_model::constants::{BAR_STEPS, TICKS_PER_QUARTER, TICKS_PER_STEP};
 use vt_model::growing::Growing;
-use vt_model::looper::{LOOP_FADE, LayerShape, LoopAction, cycle_frame, fall, rise};
+use vt_model::looper::{LOOP_FADE, LayerShape, LoopAction, Recount, cycle_frame, fall, rise};
 use vt_model::samples::{Frames, SampleId, SamplePool, Sound};
 
 /// The buffers a looper holds for passes to come.
@@ -40,17 +40,20 @@ pub struct Blank {
     pub take: Arc<Growing>,
 }
 
-/// A loop as a version gives it: its length, and its layers by their places in the pool.
+/// A loop as a version gives it: the rate it counts its frames at, its length, and its layers by
+/// their places in the pool.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayLoop {
+    pub rate: u32,
     pub frames: u64,
     pub steps: u32,
     pub layers: Vec<(SampleId, LayerShape)>,
 }
 
-/// A new loop's length, from its first pass.
+/// A new loop's length, from its first pass, at the rate it was recorded at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewLoop {
+    pub rate: u32,
     pub frames: u64,
     pub steps: u32,
 }
@@ -221,6 +224,8 @@ struct Own {
 #[derive(Debug, Clone)]
 pub(crate) struct Looper {
     track: usize,
+    /// The rate it plays at, which a version's loop counted at another is counted again at.
+    rate: u32,
     mode: LoopMode,
     /// The place heard in the loop.
     at: u64,
@@ -229,7 +234,8 @@ pub(crate) struct Looper {
     own: Option<Own>,
     recording: Option<Recording>,
     pending: Option<Pending>,
-    /// Whether it was playing as the song stopped, so it plays again as it starts.
+    /// Whether it plays from its top as the song starts: it was playing as the song stopped, or
+    /// its loop came with a song opened, and nothing has told it to stop since.
     paused: bool,
     fade: Option<Fade>,
     generation: u32,
@@ -240,9 +246,10 @@ pub(crate) struct Looper {
 }
 
 impl Looper {
-    pub(crate) fn new(track: usize) -> Self {
+    pub(crate) fn new(track: usize, rate: u32) -> Self {
         Self {
             track,
+            rate,
             mode: LoopMode::Stopped,
             at: 0,
             passes: Default::default(),
@@ -301,11 +308,20 @@ impl Looper {
         self.busy()
     }
 
-    /// The length of the loop it plays: its own new one, or the version's.
+    /// The length of the loop it plays: its own new one, or the version's, counted at its rate.
     fn length(&self, played: Option<&PlayLoop>) -> u64 {
         match self.own {
             Some(own) => own.frames,
-            None => played.map_or(0, |played| played.frames),
+            None => played.map_or(0, |played| self.recount(played).frame(played.frames)),
+        }
+    }
+
+    /// How a version's loop's frames are counted at the rate it plays at.
+    #[inline]
+    fn recount(&self, played: &PlayLoop) -> Recount {
+        Recount {
+            from: played.rate,
+            to: self.rate,
         }
     }
 
@@ -405,6 +421,19 @@ impl Looper {
         }
     }
 
+    /// Whether a pass of its own is this place in the pool.
+    pub(crate) fn holds_pass(&self, id: SampleId) -> bool {
+        self.passes.iter().flatten().any(|pass| pass.id == id)
+    }
+
+    /// A loop has come from outside, as a song opened brings one: stopped, it plays from its top
+    /// as the song starts, as one playing when the song stopped does.
+    pub(crate) fn loop_arrived(&mut self) {
+        if self.mode == LoopMode::Stopped && self.pending.is_none() {
+            self.paused = true;
+        }
+    }
+
     /// The song has started: an action waiting for it happens now, or a loop playing as it
     /// stopped plays again from its top.
     pub(crate) fn transport_started(&mut self, plan: Plan, played: Option<&PlayLoop>) {
@@ -448,7 +477,8 @@ impl Looper {
             LoopMode::Overdubbing => self.close_open(),
             LoopMode::Playing | LoopMode::Stopped => {}
         }
-        self.paused = was_playing || self.mode == LoopMode::Playing;
+        // Stopped again, as starting the song stops it first, it still plays as the song starts.
+        self.paused |= was_playing || self.mode == LoopMode::Playing;
         self.mode = LoopMode::Stopped;
         self.turn(heard, played);
     }
@@ -489,6 +519,8 @@ impl Looper {
                     LoopMode::Playing | LoopMode::Stopped => {}
                 }
                 self.mode = LoopMode::Stopped;
+                // Told to stop, it stays stopped as the song starts.
+                self.paused = false;
             }
             LoopAction::Record => self.record_or_close(plan, LoopMode::Playing),
             LoopAction::Overdub => match self.mode {
@@ -632,7 +664,11 @@ impl Looper {
             frames,
             joined: false,
         };
-        pass.first = Some(NewLoop { frames, steps });
+        pass.first = Some(NewLoop {
+            rate: self.rate,
+            frames,
+            steps,
+        });
         pass.tail = LOOP_FADE.saturating_sub(past);
         self.own = Some(Own {
             frames,
@@ -866,18 +902,23 @@ impl Looper {
         if length == 0 {
             return [0.0; 2];
         }
+        let recount = played.map_or(Recount::SAME, |played| self.recount(played));
+        let tail = recount.tail();
         let versioned = played
             .filter(|_| self.own.is_none())
             .into_iter()
             .flat_map(|played| played.layers.iter())
-            .map(|(id, shape)| (*shape, samples.frames(*id), true));
+            .map(move |(id, shape)| (recount.shape(*shape), samples.frames(*id), true, tail));
         let generation = self.generation;
         let own = self
             .passes
             .iter()
             .flatten()
             .filter(move |pass| pass.generation == generation)
-            .map(|pass| (pass.shape, Some(Frames::Growing(&pass.take)), !pass.open));
+            .map(|pass| {
+                let data = Some(Frames::Growing(&pass.take));
+                (pass.shape, data, !pass.open, LOOP_FADE)
+            });
         cycle_frame(versioned.chain(own), length, at % length)
     }
 

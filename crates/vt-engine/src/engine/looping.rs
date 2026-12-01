@@ -105,6 +105,41 @@ impl Engine {
         }
     }
 
+    /// A loop a version brings that wasn't recorded here and shares no layer with the one before,
+    /// as a song opened has, plays from its top as the song starts, as a loop recorded here does
+    /// (#1181). Called before [`follow_loopers`](Self::follow_loopers) lets go of the passes a
+    /// version has.
+    pub(super) fn greet_loops(&mut self, old: Option<&vt_model::song::Song>) {
+        let tracks = self.current.song.tracks.len().min(MAX_TRACKS);
+        for index in 0..tracks {
+            if !self.is_looper(index) {
+                continue;
+            }
+            let Some(looped) = self.current.song.tracks[index].looped.as_ref() else {
+                continue;
+            };
+            let before = old
+                .and_then(|old| old.tracks.get(index))
+                .and_then(|track| track.looped.as_ref());
+            let shared = before.is_some_and(|before| {
+                looped.layers.iter().any(|layer| {
+                    before
+                        .layers
+                        .iter()
+                        .any(|was| was.source.path == layer.source.path)
+                })
+            });
+            let looper = &self.tracks[index].looper;
+            let recorded_here = self
+                .current
+                .played_loop(index)
+                .is_some_and(|played| played.layers.iter().any(|(id, _)| looper.holds_pass(*id)));
+            if !shared && !recorded_here {
+                self.tracks[index].looper.loop_arrived();
+            }
+        }
+    }
+
     /// A new version: each Looper plays from it the passes it has, and one that's no longer a
     /// Looper lets go of everything.
     pub(super) fn follow_loopers(&mut self) {
