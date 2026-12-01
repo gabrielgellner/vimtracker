@@ -39,7 +39,7 @@ pub(crate) const VOICES: usize = 8;
 pub(crate) const STARTS_A_RUN: usize = 4;
 
 /// What a voice's stretching costs, in tenths of one at `Normal` in stereo, by its preset and
-/// whether it's mono, from `just costs machines` and `live_cost` (decisions 511, 514 and 515):
+/// whether it's mono, from `just costs machines` and `live_cost` (decisions 511, 513 and 514):
 /// `Fast` two thirds of `Normal`, `High` nearly twice, one channel seven tenths of two. Starting
 /// one costs the same shares of a start, as a start works out its first windows.
 pub(crate) fn work(quality: LiveQuality, mono: bool) -> usize {
