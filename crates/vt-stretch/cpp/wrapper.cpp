@@ -30,13 +30,6 @@ int vt_stretch_output_seek_length(const Stretch *stretch, float playback_rate) {
 	return stretch->outputSeekLength(playback_rate);
 }
 
-// The formants moved by `factor` as the sound's stretched, its pitch left where it was: a shift
-// stretches with them moved the other way, then resamples, so they end where they were. The
-// library guesses each window's fundamental for the envelope it reads them from.
-void vt_stretch_set_formant_factor(Stretch *stretch, float factor) {
-	stretch->setFormantFactor(factor, false);
-}
-
 int vt_stretch_output_seek(Stretch *stretch, const float *const *inputs, int length) {
 	try {
 		stretch->outputSeek(inputs, length);

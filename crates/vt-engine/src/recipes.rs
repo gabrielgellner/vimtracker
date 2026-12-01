@@ -145,6 +145,7 @@ fn options(quality: Quality, rate: u32, seed: u64) -> vt_stretch::Options {
         block,
         interval,
         seed,
+        rate,
     }
 }
 

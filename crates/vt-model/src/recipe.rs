@@ -30,7 +30,7 @@ use crate::samples::SampleId;
 
 /// Bumped whenever a step's DSP changes what it renders, so a render made before is made again
 /// rather than reused.
-pub const RENDER_VERSION: u32 = 2;
+pub const RENDER_VERSION: u32 = 3;
 
 /// How many frames a render works at once, fixed so a render repeats bit for bit whatever the
 /// device's buffer is.

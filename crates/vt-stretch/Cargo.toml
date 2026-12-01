@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # The resample that turns a stretch into a shift, its windowed sinc (decision 508).
 rubato.workspace = true
+# The formant stage's windows and cepstra over a shift with its formants kept (decision 517).
+realfft.workspace = true
 
 [build-dependencies]
 cc.workspace = true

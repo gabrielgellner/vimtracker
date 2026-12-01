@@ -1078,7 +1078,10 @@ stretches the sound at its own pitch, then plays it back faster or slower to its
 own length, as a tape at another speed would, so it lands exactly on the pitch
 asked, and its formants, a voice's character, move with it as a tape's do;
 `formant` keeps them where they were, a voice shifted down still sounding like
-the same voice rather than a bigger one. Like a
+the same voice rather than a bigger one: after the shift, each moment of it is
+reshaped to the original's spectral envelope at the same moment, read without
+any guess at the voice's pitch. Shifted far, a voice still loses its top an
+octave down, as there was nothing above the original's to bring down. Like a
 freeze, nothing is written: the sample keeps the stretch and shift as settings,
 and the sound is rendered in the background into the render cache. While it
 renders, the sample plays as it did before.
