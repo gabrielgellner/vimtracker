@@ -132,6 +132,11 @@ class Routing:
         self.display_name = name
 
 
+class Marker:
+    def __init__(self, beat_time, sample_time):
+        self.beat_time, self.sample_time = beat_time, sample_time
+
+
 class Clip:
     def __init__(self, path, rate=RATE):
         self.file_path = path
@@ -139,6 +144,14 @@ class Clip:
         self.looping = True
         self.gain_display_string = "0.0 dB"
         self.sample_rate = rate
+        # As Live auto-warps a file: uneven markers, at 120 BPM overall.
+        self.warp_markers = [Marker(0.0, 0.0), Marker(2.0, 1.1), Marker(4.0, 2.0)]
+        self.warp_mode = 0
+        self.pitch_coarse = 0
+        self.pitch_fine = 0.0
+
+    def remove_warp_marker(self, beat):
+        self.warp_markers = [m for m in self.warp_markers if m.beat_time != beat]
 
 
 class ClipSlot:
@@ -462,6 +475,22 @@ class Protocol(unittest.TestCase):
         with self.assertRaisesRegex(live_bridge.LiveError, "Live isn't answering"):
             live_bridge.render_through("Pedal", {"Output": "0 dB"}, given, RATE, frames, cache=cache, quiet=True)
         self.running = Running(Song(self.folder))
+
+    def test_a_warped_render_sets_the_clip_and_puts_the_tempo_back(self):
+        live_bridge.request("load", device=None)
+        path = self.folder / "warp.wav"
+        wavfile.write(path, RATE, np.zeros((RATE, 2), dtype=np.float32))
+        clip = {"warp_mode": "Complex Pro", "speed": 0.5, "transpose": -5, "detune": 10}
+        answer = live_bridge.request("render", path=str(path), seconds=1.0, clip=clip)
+        warp = answer["warp"]
+        self.assertEqual((warp["warp_mode"], warp["pitch_coarse"], warp["pitch_fine"]), (6, -5, 10.0))
+        self.assertEqual((warp["markers found"], warp["markers kept"]), (3, 2))
+        self.assertAlmostEqual(warp["clip tempo"], 120.0)
+        self.assertAlmostEqual(warp["set tempo"], 60.0)
+        self.assertEqual(self.song.tempo, 120.0)
+        with self.assertRaisesRegex(live_bridge.LiveError, "no warp mode called Elastic"):
+            live_bridge.request("render", path=str(path), seconds=1.0, clip={"warp_mode": "Elastic"})
+        self.assertEqual(self.song.tempo, 120.0)
 
     def test_the_null_check(self):
         live_bridge.CACHE, cache = self.folder / "cache", live_bridge.CACHE

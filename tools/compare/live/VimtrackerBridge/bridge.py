@@ -23,7 +23,10 @@ A request is one line of JSON over TCP on 127.0.0.1, and its answer is one line 
 - `set`, with `parameters`, a table of names and values as Live shows them (`"-20 dB"`, `"4"`,
   `"Overdrive"`, `true`): sets each and answers with what each shows now, and every other one's.
 - `render`, with `path` and `seconds`: plays the file through the source track, records the sink
-  for that long, and answers with the recording's path once Live has written it.
+  for that long, and answers with the recording's path once Live has written it. With `clip`, a
+  table of `warp_mode` (`"Complex Pro"`, `"Complex"`, `"Beats"`, `"Texture"`, `"Tones"`), `speed`,
+  `transpose` and `detune`, the clip is warped instead (`warp`, below): Live's own time-stretch
+  and pitch-shift, for comparing ours with (#284).
 - `remove`: delete the two tracks, and put the set's launch quantization back as it was before the
   bridge first changed it, so the set is as it was. The next request makes them again.
 - `take`, `render take` and `probe take`: read a riff recorded into a clip, play it again and
@@ -44,7 +47,7 @@ import time
 
 from . import takes, values
 
-VERSION = 2
+VERSION = 3
 HOST = "127.0.0.1"
 PORT = 47364
 SOURCE = "vt bridge source"
@@ -216,7 +219,7 @@ class Bridge:
             if self.rendering:
                 raise Refused("a render is already running")
             self.rendering = True
-            return self.render(request["path"], float(request["seconds"]))
+            return self.render(request["path"], float(request["seconds"]), request.get("clip"))
         if command == "remove":
             return self.remove()
         if command == "introspect":
@@ -398,9 +401,10 @@ class Bridge:
 
     # Rendering.
 
-    def render(self, path, seconds):
+    def render(self, path, seconds, clip=None):
         """Play the file through the source track and record the sink for `seconds`, then wait for
-        Live to finish writing the recording."""
+        Live to finish writing the recording. With `clip`, the clip is warped first (`warp`) and
+        the set's tempo is put back once the recording is done."""
         if not os.path.isabs(path) or not os.path.isfile(path):
             raise Refused(f"there's no file at {path}")
         source, sink = self.tracks()
@@ -414,8 +418,32 @@ class Bridge:
                 slot.delete_clip()
         source_slot.create_audio_clip(path)
         played = source_slot.clip
-        settle(played, "warping", False)
+        warped = None
+        tempo = song.tempo
+        if clip:
+            warped = yield from warp(self, played, clip)
+        else:
+            settle(played, "warping", False)
         settle(played, "looping", False)
+        try:
+            recorded = yield from self.record(song, source_slot, sink, sink_slot, seconds)
+        finally:
+            if warped is not None and song.tempo != tempo:
+                song.tempo = tempo
+        answer = {
+            "recorded": recorded,
+            "rate": getattr(sink_slot.clip, "sample_rate", None),
+            "played rate": getattr(played, "sample_rate", None),
+            "clip gain": getattr(played, "gain_display_string", None),
+            "warping": getattr(played, "warping", None),
+        }
+        if warped is not None:
+            answer["warp"] = warped
+        return answer
+
+    def record(self, song, source_slot, sink, sink_slot, seconds):
+        """Fire the sink's slot and then the source's, record for `seconds`, stop, and give the
+        recording's path once Live has written it."""
         # Live says an empty slot will record only once it's been fired, so the sink is fired and
         # then watched until it is recording, before the source starts.
         sink_slot.fire()
@@ -450,13 +478,7 @@ class Bridge:
             if now > 0 and now == size:
                 break
             size = now
-        return {
-            "recorded": recorded,
-            "rate": getattr(sink_slot.clip, "sample_rate", None),
-            "played rate": getattr(played, "sample_rate", None),
-            "clip gain": getattr(played, "gain_display_string", None),
-            "warping": getattr(played, "warping", None),
-        }
+        return recorded
 
 
 def recording_state(track, slot):
@@ -625,3 +647,71 @@ def tempo_probe(bridge, path, seconds=20.0):
                     break
 
     return wait()
+
+
+# Warping: Live's own time-stretch and pitch-shift, for comparing ours with (#284).
+
+# `Clip.warp_mode`'s numbers, as `Live.Clip.WarpMode` has them.
+WARP_MODES = {"Beats": 0, "Tones": 1, "Texture": 2, "Re-Pitch": 3, "Complex": 4, "REX": 5, "Complex Pro": 6}
+# How long Live may take to put a warped clip's first markers in, in seconds.
+WARP_SECONDS = 20.0
+# The set's tempo can't go outside these, in BPM.
+TEMPO_RANGE = (20.0, 999.0)
+
+
+def warp(bridge, clip, wanted):
+    """Warp a clip so it plays at `speed` times its own and `transpose` semitones and `detune`
+    cents off, in `warp_mode`, and give what was done. A generator, as Live puts the clip's first
+    warp markers in a moment after warping is turned on.
+
+    The stretch is the set's tempo against the clip's: Live's own markers are taken out but the
+    first and last, so the clip's tempo is even throughout, and the set's tempo is set to that
+    times `speed`, which the caller puts back. Complex Pro's Formants and Envelope aren't in
+    Live's Object Model (12.4.16 has neither), so they're left at Live's defaults; any clip property
+    whose name has `formant` or `complex` in it is listed in the answer, in case a later Live has them."""
+    mode = wanted.get("warp_mode", "Complex Pro")
+    if mode not in WARP_MODES:
+        raise Refused(f"no warp mode called {mode}; there are {', '.join(WARP_MODES)}")
+    speed = float(wanted.get("speed", 1.0))
+    song = bridge.song()
+    settle(clip, "warping", True)
+    deadline = bridge.clock() + WARP_SECONDS
+    while len(list(clip.warp_markers)) < 2:
+        if bridge.clock() > deadline:
+            raise Refused("Live put no warp markers in the clip")
+        yield
+    found = [(m.beat_time, m.sample_time) for m in clip.warp_markers]
+    removable = hasattr(clip, "remove_warp_marker")
+    if removable:
+        for beat, _ in found[1:-1]:
+            clip.remove_warp_marker(beat)
+    markers = [(m.beat_time, m.sample_time) for m in clip.warp_markers]
+    (b0, s0), (b1, s1) = markers[0], markers[-1]
+    if s1 <= s0 or b1 <= b0:
+        raise Refused(f"the clip's warp markers give it no tempo: {markers}")
+    own = (b1 - b0) / (s1 - s0) * 60.0
+    tempo = own * speed
+    if not TEMPO_RANGE[0] <= tempo <= TEMPO_RANGE[1]:
+        raise Refused(f"{speed:g}x of the clip's {own:.2f} BPM is {tempo:.2f} BPM, outside Live's tempo range")
+    clip.warp_mode = WARP_MODES[mode]
+    settle(clip, "looping", False)
+    clip.pitch_coarse = int(wanted.get("transpose", 0))
+    clip.pitch_fine = float(wanted.get("detune", 0))
+    song.tempo = tempo
+    yield
+    available = getattr(clip, "available_warp_modes", None)
+    return {
+        "mode": mode,
+        "warp_mode": int(clip.warp_mode),
+        "available": [int(m) for m in available] if available is not None else None,
+        "markers found": len(found),
+        "markers kept": len(list(clip.warp_markers)),
+        "even": removable,
+        "clip tempo": own,
+        "set tempo": song.tempo,
+        "pitch_coarse": clip.pitch_coarse,
+        "pitch_fine": clip.pitch_fine,
+        "formant properties": [
+            name for name in dir(clip) if not name.startswith("_") and ("formant" in name.lower() or "complex" in name.lower())
+        ],
+    }

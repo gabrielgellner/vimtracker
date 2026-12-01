@@ -5,6 +5,7 @@ Usage: live_bridge.py ping
        live_bridge.py params <device>
        live_bridge.py null
        live_bridge.py remove
+       live_bridge.py warp <in.wav> <out.wav> [--mode M] [--speed S] [--transpose N]
 
 `ping` asks whether Live is answering. `params` loads a device, such as `"Glue Compressor"`, and
 lists its parameters: their names, ranges, what they show and a list's items, which a spec's
@@ -264,6 +265,64 @@ def render_through(device: str | None, parameters: dict, given: np.ndarray, rate
     return out, notes
 
 
+#: Silence before and after the input when it's warped, in seconds of the input. No marker goes
+#: with it, as a warp mode would smear one: what comes back is lined up by its content instead
+#: (`stretch_compare.py`).
+WARP_LEAD_SECONDS = 0.5
+WARP_TAIL_SECONDS = 1.0
+
+
+def render_warped(given: np.ndarray, rate: int, clip: dict, fresh: bool = False, cache: Path | None = None,
+                  quiet: bool = False) -> tuple[np.ndarray, int, dict]:
+    """`given` played as a warped clip on the source track with no device, Live's own stretch and
+    shift: `clip` is the bridge's `warp_mode`, `speed`, `transpose` and `detune`. Gives the whole
+    recording, not lined up, from before the clip started to past its end, its rate, and what's
+    known of the render. Read from the cache if it's been rendered before."""
+    cache = cache or CACHE
+    lead, tail = specs.frames_in(WARP_LEAD_SECONDS, rate), specs.frames_in(WARP_TAIL_SECONDS, rate)
+    sent = np.zeros((2, lead + given.shape[1] + tail), dtype=np.float32)
+    sent[:, lead : lead + given.shape[1]] = given[:2]
+    digest = hashlib.sha256()
+    digest.update(json.dumps({"warp": clip, "rate": rate, "protocol": 3}, sort_keys=True).encode())
+    digest.update(np.ascontiguousarray(sent).tobytes())
+    key = "warp-" + digest.hexdigest()[:24]
+    wav, notes_path = cache / f"{key}.wav", cache / f"{key}.json"
+    if wav.exists() and notes_path.exists() and not (fresh or FRESH):
+        got, samples = wavfile.read(wav)
+        return np.ascontiguousarray(samples.T, dtype=np.float32), got, json.loads(notes_path.read_text())
+    request("load", device=None)
+    cache.mkdir(parents=True, exist_ok=True)
+    played = cache / f"{key}-played.wav"
+    wavfile.write(played, rate, np.ascontiguousarray(sent.T))
+    speed = float(clip.get("speed", 1.0))
+    seconds = sent.shape[1] / rate / speed + SPARE_SECONDS
+    if not quiet:
+        print(f"Live: rendering {seconds:.1f} s warped, {json.dumps(clip)}", file=sys.stderr, flush=True)
+    answer = request("render", timeout=seconds + 90.0, path=str(played), seconds=seconds, clip=clip)
+    if "warp" not in answer:
+        raise LiveError("the bridge in Live is older than this harness and played the clip unwarped: "
+                        "run `uv run live_bridge.py reload`")
+    from pedalboard.io import AudioFile
+
+    with AudioFile(answer["recorded"]) as file:
+        got = round(file.samplerate)
+        received = file.read(file.frames)
+    if received.shape[0] == 1:
+        received = np.vstack([received, received])
+    received = np.ascontiguousarray(received[:2], dtype=np.float32)
+    notes = {
+        "clip": clip,
+        "warp": answer["warp"],
+        "lead": WARP_LEAD_SECONDS,
+        "recorded": answer["recorded"],
+        "rate": got,
+        "rendered": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+    wavfile.write(wav, got, np.ascontiguousarray(received.T))
+    notes_path.write_text(json.dumps(notes, indent=1))
+    return received, got, notes
+
+
 class LiveReference:
     """A reference that's one of Live's devices, in the place of a plugin pedalboard hosts. It
     talks to Live only when a render isn't cached."""
@@ -344,6 +403,12 @@ def main() -> None:
     commands.add_parser("introspect", help="list what Live's classes offer scripts, touching nothing in the set")
     tempo = commands.add_parser("tempo", help="load an audio file into a scratch track, read Live's warp markers, delete the track")
     tempo.add_argument("path")
+    warping = commands.add_parser("warp", help="play a file warped, Live's own stretch and shift, and save the recording")
+    warping.add_argument("path")
+    warping.add_argument("out")
+    warping.add_argument("--mode", default="Complex Pro", help="Complex Pro, Complex, Beats, Texture or Tones")
+    warping.add_argument("--speed", type=float, default=1.0)
+    warping.add_argument("--transpose", type=int, default=0)
     args = parser.parse_args()
     if args.command == "ping":
         answer = request("ping")
@@ -364,6 +429,14 @@ def main() -> None:
     elif args.command == "tempo":
         answer = request("tempo probe", path=str(Path(args.path).resolve()))
         print(json.dumps(answer, indent=1))
+    elif args.command == "warp":
+        rate, samples = wavfile.read(args.path)
+        samples = samples.astype(np.float32) / (np.iinfo(samples.dtype).max if samples.dtype.kind == "i" else 1.0)
+        given = np.vstack([samples, samples]) if samples.ndim == 1 else samples.T
+        clip = {"warp_mode": args.mode, "speed": args.speed, "transpose": args.transpose}
+        out, got, notes = render_warped(given, rate, clip, fresh=True)
+        wavfile.write(args.out, got, np.ascontiguousarray(out.T))
+        print(json.dumps(notes["warp"], indent=1))
     elif args.command == "introspect":
         for name, members in request("introspect").items():
             print(f"{name}: {', '.join(members) if isinstance(members, list) else members}")
