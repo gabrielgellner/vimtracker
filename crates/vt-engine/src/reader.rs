@@ -891,9 +891,11 @@ impl Reader {
             let frames = pool.lookahead(pitch).max(1.0);
             (self.warped_on(warp, self.place, rate * frames) - self.place).max(0.0) / frames
         });
+        // A sound from a mono file is stretched as one channel, its two being the same.
+        let mono = perc.is_some_and(PercMap::is_mono);
         let ticket = match spectral.ticket {
             Some(ticket) => ticket,
-            None => match pool.start(self, data, spectral.seed, pitch, time, lead) {
+            None => match pool.start(self, data, spectral.seed, pitch, time, lead, mono) {
                 Some(ticket) => {
                     self.spectral = Some(Spectral {
                         ticket: Some(ticket),
@@ -1682,7 +1684,12 @@ mod tests {
     fn spectrally_it_stays_bounded_and_never_allocates() {
         let data = harsh(48_000);
         let mut pool = SpectralPool::new(48_000).unwrap();
-        for mode in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot] {
+        let samples: Vec<f32> = data.frames.iter().map(|frame| frame[0]).collect();
+        let one = perc_of(&samples, 1);
+        for (mode, perc) in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot]
+            .into_iter()
+            .flat_map(|mode| [(mode, None), (mode, Some(&one))])
+        {
             for pitch in [0.5, 1.0, 1.498, 3.7] {
                 pool.keep([]);
                 let mut reader = spectral(&data, mode);
@@ -1690,7 +1697,7 @@ mod tests {
                     let mut most = 0.0_f32;
                     for _ in 0..96_000 {
                         let Some(frame) =
-                            reader.next_with((&data).into(), None, Some(&mut pool), pitch)
+                            reader.next_with((&data).into(), perc, Some(&mut pool), pitch)
                         else {
                             break;
                         };
@@ -1708,6 +1715,104 @@ mod tests {
                     "{mode:?} at {pitch}: {most}"
                 );
             }
+        }
+    }
+
+    /// A file's percussiveness and channels as a voice has them, from a sound of one channel or
+    /// two.
+    fn perc_of(samples: &[f32], channels: u16) -> PercMap {
+        let decoded = vt_model::sample::Decoded {
+            samples: samples.to_vec(),
+            channels,
+            rate: 48_000,
+        };
+        PercMap {
+            analysis: std::sync::Arc::new(vt_model::analysis::Analysis::of(
+                vt_model::bank::ContentHash(1),
+                &decoded,
+            )),
+            to_file: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_mono_file_stretches_spectrally_through_one_channel_as_two_would() {
+        // A ringing tone with a hit in it, the same in both channels, as a mono file loads.
+        let mono: Vec<f32> = (0..30_000)
+            .map(|at| {
+                let t = at as f32 / 48_000.0;
+                let hit = if at % 12_000 < 200 { 0.5 } else { 0.0 };
+                0.3 * (t * 2.0 * std::f32::consts::PI * 330.0).sin() + hit
+            })
+            .collect();
+        let data = SampleData {
+            frames: mono.iter().map(|value| [*value; 2]).collect(),
+        };
+        let one = perc_of(&mono, 1);
+        let two = perc_of(&data.frames.concat(), 2);
+        assert!(one.is_mono() && !two.is_mono());
+        let play = |perc: &PercMap| {
+            let mut pool = SpectralPool::new(48_000).unwrap();
+            let mut reader = spectral(&data, PlayMode::OneShot);
+            let mut frames = Vec::new();
+            while let Some(frame) =
+                reader.next_with((&data).into(), Some(perc), Some(&mut pool), 1.25)
+            {
+                frames.push(frame);
+                if !reader.advance(1.25) || frames.len() > 60_000 {
+                    break;
+                }
+            }
+            assert!(reader.ticket().is_some(), "it took a stretcher");
+            frames
+        };
+        let (mono_out, stereo_out) = (play(&one), play(&two));
+        assert_eq!(mono_out.len(), stereo_out.len());
+        assert!(
+            mono_out
+                .iter()
+                .all(|[left, right]| left.to_bits() == right.to_bits())
+        );
+        // The library spreads the channels' phases together, so they're near, not the same bits.
+        let power =
+            |frames: &[[f32; 2]]| frames.iter().map(|f| f64::from(f[0]).powi(2)).sum::<f64>();
+        let diff: f64 = mono_out
+            .iter()
+            .zip(&stereo_out)
+            .map(|(a, b)| f64::from(a[0] - b[0]).powi(2))
+            .sum();
+        let ratio = power(&mono_out) / power(&stereo_out);
+        assert!((0.9..1.1).contains(&ratio), "{ratio}");
+        assert!(diff < 0.05 * power(&stereo_out), "{diff}");
+    }
+
+    #[test]
+    fn mono_and_stereo_stretchers_share_the_pools_voices() {
+        let data = harsh(30_000);
+        let samples: Vec<f32> = data.frames.iter().map(|frame| frame[0]).collect();
+        let one = perc_of(&samples, 1);
+        let mut pool = SpectralPool::new(48_000).unwrap();
+        let mut held: Vec<Reader> = Vec::new();
+        while held.len() < spectral::VOICES {
+            pool.keep(
+                held.iter()
+                    .filter_map(|reader| Some((reader.ticket()?, false))),
+            );
+            let mut reader = spectral(&data, PlayMode::Loop);
+            let perc = held.len().is_multiple_of(2).then_some(&one);
+            reader.next_with((&data).into(), perc, Some(&mut pool), 1.0);
+            assert!(reader.ticket().is_some());
+            held.push(reader);
+        }
+        pool.keep(
+            held.iter()
+                .filter_map(|reader| Some((reader.ticket()?, false))),
+        );
+        assert_eq!(pool.taken(), spectral::VOICES);
+        for perc in [None, Some(&one)] {
+            let mut reader = spectral(&data, PlayMode::Loop);
+            reader.next_with((&data).into(), perc, Some(&mut pool), 1.0);
+            assert!(reader.ticket().is_none(), "the voices are all playing");
         }
     }
 

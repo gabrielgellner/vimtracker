@@ -9,8 +9,10 @@
 //! its frames on a cubic, so a note, a glide or an LFO moves every frequency by just what it
 //! asks. The library's own transpose was a few cents sharp an octave down.
 //!
-//! The stretchers are made with the engine's, off the audio thread, and kept in a pool of
-//! [`VOICES`]; a note takes one as it starts and gives it back once nothing plays it. The input
+//! The stretchers are made with the engine's, off the audio thread, and kept in a pool, [`VOICES`]
+//! of two channels and as many of one, for a sound from a mono file, which takes about 40% less
+//! work; at most [`VOICES`] play at once, of either kind. A note takes one as it starts and gives
+//! it back once nothing plays it. The input
 //! is the note's own sound read as the voice would read it, its loop, reverse and fades and all,
 //! by a copy of the voice's reader running ahead of it by the stretcher's latency, so the note's
 //! first frame is the sound's first and each frame after is on time. Where it's heard is kept to
@@ -22,8 +24,9 @@ use vt_stretch::Live;
 
 use super::Reader;
 
-/// How many voices can stretch spectrally at once. A note past them plays through the `Stretch`
-/// warp's time-domain stretcher instead, as it does through a voice with no pool.
+/// How many voices can stretch spectrally at once, of two channels and of one together. A note
+/// past them plays through the `Stretch` warp's time-domain stretcher instead, as it does through
+/// a voice with no pool.
 pub(crate) const VOICES: usize = 8;
 
 /// How many notes can start spectrally in one run, all at the same moment, each costing about a
@@ -74,6 +77,8 @@ impl std::fmt::Debug for SpectralPool {
 /// One stretcher and what feeds it.
 struct Slot {
     live: Live,
+    /// Whether it stretches one channel, for a sound from a mono file, whose two are the same.
+    mono: bool,
     /// The note it's playing, if it's taken, whether a voice still holds it, and whether that
     /// voice is fading out, so a newer note can take it.
     note: Option<u32>,
@@ -94,19 +99,19 @@ struct Slot {
     /// The frames it has made and not yet passed, and where the voice reads among them.
     made: Vec<[f32; 2]>,
     at: f64,
-    /// Its input and output, one channel each.
+    /// Its input and output, one channel each; a stretcher of one channel uses the first.
     inputs: [Vec<f32>; 2],
     outputs: [[f32; CHUNK]; 2],
 }
 
 impl SpectralPool {
-    /// A pool of [`VOICES`] stretchers at the program's rate, or none if the library failed.
-    /// It allocates.
+    /// A pool of [`VOICES`] stretchers of two channels and as many of one at the program's
+    /// rate, or none if the library failed. It allocates.
     pub(crate) fn new(rate: u32) -> Option<Self> {
         let window = (WINDOW * f64::from(rate)).round() as usize;
         let hop = (HOP * f64::from(rate)).round() as usize;
-        let slots = (0..VOICES)
-            .map(|_| Slot::new(window, hop))
+        let slots = (0..2 * VOICES)
+            .map(|at| Slot::new(window, hop, at >= VOICES))
             .collect::<Option<Vec<_>>>()?;
         Some(Self {
             slots: slots.into_boxed_slice(),
@@ -150,17 +155,26 @@ impl SpectralPool {
         self.starts = 0;
     }
 
-    /// Take a stretcher for a note: a free one, or failing that one whose voice is fading out,
-    /// the first of either, or none if all are playing or enough have started this run.
-    fn take(&mut self) -> Option<Ticket> {
+    /// Take a stretcher of one channel or two for a note: a free one while fewer than
+    /// [`VOICES`] play, or failing that one of its kind whose voice is fading out, the first of
+    /// either, or none if enough are playing or have started this run.
+    fn take(&mut self, mono: bool) -> Option<Ticket> {
         if self.starts >= STARTS_A_RUN {
             return None;
         }
-        let place = self
-            .slots
-            .iter()
-            .position(|slot| slot.note.is_none())
-            .or_else(|| self.slots.iter().position(|slot| slot.fading))?;
+        let kind = |slot: &Slot| slot.mono == mono;
+        let free = (self.taken() < VOICES)
+            .then(|| {
+                self.slots
+                    .iter()
+                    .position(|slot| kind(slot) && slot.note.is_none())
+            })
+            .flatten();
+        let place = free.or_else(|| {
+            self.slots
+                .iter()
+                .position(|slot| kind(slot) && slot.note.is_some() && slot.fading)
+        })?;
         self.notes = self.notes.wrapping_add(1);
         self.starts += 1;
         let slot = &mut self.slots[place];
@@ -180,8 +194,12 @@ impl SpectralPool {
             .filter(|slot| slot.note == Some(ticket.note))
     }
 
-    /// Take a stretcher and start it on the note `reader` plays from where it is, or none if
-    /// there's none to take.
+    /// Take a stretcher, of one channel for a sound from a mono file, and start it on the note
+    /// `reader` plays from where it is, or none if there's none to take.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a note's place, sound, seed, pitch, speed, lead and channels, read once"
+    )]
     pub(super) fn start(
         &mut self,
         reader: &Reader,
@@ -190,8 +208,9 @@ impl SpectralPool {
         pitch: f64,
         time: f64,
         lead: Option<f64>,
+        mono: bool,
     ) -> Option<Ticket> {
-        let ticket = self.take()?;
+        let ticket = self.take(mono)?;
         let slot = self.slot(ticket)?;
         if slot.start(reader, data, seed, pitch, time, lead) {
             Some(ticket)
@@ -242,14 +261,15 @@ fn plain(span: Span) -> Span {
 }
 
 impl Slot {
-    fn new(window: usize, hop: usize) -> Option<Self> {
-        let live = Live::new(2, window, hop)?;
+    fn new(window: usize, hop: usize, mono: bool) -> Option<Self> {
+        let live = Live::new(if mono { 1 } else { 2 }, window, hop)?;
         let (input, output) = live.latencies();
         // Room for the longest start, at the fastest rate, and a chunk after it.
         let room = live.seek_length(MOST_RATE as f32) + (MOST_RATE as usize + 1) * CHUNK;
         let feed = Reader::default();
         Some(Self {
             live,
+            mono,
             note: None,
             held: false,
             fading: false,
@@ -294,7 +314,11 @@ impl Slot {
         self.made.clear();
         self.at = 0.0;
         let [left, right] = &self.inputs;
-        self.live.start(seed, &[left, right])
+        if self.mono {
+            self.live.start(seed, &[left])
+        } else {
+            self.live.start(seed, &[left, right])
+        }
     }
 
     /// Read `count` frames of the sound through the feed into the inputs, silence once it's ended.
@@ -401,18 +425,26 @@ impl Slot {
         self.fed += take as f64;
         let [left, right] = &self.inputs;
         let [out_left, out_right] = &mut self.outputs;
-        if !self
-            .live
-            .process(&[left, right], &mut [out_left, out_right])
-        {
+        let processed = if self.mono {
+            self.live.process(&[left], &mut [out_left])
+        } else {
+            self.live
+                .process(&[left, right], &mut [out_left, out_right])
+        };
+        if !processed {
             return false;
         }
-        self.made.extend(
-            self.outputs[0]
-                .iter()
-                .zip(&self.outputs[1])
-                .map(|(left, right)| [*left, *right]),
-        );
+        if self.mono {
+            self.made
+                .extend(self.outputs[0].iter().map(|value| [*value; 2]));
+        } else {
+            self.made.extend(
+                self.outputs[0]
+                    .iter()
+                    .zip(&self.outputs[1])
+                    .map(|(left, right)| [*left, *right]),
+            );
+        }
         true
     }
 }

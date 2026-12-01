@@ -80,6 +80,12 @@ impl PercMap {
     pub fn values(&self, reversed: bool) -> &[u8] {
         self.analysis.perc.way(reversed)
     }
+
+    /// Whether its file has one channel, which the pool holds as two the same, so a stretcher
+    /// can work on one.
+    pub fn is_mono(&self) -> bool {
+        self.analysis.channels() == 1
+    }
 }
 
 /// A stretch of a sample and how it plays, in the pool's frames, at the program's rate.

@@ -1017,7 +1017,8 @@ backwards, as a reversed sample reads.
 
 It costs about 1.6% of a core a voice at the sample's own pitch, on the
 author's Mac, more as the note goes up, as there's that much more to stretch:
-2.4% a fifth up, 3.3% an octave up. Eight voices can stretch spectrally at once,
+2.4% a fifth up, 3.3% an octave up. A sample from a mono file is stretched as
+one channel, about 30% less work. Eight voices can stretch spectrally at once,
 and four can start at the same moment, each start working out its first windows,
 about a millisecond. A note past either plays through `Stretch` instead, its
 pitch and speed still apart; a note fading out gives its stretcher up to a newer
