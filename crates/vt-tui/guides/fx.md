@@ -476,7 +476,13 @@ condition reads it as it would. It's where held `THIN` starts, so a step's `THIN
 gives that row its own way, and on the Roto it's on the Play device's `Dice` page.
 
 `Space l` turns fill on or off, and held, it's on until you let go. The status
-line says `FILL` while it's on.
+line says `FILL` while it's on. A note entered on a row that had none while fill
+is on, typed in Insert or recorded while playing, gets a `CND FILL` with it, as
+the Hapax marks notes added while fill is held: tap `Space l`, type or record
+a fill in Insert, tap it again, and the fill plays only while fill is on. It goes in the row's first empty FX column
+without a lane; a row with a `CND` already keeps its own, and one with no column
+free gets the note alone, and the status line says so. A note typed over one
+that's there is that note changed, and stays as it was.
 
 ### Skipping steps in a pattern
 

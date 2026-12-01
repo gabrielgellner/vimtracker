@@ -17,6 +17,7 @@ mod chain;
 mod command_line;
 mod divisions;
 mod explorer;
+mod fill_notes;
 mod focus;
 mod freeze;
 mod fx_commands;

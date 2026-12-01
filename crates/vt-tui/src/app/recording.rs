@@ -16,6 +16,7 @@ use vt_model::speed::Speed;
 use vt_model::step::{FxCommand, FxSlot, Gate, GateKind, Mark, Note, Step};
 
 use crate::app::App;
+use crate::app::entry::NO_ROOM_FOR_FILL;
 use crate::app::tracks::{rotated, speeds_said};
 use crate::input::keys::Key;
 use crate::input::mode::View;
@@ -51,6 +52,8 @@ struct Take {
     velocity: u8,
     /// Whether the slide's key was down as it was played, so it's a `HLD`.
     slide: bool,
+    /// Whether fill was on as it was played, so a note new on its row is a fill (decision 503).
+    fill: bool,
     /// When its key went down, and when its row starts, in steps of its track's running count,
     /// which the engine reports, and where its track was last seen.
     pressed: f64,
@@ -161,6 +164,7 @@ impl App {
             note,
             velocity,
             slide,
+            fill: self.services.live.fill,
             pressed: now,
             starts: row.starts,
             seen: now,
@@ -491,6 +495,11 @@ impl App {
         let Some(mut step) = phrase.steps().get(take.step).cloned() else {
             return;
         };
+        // A note new on its row while fill was on is a fill. Its first write marks it, and the
+        // later ones find the note there, and the mark with it.
+        let unmarked = take.fill
+            && !matches!(step.note, Note::On(_))
+            && !step.mark_fill(|column| phrase.lane(column).is_some());
         step.note = Note::On(take.note);
         step.velocity = Some(take.velocity);
         step.nudge = recorded_nudge(take.pressed - take.starts, take.ticks, take.most);
@@ -519,6 +528,9 @@ impl App {
             step: take.step,
             value: step,
         });
+        if unmarked {
+            self.services.status = NO_ROOM_FOR_FILL.to_owned();
+        }
         if Arc::ptr_eq(&before, self.song()) {
             return;
         }
