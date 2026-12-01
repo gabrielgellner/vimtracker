@@ -185,6 +185,7 @@ one stretch to the next, `Beats` starts each marked sound on its step, and
 | `:warp take 1` | The loop's feel as played, as the groove `Custom 1` |
 | `:warp snap` | Every marker onto its nearest step |
 | `:warp clear` | Every marker taken away |
+| `:warp auto` | Its `Steps` and `Warp` guessed, as auto-warp |
 
 So a loop locks to a groove either way: `:warp groove` bends the loop to the
 track's groove, and `:warp take` gives the other tracks the loop's own feel.

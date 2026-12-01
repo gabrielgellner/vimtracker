@@ -84,12 +84,55 @@ impl Markers {
 }
 
 /// What reading a WAV's markers found: the markers, how many frames its audio is, if its `fmt `
-/// and `data` say, and each chunk skipped as malformed, said in words.
+/// and `data` say, what its ACID chunk says, and each chunk skipped as malformed, said in words.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Read {
     pub markers: Markers,
     pub frames: Option<u64>,
+    pub acid: Option<Acid>,
     pub problems: Vec<String>,
+}
+
+/// What an ACIDized WAV's `acid` chunk says of a loop, as Sony's ACID, Ableton Live, FL Studio
+/// and most sample packs write it: whether it's a one-shot, and for a loop how many beats it
+/// lasts in its meter and its tempo. The layout is libsndfile's: its flags (one-shot is `0x01`),
+/// root note, two numbers it leaves unknown, beats, the meter's denominator and numerator, and
+/// the tempo as a float, 24 bytes, little-endian.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Acid {
+    pub one_shot: bool,
+    /// How many of the song's steps it lasts, a beat being four of a quarter note's, if the
+    /// chunk gives beats in a meter whose note is a half to a sixteenth.
+    pub steps: Option<u32>,
+    /// Its tempo, in thousandths of a BPM, if it's one a song can have.
+    pub millibpm: Option<u32>,
+}
+
+/// An `acid` chunk's body, read, or none if it's too short.
+fn acid(body: &[u8]) -> Option<Acid> {
+    if body.len() < 24 {
+        return None;
+    }
+    let flags = le32(&body[0..4]);
+    let beats = le32(&body[12..16]);
+    let denominator = u32::from(le16(&body[16..18]));
+    let tempo = f32::from_le_bytes([body[20], body[21], body[22], body[23]]);
+    let steps = (beats > 0 && matches!(denominator, 2 | 4 | 8 | 16))
+        .then(|| beats * 16 / denominator)
+        .filter(|steps| *steps > 0);
+    let millibpm = Some(f64::from(tempo) * 1000.0)
+        .filter(|millibpm| millibpm.is_finite())
+        .map(f64::round)
+        .filter(|millibpm| {
+            (f64::from(crate::constants::MIN_MILLIBPM)..=f64::from(crate::constants::MAX_MILLIBPM))
+                .contains(millibpm)
+        })
+        .map(|millibpm| millibpm as u32);
+    Some(Acid {
+        one_shot: flags & 1 != 0,
+        steps,
+        millibpm,
+    })
 }
 
 /// One chunk: its id and what's in it, cut short if the file is.
@@ -183,6 +226,10 @@ pub(crate) fn read(bytes: &[u8]) -> Read {
             },
             b"inst" if chunk.body.len() < 7 => read.problems.push(skipped("is cut short")),
             b"inst" => inst_root = Some(chunk.body[0]).filter(|note| *note < 128),
+            b"acid" => match acid(chunk.body) {
+                Some(found) => read.acid = Some(found),
+                None => read.problems.push(skipped("is cut short")),
+            },
             _ => {}
         }
     }
@@ -452,6 +499,44 @@ mod tests {
         assert_eq!(read.frames, Some(10), "the audio is still there");
         assert_eq!(read.markers.root, None);
         assert!(read.problems[0].contains("`smpl` chunk is cut short"));
+    }
+
+    /// An `acid` chunk as ACID writes one.
+    fn acid_chunk(flags: u32, beats: u32, denominator: u16, tempo: f32) -> Vec<u8> {
+        let mut body = flags.to_le_bytes().to_vec();
+        body.extend_from_slice(&60_u16.to_le_bytes());
+        body.extend_from_slice(&0x8000_u16.to_le_bytes());
+        body.extend_from_slice(&0_f32.to_le_bytes());
+        body.extend_from_slice(&beats.to_le_bytes());
+        body.extend_from_slice(&denominator.to_le_bytes());
+        body.extend_from_slice(&4_u16.to_le_bytes());
+        body.extend_from_slice(&tempo.to_le_bytes());
+        body
+    }
+
+    #[test]
+    fn an_acid_chunk_says_a_loops_beats_and_tempo_or_that_its_a_one_shot() {
+        let file = wav(4, &[(b"acid", acid_chunk(0x04, 8, 4, 125.0))]);
+        let found = read(&file).acid.unwrap();
+        assert_eq!(
+            found,
+            Acid {
+                one_shot: false,
+                steps: Some(32),
+                millibpm: Some(125_000)
+            }
+        );
+        let eighths = read(&wav(4, &[(b"acid", acid_chunk(0, 12, 8, 97.5))]))
+            .acid
+            .unwrap();
+        assert_eq!(eighths.steps, Some(24));
+        assert_eq!(eighths.millibpm, Some(97_500));
+        let shot = read(&wav(4, &[(b"acid", acid_chunk(0x01, 0, 0, 0.0))]))
+            .acid
+            .unwrap();
+        assert!(shot.one_shot && shot.steps.is_none() && shot.millibpm.is_none());
+        let short = read(&wav(4, &[(b"acid", vec![0; 10])]));
+        assert!(short.acid.is_none() && short.problems.len() == 1);
     }
 
     #[test]

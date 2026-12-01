@@ -771,6 +771,28 @@ A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
 next note rather than part way through.
 
+### Auto-warp
+
+A loop joining the bank that doesn't say how long it is is auto-warped, as
+Ableton's Auto-Warp does: its `Steps` and `Warp` are guessed, and come in as an
+undo step of their own after the file, so `u` straight after leaves them out. A
+file is a loop if a folder of its is named for loops, its name has `loop` or a
+tempo, as `Break 125 bpm.wav`, or its chunks give a tempo or a length; an ACID
+chunk saying it's a one-shot leaves it alone, as does a file nothing says is a
+loop.
+
+| From | Guesses |
+|---|---|
+| A tempo, from an `.ot`, an ACID chunk or its name | Its steps at that tempo, if whole beats |
+| Its sounds alone | The beats, a power of two, at 60 to 200 BPM whose steps hold its sounds, nearest the song's |
+| How its sounds fall away | `Beats` for hits that ring out, `Spectral` for held sounds |
+
+`auto_warp: false` in `settings.ron` turns it off. `:warp auto` does it on
+asking, to the track's sample whenever it's in the bank: its `Steps` if it
+doesn't say them, and its warp whatever it is. An entry already in the bank is
+never changed by itself. Auto-warp puts no markers; `g W` does, on the sample
+page.
+
 ## The bank
 
 The samples a project plays are its bank, numbered `01` to `FF`. A file joins it when
@@ -864,6 +886,8 @@ bank:
   loop, gain and slices in place of the WAV's. Slices with ends of their own play to
   the next one's start.
 - **The tempo** an `.ot` gives is kept for `Tempo` and `:bpm sample`: see **Loop to tempo**.
+- **An ACID chunk,** as ACID, Live and most sample packs write into a loop, gives
+  its length in beats, kept as its `Steps`, and its tempo where no `.ot` does.
 - **The root note** of a WAV's sampler or instrument chunk is kept for later.
 
 They come in as an undo step of their own, and the status line names them, so `u`

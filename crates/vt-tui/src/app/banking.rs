@@ -19,10 +19,13 @@ use vt_model::selection::Field;
 use vt_model::settings::SettingId;
 use vt_model::song::{Role, Song, TrackKind};
 use vt_model::step::{FxCommand, FxSlot, Mark};
+use vt_model::tag;
 
 use crate::app::App;
 use crate::overlays::command::parse::Line;
 use crate::overlays::picker::{Item, KitChoice, Pick, Picker};
+use crate::pages::sample::warping::auto_warped;
+
 use crate::services::banking::{FULL, Seed, group_name, sample_text};
 
 /// Words with their first letter a capital, to start a sentence.
@@ -85,6 +88,16 @@ fn kit_seeds_said(from_files: usize, from_defaults: usize) -> String {
         .flatten()
         .collect::<Vec<_>>()
         .join(" and ")
+}
+
+/// Whether a file joining the bank is a loop to auto-warp: its folders or name say so, or its
+/// name or chunks give a tempo or length, and no ACID chunk says it's a one-shot.
+fn looks_like_a_loop(file: &Path, seed: &seeding::FileSeed) -> bool {
+    !seed.one_shot
+        && (tag::loop_by_name(file) == Some(true)
+            || tag::tempo_by_name(file).is_some()
+            || seed.millibpm.is_some()
+            || seed.steps.is_some())
 }
 
 impl App {
@@ -196,10 +209,52 @@ impl App {
                 from_file.apply(&mut seeded.edit);
                 (seeded, from_file.describe())
             });
+            if self.services.settings.auto_warp && looks_like_a_loop(file, &from_file) {
+                let seeded = banked.seeded.take();
+                banked.seeded = self.auto_warp(seeded, &entry, &resolved, hash, pool);
+            }
             banked.problems.extend(from_file.problems);
         }
         bank.set(number, Some(entry));
         Ok(banked)
+    }
+
+    /// A new loop's entry auto-warped, on top of what its file seeds, if anything, with what both
+    /// give in words: its file analysed here if the pool hasn't its analysis yet, kept in the
+    /// cache for the analyst to find. What its file seeds stands, and is all there is if its
+    /// file can't be analysed.
+    fn auto_warp(
+        &self,
+        seeded: Option<(BankEntry, String)>,
+        entry: &BankEntry,
+        resolved: &Path,
+        hash: ContentHash,
+        pool: &mut SamplePool,
+    ) -> Option<(BankEntry, String)> {
+        let analysis = match pool.analysis(hash) {
+            Some(analysis) => Arc::clone(analysis),
+            None => {
+                let cache = self.services.analyst.cache();
+                let Ok((analysis, _)) = vt_model::analysis::analyse(resolved, hash, cache) else {
+                    return seeded;
+                };
+                let analysis = Arc::new(analysis);
+                if analysis.hash == hash {
+                    pool.insert_analysis(Arc::clone(&analysis));
+                }
+                analysis
+            }
+        };
+        let base = seeded.as_ref().map_or(entry, |(seeded, _)| seeded);
+        let millibpm = self.song().millibpm;
+        let Some((warped, said)) = auto_warped(base, &analysis, millibpm, false) else {
+            return seeded;
+        };
+        let said = match seeded {
+            Some((_, from_file)) => format!("{from_file}, and {said} by auto-warp"),
+            None => format!("{said}, by auto-warp"),
+        };
+        Some((warped, said))
     }
 
     /// A kit's edit of a sound made to play its files as the song keeps them: the sound's own

@@ -20,9 +20,13 @@ use crate::step::Note;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FileSeed {
     pub points: Points,
-    /// For the entry's hints: the root note, as a MIDI note, and the tempo in thousandths of a BPM.
+    /// For the entry's hints: the root note, as a MIDI note, the tempo in thousandths of a BPM,
+    /// and how many steps it lasts, as an ACID chunk says.
     pub root: Option<u8>,
     pub millibpm: Option<u32>,
+    pub steps: Option<u32>,
+    /// Whether an ACID chunk says it's a one-shot, so it's no loop to warp.
+    pub one_shot: bool,
     /// In decibels, an `.ot`'s, if it isn't 0.
     pub gain_db: Option<f32>,
     /// Where the points came from, as `"its markers"` or `"kick.ot"`, in words for the status line.
@@ -37,6 +41,7 @@ impl FileSeed {
         self.points.is_whole()
             && self.root.is_none()
             && self.millibpm.is_none()
+            && self.steps.is_none()
             && self.gain_db.is_none()
     }
 
@@ -45,6 +50,9 @@ impl FileSeed {
         edit.points = self.points.clone();
         edit.hints.root = self.root;
         edit.hints.millibpm = self.millibpm;
+        if self.steps.is_some() {
+            edit.hints.set_length_steps(self.steps);
+        }
         if let Some(gain) = self.gain_db {
             edit.play.gain_db = gain;
         }
@@ -83,10 +91,24 @@ impl FileSeed {
         if let Some(root) = self.root {
             what.push(format!("its root {}", Note::On(root)));
         }
+        if let Some(steps) = self.steps {
+            what.push(steps_words(steps));
+        }
         if let Some(tempo) = self.millibpm {
             what.push(format!("{} BPM", f64::from(tempo) / 1000.0));
         }
         what
+    }
+}
+
+/// A length in steps in words, as `2 bars` or `6 steps`.
+pub fn steps_words(steps: u32) -> String {
+    let bar = crate::constants::BAR_STEPS as u32;
+    match steps {
+        1 => "1 step".to_owned(),
+        _ if steps == bar => "1 bar".to_owned(),
+        _ if steps.is_multiple_of(bar) => format!("{} bars", steps / bar),
+        _ => format!("{steps} steps"),
     }
 }
 
@@ -110,6 +132,8 @@ fn edit_seed(edit: &SampleEdit) -> FileSeed {
         points: edit.points.clone(),
         root: edit.hints.root,
         millibpm: edit.hints.millibpm,
+        steps: edit.hints.length_steps(),
+        one_shot: false,
         gain_db: Some(edit.play.gain_db).filter(|gain| *gain != 0.0),
         from: Vec::new(),
         problems: Vec::new(),
@@ -171,6 +195,15 @@ pub fn seed(file: &Path, bytes: &[u8], frames: u64) -> FileSeed {
     let from_ot = !seed.from.is_empty();
     if seed.root.is_some() || (!from_ot && !seed.points.is_whole()) {
         seed.from.push("its markers".to_owned());
+    }
+    // An ACID chunk says how long a loop is, and its tempo where an `.ot` doesn't.
+    if let Some(acid) = wav.acid {
+        seed.one_shot = acid.one_shot;
+        if !acid.one_shot && (acid.steps.is_some() || acid.millibpm.is_some()) {
+            seed.steps = acid.steps;
+            seed.millibpm = seed.millibpm.or(acid.millibpm);
+            seed.from.push("its ACID chunk".to_owned());
+        }
     }
     seed
 }
