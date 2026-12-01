@@ -3403,6 +3403,7 @@ fn looper() -> Song {
     track.machine = Machine::Looper;
     track.loop_length = Some(LOOP_STEPS as u16);
     track.looped = Some(vt_model::looper::Loop {
+        rate: RATE,
         frames,
         steps: LOOP_STEPS as u32,
         layers: vec![
@@ -3537,8 +3538,8 @@ fn live_beats(name: &str, beats: usize) -> Option<Vec<f32>> {
     )
 }
 
-/// `LPR 03` plays the loop from row 00, as an opened song's Looper is stopped, and `LPR 00` on
-/// row 38 stops it for the last two beats, till row 00 plays it again.
+/// The loop plays from row 00 as the song starts, and `LPR 00` on row 38 stops it for the last
+/// two beats, till row 00's `LPR 03` plays it again.
 #[test]
 fn the_looper_plays_from_row_00_and_stops_for_the_last_two_beats() {
     let Some(beats) = live_beats("looper", 18) else {

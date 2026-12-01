@@ -345,6 +345,7 @@ fn opening_lazily_opens_a_loopers_layers() {
     let mut song = Song::new(1);
     song.tracks[0].machine = Machine::Looper;
     song.tracks[0].looped = Some(Looped {
+        rate: 48_000,
         frames: 90,
         steps: 1,
         layers: vec![Layer {

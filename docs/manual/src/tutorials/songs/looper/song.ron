@@ -35,6 +35,7 @@
             pitch: 128,
             loop_length: Some(32),
             looped: Some((
+                rate: 48000,
                 frames: 225882,
                 steps: 32,
                 layers: [

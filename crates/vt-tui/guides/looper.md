@@ -69,7 +69,9 @@ The Looper meets the song's transport. Starting the song plays the loop from
 its top on the song's first step, and stopping it lets go of what records: a
 `Free` loop closes where it is, a set length's first pass is dropped, an
 overdub keeps its layer, and the loop falls silent, to play again as the song
-starts. The loop belongs to the track rather than a phrase, so it plays on
+starts. A song you open with a loop plays it as it starts, as one you recorded
+does; a loop you or an `LPR 00` stopped stays stopped until something plays it.
+The loop belongs to the track rather than a phrase, so it plays on
 through chains, sections and launches, and a step's `LPR` tells it what to do
 from the sequencer.
 
@@ -98,5 +100,6 @@ freeze it. `:looper clear` takes the loop away, as an undo step.
 
 A loop you haven't kept is still saved with the song: each layer is a file in
 the project's `samples/` from the moment it's done, as a 32-bit float WAV, and
-the song names them. A file written this session that the saved song doesn't
+the song names them. Opened with the audio at another rate, the loop keeps its
+length and its pitch, as a sample does. A file written this session that the saved song doesn't
 play is removed on quitting, as a recording is.

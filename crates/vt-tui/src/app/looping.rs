@@ -42,8 +42,14 @@ fn track_name(song: &Song, track: usize) -> String {
     }
 }
 
-/// Every frame of a loop's layers, as the pool holds them, those it doesn't as silence.
-fn layer_frames<'a>(looped: &Loop, pool: &'a SamplePool) -> Vec<(LayerShape, Frames<'a>)> {
+/// Every frame of a loop's layers, as the pool holds them at the program's rate, those it doesn't
+/// as silence, each shape counted at that rate as the engine counts it.
+fn layer_frames<'a>(
+    looped: &Loop,
+    pool: &'a SamplePool,
+    rate: u32,
+) -> Vec<(LayerShape, Frames<'a>)> {
+    let recount = looped.recount(rate);
     looped
         .layers
         .iter()
@@ -52,9 +58,14 @@ fn layer_frames<'a>(looped: &Loop, pool: &'a SamplePool) -> Vec<(LayerShape, Fra
                 .id_of(&layer.source.path)
                 .and_then(|id| pool.frames(id))
                 .unwrap_or(Frames::Loaded(&[]));
-            (layer.shape, frames)
+            (recount.shape(layer.shape), frames)
         })
         .collect()
+}
+
+/// A loop's length counted at a rate, as the engine plays it.
+fn frames_at(looped: &Loop, rate: u32) -> u64 {
+    looped.recount(rate).frame(looped.frames)
 }
 
 impl App {
@@ -176,8 +187,11 @@ impl App {
             return;
         };
         let pool = Arc::clone(&self.services.samples);
-        let layers = layer_frames(&looped, &pool);
-        let frames = render_cycle(&layers, 0..layers.len(), looped.frames);
+        let rate = self.services.rate;
+        let layers = layer_frames(&looped, &pool, rate);
+        let recount = looped.recount(rate);
+        let length = frames_at(&looped, rate);
+        let frames = render_cycle(&layers, 0..layers.len(), length, recount.tail());
         drop(layers);
         // Written as `:resample` writes, a new file named by its hash, never over another.
         let entry_name = format!("loop {}", track_name(self.song(), track));
@@ -199,7 +213,7 @@ impl App {
             number,
             entry: Some(entry),
         });
-        let seconds = looped.frames as f64 / f64::from(self.services.rate);
+        let seconds = length as f64 / f64::from(rate);
         self.services.status = format!(
             "Kept Looper {name}'s loop as {number:02X}, {seconds:.2} s over {} steps. SMP {number:02X} plays it",
             looped.steps
@@ -299,7 +313,7 @@ impl App {
                 .tracks
                 .get(supplied.track)
                 .and_then(|track| track.looped.as_ref())
-                .map_or(0, |looped| looped.frames);
+                .map_or(0, |looped| frames_at(looped, self.services.rate));
             supplied
                 .blank
                 .take
@@ -340,7 +354,7 @@ impl App {
         let length = self.song().tracks[track]
             .looped
             .as_ref()
-            .map_or(0, |looped| looped.frames);
+            .map_or(0, |looped| frames_at(looped, self.services.rate));
         let take = Growing::new(rate * MOST_SECONDS + length);
         take.make_room(rate * AHEAD_SECONDS + length + LOOP_FADE);
         let take = Arc::new(take);
@@ -416,6 +430,7 @@ impl App {
         };
         let looped = match new_loop {
             Some(new_loop) => Some(Loop {
+                rate: new_loop.rate,
                 frames: new_loop.frames,
                 steps: new_loop.steps,
                 layers: vec![layer],
@@ -426,7 +441,12 @@ impl App {
                 .get(track)
                 .and_then(|found| found.looped.clone())
                 .map(|mut looped| {
-                    looped.layers.push(layer);
+                    // Recorded at the program's rate, its shape is counted at the loop's.
+                    let recount = looped.recount(self.services.rate).back();
+                    looped.layers.push(Layer {
+                        shape: recount.shape(layer.shape),
+                        ..layer
+                    });
                     looped
                 }),
         };
@@ -463,8 +483,10 @@ impl App {
     /// put it in their place.
     fn merge_oldest(&mut self, looped: &mut Loop) {
         let pool = Arc::clone(&self.services.samples);
-        let layers = layer_frames(looped, &pool);
-        let frames = render_cycle(&layers, 0..2, looped.frames);
+        let rate = self.services.rate;
+        let layers = layer_frames(looped, &pool, rate);
+        let tail = looped.recount(rate).tail();
+        let frames = render_cycle(&layers, 0..2, frames_at(looped, rate), tail);
         drop(layers);
         // A new file named by its hash, never over another, as `:resample` writes.
         let source =
@@ -480,6 +502,8 @@ impl App {
                     return;
                 }
             };
+        // Written at the program's rate, the pool converting it as it does every layer, but
+        // counted at the loop's, as its other layers are.
         let merged = Layer {
             source,
             shape: whole(looped.frames),

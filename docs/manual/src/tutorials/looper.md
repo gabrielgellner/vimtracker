@@ -47,8 +47,8 @@ The song keeps both layers as the Looper wrote them, the first over the whole lo
 second over its second bar. [`song.ron`](songs/looper/song.ron) names Live's two files where a
 loop of yours would name the files the Looper wrote into the project's `samples/`.
 
-**How the song plays it.** A song opens with its Looper stopped, so the Looper's own phrase
-starts it. It's 64 rows, two passes of the loop:
+**How the song plays it.** Starting the song plays the loop from its top, and the Looper's own
+phrase keeps it to the bars. It's 64 rows, two passes of the loop:
 
 ```text
 00 --- --     ···· ··  LPR 03        plays the loop from its top

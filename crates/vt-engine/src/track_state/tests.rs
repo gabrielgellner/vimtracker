@@ -11,7 +11,7 @@ use super::*;
 
 #[test]
 fn a_value_for_a_voice_not_playing_waits_for_it() {
-    let mut state = TrackState::new(0, 0);
+    let mut state = TrackState::new(0, 0, 48_000);
     let on = |voice| Track {
         machine: Machine::Plaits(voice),
         ..Track::default()
@@ -44,7 +44,7 @@ fn a_tracks_own_fine_part_is_in_its_base() {
 
 #[test]
 fn a_values_fine_part_is_heard_between_its_coarse_steps() {
-    let mut state = TrackState::new(0, 0);
+    let mut state = TrackState::new(0, 0, 48_000);
     state.load(&Track::default());
     state.set_value(SettingId::CUT, 0x4080, Mark::Lock);
     assert_eq!(state.cutoff.target, 64.5 / 255.0);
@@ -59,7 +59,7 @@ fn a_values_fine_part_is_heard_between_its_coarse_steps() {
 #[test]
 fn a_value_for_an_effect_not_in_its_slot_waits_for_it() {
     use vt_model::insert::Insert;
-    let mut state = TrackState::new(0, 0);
+    let mut state = TrackState::new(0, 0, 48_000);
     let mut track = Track::default();
     track.inserts[1] = Insert::ALL[3];
     state.load(&track);
@@ -76,7 +76,7 @@ fn a_value_for_an_effect_not_in_its_slot_waits_for_it() {
 
 /// A track's state with its values from a track, as playing from the top leaves them.
 fn from_the_top(track: &Track) -> TrackState {
-    let mut state = TrackState::new(0, 0);
+    let mut state = TrackState::new(0, 0, 48_000);
     state.reset_held(0, 0, track, 0);
     state
 }
