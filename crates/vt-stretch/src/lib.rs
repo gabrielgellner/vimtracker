@@ -7,6 +7,13 @@
 //! A sound is stretched whole, as the library's `exact` does it: the input's start is sought so
 //! the output starts on it, the rest processed a chunk at a time, so a render can be cancelled
 //! between chunks, and the last of it flushed, so the output is exactly as long as asked.
+//!
+//! A shift is a stretch and a resample (decision 508): the sound stretched at its own pitch to as
+//! many times as long as the shift multiplies its pitch, then played back at its own length through
+//! `rubato`'s sinc resampler, so its pitch moves by exactly that and the stretcher never transposes,
+//! as varispeed does it. Signalsmith's own transpose, which moves spectral peaks within each window,
+//! measured a cent or two sharp and further from varispeed, and with its formant compensation,
+//! which round 1 rated, it was heard flanging.
 
 #![warn(unreachable_pub)]
 
@@ -25,8 +32,7 @@ unsafe extern "C" {
     fn vt_stretch_new(channels: c_int, block: c_int, interval: c_int, seed: u64) -> *mut Raw;
     fn vt_stretch_free(stretch: *mut Raw);
     fn vt_stretch_output_seek_length(stretch: *const Raw, playback_rate: f32) -> c_int;
-    fn vt_stretch_set_transpose(stretch: *mut Raw, factor: f32);
-    fn vt_stretch_set_formant(stretch: *mut Raw, factor: f32, compensate_pitch: c_int, base: f32);
+    fn vt_stretch_set_formant_factor(stretch: *mut Raw, factor: f32);
     fn vt_stretch_output_seek(stretch: *mut Raw, inputs: *const *const f32, length: c_int)
     -> c_int;
     fn vt_stretch_process(
@@ -53,11 +59,6 @@ pub struct Options {
     /// How far each window moves on from the last, in frames: less is more windows over each
     /// stretch of sound, smoother and slower.
     pub interval: usize,
-    /// What it multiplies every frequency by: 2 is an octave up.
-    pub transpose: f32,
-    /// Whether the formants, a voice's character, stay where they were as the pitch moves, rather
-    /// than moving with it.
-    pub keep_formants: bool,
     /// What its random numbers are drawn from, which it uses only when stretching to more than
     /// twice as long.
     pub seed: u64,
@@ -78,12 +79,84 @@ fn int(length: usize) -> Option<c_int> {
     c_int::try_from(length).ok()
 }
 
-/// A stereo sound stretched or squeezed to `length` frames, its pitch multiplied by
-/// `options.transpose`, or none if it was cancelled on the way or the library failed. A sound too
-/// short for the library's windows is padded with silence for it, and the padding cut after.
+/// A stereo sound stretched or squeezed to `length` frames at the same pitch, or none if it was
+/// cancelled on the way or the library failed. A sound too short for the library's windows is
+/// padded with silence for it, and the padding cut after.
 pub fn stretch(
     input: &[[f32; 2]],
     length: usize,
+    options: &Options,
+    cancel: &AtomicBool,
+) -> Option<Vec<[f32; 2]>> {
+    stretch_with_formants(input, length, 1.0, options, cancel)
+}
+
+/// A stereo sound's pitch multiplied by `transpose`, 2 being an octave up, at the same length, its
+/// formants, a voice's character, kept where they were if `keep_formants` or moved with the pitch
+/// if not, or none if it was cancelled on the way or the library failed. It's stretched to
+/// `transpose` times as long at its own pitch, its formants moved the other way if they're kept,
+/// then resampled back to its length, which moves every frequency, formants too, by `transpose`.
+pub fn shift(
+    input: &[[f32; 2]],
+    transpose: f64,
+    keep_formants: bool,
+    options: &Options,
+    cancel: &AtomicBool,
+) -> Option<Vec<[f32; 2]>> {
+    if input.is_empty() {
+        return Some(Vec::new());
+    }
+    let long = ((input.len() as f64 * transpose).round() as usize).max(1);
+    let formants = if keep_formants {
+        (1.0 / transpose) as f32
+    } else {
+        1.0
+    };
+    let stretched = stretch_with_formants(input, long, formants, options, cancel)?;
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    resample(&stretched, input.len())
+}
+
+/// The frames resampled to `length` frames, as though played back that much faster or slower, by
+/// `rubato`'s windowed sinc: 256 taps under a Blackman-Harris window, its cutoff the highest that
+/// keeps aliasing under the window's sidelobes, lowered below the output's Nyquist when it's
+/// shorter. None if `rubato` refuses, which it does only for a ratio out of its range.
+fn resample(input: &[[f32; 2]], length: usize) -> Option<Vec<[f32; 2]>> {
+    use rubato::audioadapter_buffers::direct::InterleavedSlice;
+    use rubato::{
+        Async, FixedAsync, Resampler, SincInterpolationParameters, SincInterpolationType,
+        WindowFunction,
+    };
+    if input.is_empty() || length == 0 {
+        return Some(vec![[0.0; 2]; length]);
+    }
+    let ratio = length as f64 / input.len() as f64;
+    let parameters = SincInterpolationParameters::new(256, WindowFunction::BlackmanHarris2)
+        .oversampling_factor(256)
+        .interpolation(SincInterpolationType::Cubic);
+    let mut resampler =
+        Async::<f32>::new_sinc(ratio, 1.0, &parameters, 1024, 2, FixedAsync::Input).ok()?;
+    let frames = input.len();
+    let needed = resampler.process_all_needed_output_len(frames);
+    let mut output = vec![0.0; needed * 2];
+    let source = InterleavedSlice::new(input.as_flattened(), 2, frames).ok()?;
+    let mut target = InterleavedSlice::new_mut(&mut output, 2, needed).ok()?;
+    let (_, written) = resampler
+        .process_all_into_buffer(&source, &mut target, frames, None)
+        .ok()?;
+    output.truncate(written * 2);
+    let mut out = output.as_chunks::<2>().0.to_vec();
+    out.resize(length, [0.0; 2]);
+    Some(out)
+}
+
+/// A stretch with the formants moved by `formants`, 1 leaving them where they were.
+fn stretch_with_formants(
+    input: &[[f32; 2]],
+    length: usize,
+    formants: f32,
     options: &Options,
     cancel: &AtomicBool,
 ) -> Option<Vec<[f32; 2]>> {
@@ -108,11 +181,7 @@ pub fn stretch(
     let stretcher = Stretcher(raw);
     // SAFETY: as above.
     unsafe {
-        vt_stretch_set_transpose(stretcher.0, options.transpose);
-        if options.keep_formants {
-            // 0 has the library guess each sound's fundamental for itself.
-            vt_stretch_set_formant(stretcher.0, 1.0, 1, 0.0);
-        }
+        vt_stretch_set_formant_factor(stretcher.0, formants);
     }
     // How much faster than it was the sound plays.
     let rate = input.len() as f64 / length as f64;
@@ -200,8 +269,6 @@ mod tests {
         Options {
             block: 5760,
             interval: 1440,
-            transpose: 1.0,
-            keep_formants: false,
             seed: 7,
         }
     }
@@ -242,21 +309,80 @@ mod tests {
         assert!((0.3..0.7).contains(&peak), "kept its level: {peak}");
     }
 
-    #[test]
-    fn a_shift_keeps_the_length_and_moves_the_pitch() {
-        let never = AtomicBool::new(false);
-        let dry = sine(48_000, 440.0);
-        let up = Options {
-            transpose: 2.0,
-            ..options()
+    fn bits(frames: &[[f32; 2]]) -> Vec<u32> {
+        frames
+            .iter()
+            .flatten()
+            .map(|value| value.to_bits())
+            .collect()
+    }
+
+    /// Where a sound's spectrum peaks within a semitone of `near`, over its middle half under a
+    /// Hann window, searched in steps of a tenth of a cent: a tone's pitch, whatever else is
+    /// further from it.
+    fn peak_frequency(frames: &[[f32; 2]], near: f64) -> f64 {
+        let middle = &frames[frames.len() / 4..frames.len() * 3 / 4];
+        let count = middle.len() as f64;
+        let power = |hz: f64| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (at, frame) in middle.iter().enumerate() {
+                let window = 0.5 - 0.5 * (std::f64::consts::TAU * at as f64 / count).cos();
+                let phase = std::f64::consts::TAU * hz * at as f64 / 48_000.0;
+                re += f64::from(frame[0]) * window * phase.cos();
+                im += f64::from(frame[0]) * window * phase.sin();
+            }
+            re * re + im * im
         };
-        let out = stretch(&dry, 48_000, &up, &never).unwrap();
-        assert_eq!(out.len(), 48_000);
-        let (dry_rises, out_rises) = (rises(&dry), rises(&out));
-        assert!(
-            out_rises.abs_diff(dry_rises * 2) < 20,
-            "{dry_rises} then {out_rises}"
-        );
+        let best = |from: f64, step: f64, steps: i32| {
+            (-steps..=steps)
+                .map(|at| from + f64::from(at) * step)
+                .max_by(|a, b| {
+                    power(near * 2_f64.powf(a / 1200.0))
+                        .total_cmp(&power(near * 2_f64.powf(b / 1200.0)))
+                })
+                .unwrap()
+        };
+        let coarse = best(0.0, 5.0, 20);
+        near * 2_f64.powf(best(coarse, 0.1, 50) / 1200.0)
+    }
+
+    #[test]
+    fn a_shift_keeps_the_length_and_level_and_moves_the_pitch_by_what_it_asks() {
+        let never = AtomicBool::new(false);
+        let dry = sine(96_000, 440.0);
+        for cents in [-2400.0, -1200.0, -500.0, 700.0, 710.0, 1200.0, 2400.0] {
+            let transpose = 2_f64.powf(cents / 1200.0);
+            let out = shift(&dry, transpose, false, &options(), &never).unwrap();
+            assert_eq!(out.len(), dry.len());
+            let expected = 440.0 * transpose;
+            let error = 1200.0 * (peak_frequency(&out, expected) / expected).log2();
+            // Past an octave up the stretch is to more than twice as long, where the stretcher
+            // spreads its phases at random, and the pitch wanders a little about where it was.
+            let within = if cents > 1200.0 { 2.0 } else { 0.5 };
+            assert!(error.abs() < within, "{cents} cents: {error:+.3} cents off");
+            let peak = out[30_000..70_000]
+                .iter()
+                .map(|frame| frame[0].abs())
+                .fold(0.0, f32::max);
+            assert!(
+                (0.45..0.55).contains(&peak),
+                "{cents} cents kept its level: {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_shift_keeping_the_formants_moves_the_pitch_to_within_a_cent() {
+        let never = AtomicBool::new(false);
+        let dry = sine(96_000, 440.0);
+        for cents in [-1200.0, -500.0, 700.0, 710.0, 1200.0] {
+            let transpose = 2_f64.powf(cents / 1200.0);
+            let out = shift(&dry, transpose, true, &options(), &never).unwrap();
+            assert_eq!(out.len(), dry.len());
+            let expected = 440.0 * transpose;
+            let error = 1200.0 * (peak_frequency(&out, expected) / expected).log2();
+            assert!(error.abs() < 1.0, "{cents} cents: {error:+.3} cents off");
+        }
     }
 
     #[test]
@@ -265,14 +391,33 @@ mod tests {
         let dry = sine(20_000, 300.0);
         let once = stretch(&dry, 70_000, &options(), &never).unwrap();
         let again = stretch(&dry, 70_000, &options(), &never).unwrap();
-        let bits = |frames: &[[f32; 2]]| -> Vec<u32> {
-            frames
-                .iter()
-                .flatten()
-                .map(|value| value.to_bits())
-                .collect()
-        };
         assert_eq!(bits(&once), bits(&again));
+    }
+
+    #[test]
+    fn the_same_shift_gives_the_same_bits() {
+        let never = AtomicBool::new(false);
+        let dry = sine(30_000, 300.0);
+        for (transpose, keep_formants) in [(0.75, false), (1.5, true), (2.5, false)] {
+            let once = shift(&dry, transpose, keep_formants, &options(), &never).unwrap();
+            let again = shift(&dry, transpose, keep_formants, &options(), &never).unwrap();
+            assert_eq!(bits(&once), bits(&again), "{transpose}");
+        }
+    }
+
+    #[test]
+    fn a_shift_of_a_sound_shorter_than_the_window_keeps_its_length() {
+        let never = AtomicBool::new(false);
+        for frames in [1, 2, 100, 5_000] {
+            let out = shift(&sine(frames, 440.0), 1.5, true, &options(), &never).unwrap();
+            assert_eq!(out.len(), frames);
+            assert!(out.iter().flatten().all(|value| value.is_finite()));
+        }
+        assert!(
+            shift(&[], 1.5, false, &options(), &never)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -293,5 +438,6 @@ mod tests {
     fn a_cancelled_stretch_gives_nothing() {
         let cancel = AtomicBool::new(true);
         assert!(stretch(&sine(48_000, 440.0), 48_000, &options(), &cancel).is_none());
+        assert!(shift(&sine(48_000, 440.0), 1.5, false, &options(), &cancel).is_none());
     }
 }

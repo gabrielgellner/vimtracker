@@ -961,7 +961,12 @@ rendering. They're never saved with the song.
 
 A stretch plays the sample faster or slower at the same pitch, and a shift moves
 its pitch at the same length, both with Signalsmith Stretch, a spectral
-stretcher good on chords, pads and voices, as Ableton's Complex is. Like a
+stretcher good on chords, pads and voices, as Ableton's Complex is. A shift
+stretches the sound at its own pitch, then plays it back faster or slower to its
+own length, as a tape at another speed would, so it lands exactly on the pitch
+asked, and its formants, a voice's character, move with it as a tape's do;
+`formant` keeps them where they were, a voice shifted down still sounding like
+the same voice rather than a bigger one. Like a
 freeze, nothing is written: the sample keeps the stretch and shift as settings,
 and the sound is rendered in the background into the render cache. While it
 renders, the sample plays as it did before.
@@ -974,12 +979,12 @@ renders, the sample plays as it did before.
 | `:stretch off` | Play at its own speed again |
 | `:shift -5` | Five semitones down, at the same length |
 | `:shift +7 10c` | Seven up and 10 cents |
-| `:shift -5 formant` | Down, keeping a voice's formants |
+| `:shift -5 formant` | Down, keeping a voice's formants (off unless asked) |
 | `:shift off` | At its own pitch again |
 
 Either takes `fast`, `normal` or `high` too, alone to change only that, how
 carefully it's stretched:
-`normal` to start with, `high` for twice as many windows over the sound and twice
+`high` to start with, twice as many windows over the sound as `normal` and twice
 the time to render, and `fast` for fewer. Speeds go from 0.25 to 4, and shifts
 two octaves either way and 50 cents. On the sample page, `:stretch` and `:shift`
 with nothing after them open the strip of both: see **Stretching and shifting**

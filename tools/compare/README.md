@@ -564,6 +564,27 @@ whitened long-term spectra, and for the drums the median rise time of the hits a
 spectral flux is against the original's. Renders are cached in `out/stretch/` and
 `out/live-cache/`; the page is written from `stretch_blind.html`.
 
+### Round 2: shifts
+
+```sh
+uv run stretch_compare.py --round 2     # about 5 minutes the first time, Live playing in real time
+```
+
+Round 1 rated our shifts far behind (decision 507), so decision 508 made a shift a stretch and a
+resample, and round 2 checks it by ear. It writes `~/Music/vimtracker/listening/stretch-compare-shift/`,
+round 1's set left as it is: shifts only, the vocal, the synth line and the pad, 11 cases each
+heard twice, the second time later, in another order and under other letters, about 90 ratings
+in half an hour. Formants are moved in every case and kept too in the vocal's. The candidates are
+ours as it renders now, round 1's shift as a regression anchor, read from
+`<out>/renders/round1/` as `stretch_listening` rendered it at commit 0f4a6eaa (`--round1` for
+another folder; the script says how to make them if they're missing), Rubber Band R3 with
+`--formant` where the case keeps them, Live's Complex Pro (its Formants fixed at Live's 100 %,
+as the Object Model can't reach it), and Texture for the pad. The page writes the 1 to 5 scale
+on it, adds formants moved and kept to the means and a table per case over both hearings, and
+exports each rating with its case and hearing. Its README adds the **varispeed distance**: how
+far each shift's spectrum is from the original played faster or slower by the same ratio, at
+the same moment, which is what a shift with its formants moved should sound like.
+
 ## Performance takes
 
 A knob swept on its own never meets the others, and a riff played with the knobs moving does
