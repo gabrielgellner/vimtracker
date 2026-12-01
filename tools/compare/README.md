@@ -506,6 +506,25 @@ The tests, which need no Live, drive the bridge with stand-ins for Live's object
 uv run python -m unittest discover tests
 ```
 
+### Live's warp modes
+
+`render` can also play the file as a warped clip, with no device, so Live's own time-stretch and
+pitch-shift come back (#284): the request's `clip` names the `warp_mode` (`Complex Pro`,
+`Complex`, `Beats`, `Texture` or `Tones`), the `speed` and the `transpose` in semitones (and
+`detune` in cents). The bridge turns warping on, waits for Live's markers, takes out all but the
+first and last so the clip's tempo is even, and sets the set's tempo to the clip's times `speed`,
+putting it back once the recording is done; the shift is the clip's `pitch_coarse` and
+`pitch_fine`. Complex Pro's Formants and Envelope aren't in Live's Object Model (12.4.16 has
+neither), so they're Live's defaults. As a warp mode would smear the marker, none is sent: the
+input has half a second of silence before it, and what comes back is the whole recording, which
+the caller lines up by its content. Each render is cached in `out/live-cache/` as `warp-*.wav`.
+
+```sh
+uv run live_bridge.py warp in.wav out.wav --mode "Complex Pro" --speed 0.5 --transpose -5
+```
+
+This needs bridge 3; `uv run live_bridge.py reload` loads it into a running Live, no restart.
+
 ### If Live won't do it this way
 
 The route kept in reserve is Max for Live: a source device playing the file with `sfplay~` before
@@ -513,6 +532,37 @@ the device under test and a sink recording with `sfrecord~` after it, on one tra
 `udpreceive`, so the recording is written by Max as 32-bit float and doesn't depend on Live's
 session recording. The `.amxd` files would have to be generated from a readable patcher in the
 repo, as Max can't be opened here, which is why Live's own clip and recording API came first.
+
+## Stretch and shift, blind
+
+`stretch_compare.py` makes a blind listening test of the offline stretch and shift (#284) against
+Rubber Band 4 and Live's warp modes, as a baseline for how close ours is:
+
+```sh
+uv run stretch_compare.py               # about 10 minutes the first time, Live playing in real time
+uv run stretch_compare.py --no-live     # Rubber Band and ours only, or Live's cached renders
+```
+
+It writes `~/Music/vimtracker/listening/stretch-compare/` (`--out` for another): `blind.html`,
+`README.md` and `cases/<case>/`, with the original and each candidate under shuffled letters.
+The sources are the listening set's four Core Library loops (drums, a low synth line, a vocal, a
+pad), resampled to 48 kHz once so every stretcher starts from the same samples. There are 23
+cases: each source at 0.8x, 1.25x, 0.5x and 2x speed, the vocal and the synth line shifted -5,
++7 and -12 semitones with formants kept, and the pad -12. The candidates are ours at Normal and
+High (`stretch_listening`), Rubber Band R3 (`rubberband -3`, `--formant` for shifts), R2 with
+crispness 6 and its percussive detector for the drums, and Live's Complex Pro everywhere, Beats
+for the drums, Complex with Tones (synth line, vocal) or Texture (pad) for stretches.
+
+Each candidate is lined up with the original by its envelope, cut to the expected length with a
+10 ms fade, and matched to the same integrated loudness (BS.1770) per case, so louder doesn't
+win. The page plays each letter (keeping the position when switching), takes a 1 to 5 rating
+and a note for each, keeps them in the browser's localStorage, and has **Reveal**, which names
+the letters and tables the mean ratings per stretcher, moderate against extreme and by source,
+and **Export**, which copies the answers as JSON. The set's README has indicators per case, not
+verdicts: the length error from the best-fitting overall speed, the pitch error from the
+whitened long-term spectra, and for the drums the median rise time of the hits and how peaky the
+spectral flux is against the original's. Renders are cached in `out/stretch/` and
+`out/live-cache/`; the page is written from `stretch_blind.html`.
 
 ## Performance takes
 
