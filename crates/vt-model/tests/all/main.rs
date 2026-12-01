@@ -36,6 +36,7 @@ mod seeding;
 mod selection;
 mod slices;
 mod stable_names;
+mod warps;
 
 /// Every file here has its `mod` line, as one without isn't built, and none sits beside this
 /// folder, where it would link a binary of its own.

@@ -36,6 +36,7 @@ use vt_model::envelope::Envelope;
 use vt_model::playable::{PercMap, Span};
 use vt_model::samples::{Frames, SampleId};
 use vt_model::song::SynthVoice;
+use vt_model::warp::WarpMap;
 
 use crate::dsp::blocks::coefficient::of_time;
 use crate::dsp::blocks::smoother::fast_coefficient;
@@ -940,12 +941,25 @@ impl Voice {
     /// The same, with its sample's percussiveness for the live stretcher, if it has it, and the
     /// pool of spectral stretchers, if there is one.
     #[inline]
-    #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
     pub(crate) fn next_with(
         &mut self,
         data: Option<Frames<'_>>,
         perc: Option<&PercMap>,
         pool: Option<&mut SpectralPool>,
+    ) -> [f32; 2] {
+        self.next_warped(data, perc, pool, None)
+    }
+
+    /// The same, with its entry's time map through its warp markers, which a sample keeps time by
+    /// under `Play`'s `Tempo`, if it has one.
+    #[inline]
+    #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
+    pub(crate) fn next_warped(
+        &mut self,
+        data: Option<Frames<'_>>,
+        perc: Option<&PercMap>,
+        pool: Option<&mut SpectralPool>,
+        warp: Option<&WarpMap>,
     ) -> [f32; 2] {
         if self.stage == Stage::Idle {
             return [0.0, 0.0];
@@ -955,7 +969,8 @@ impl Voice {
             synth.next_sides(frequency as f32, self.settings)
         } else {
             let pitch = self.increment * self.pitch;
-            let Some(frame) = data.and_then(|data| self.reader.next_with(data, perc, pool, pitch))
+            let Some(frame) =
+                data.and_then(|data| self.reader.next_warped(data, perc, pool, pitch, warp))
             else {
                 self.stage = Stage::Idle;
                 return [0.0, 0.0];
@@ -1017,7 +1032,10 @@ impl Voice {
             source[1] * level * self.pan[1],
         ];
         self.pitch += (self.pitch_target - self.pitch) * self.pitch_slew;
-        let more = self.synth.is_some() || self.reader.advance(self.increment * self.pitch);
+        let more = self.synth.is_some()
+            || self
+                .reader
+                .advance_warped(self.increment * self.pitch, warp);
         if let Some(gliding) = self.gliding {
             self.increment *= (gliding.to / self.increment).powf(gliding.share);
             if (self.increment / gliding.to - 1.0).abs() < GLIDE_DONE {

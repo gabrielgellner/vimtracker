@@ -38,11 +38,13 @@ impl Edge {
     }
 }
 
-/// A point on the sample page: where a slice starts, by its number, or one of the entry's edges.
+/// A point on the sample page: where a slice starts, by its number, one of the entry's edges, or
+/// a warp marker, by its place among them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Point {
     Slice(usize),
     Edge(Edge),
+    Warp(usize),
 }
 
 /// How far a nudge moves a point.
@@ -66,17 +68,20 @@ impl Shown {
             Point::Edge(Edge::End) => Some(self.end()),
             Point::Edge(Edge::LoopStart) => points.loop_.map(|looped| looped.start),
             Point::Edge(Edge::LoopEnd) => points.loop_.map(|looped| looped.end),
+            Point::Warp(at) => points.warps.get(at).map(|marker| marker.frame),
         }
     }
 
     /// The point nearest a frame, no further than `reach` frames from it. Where two are as near, a
-    /// slice's start comes first, then the start, the end and the loop's, as slicing is what the
-    /// page is mostly for and `g s`, `g e`, `g l` and `g L` place the others.
+    /// slice's start comes first, then the start, the end and the loop's, and a warp marker last,
+    /// as slicing is what the page is mostly for, `g s`, `g e`, `g l` and `g L` place the edges,
+    /// and `g w` takes a marker away wherever it is.
     pub(crate) fn point_near(&self, frame: u64, reach: u64) -> Option<Point> {
         let slices = (0..self.entry.edit.points.slices.len()).map(Point::Slice);
         let edges = [Edge::Start, Edge::End, Edge::LoopStart, Edge::LoopEnd].map(Point::Edge);
+        let warps = (0..self.entry.edit.points.warps.len()).map(Point::Warp);
         let mut nearest: Option<(u64, Point)> = None;
-        for point in slices.chain(edges) {
+        for point in slices.chain(edges).chain(warps) {
             let Some(at) = self.point_frame(point) else {
                 continue;
             };
@@ -117,6 +122,18 @@ impl Shown {
                 let low = points.loop_.map_or(0, |looped| looped.start + 1);
                 low.min(length)..=length
             }
+            // Between the markers either side, inside the entry, so they stay in order.
+            Point::Warp(at) => {
+                let low = match at.checked_sub(1) {
+                    Some(before) => points.warps[before].frame + 1,
+                    None => points.start + 1,
+                };
+                let high = match points.warps.get(at + 1) {
+                    Some(after) => after.frame.saturating_sub(1),
+                    None => end.saturating_sub(1),
+                };
+                low..=high.max(low)
+            }
         }
     }
 
@@ -139,6 +156,8 @@ impl Shown {
                     looped.end = frame;
                 }
             }
+            // Its step stays: the sound it's moved to is pinned there.
+            Point::Warp(at) => points.warps[at].frame = frame,
         }
         entry
     }
@@ -334,6 +353,10 @@ impl SamplePage {
                 points.loop_ = None;
                 "has no loop of its own"
             }
+            Point::Warp(at) => {
+                points.warps.remove(at);
+                "has one warp marker fewer"
+            }
         };
         services.apply(&Action::SetBankEntry {
             number,
@@ -456,6 +479,7 @@ fn point_name(point: Point) -> String {
     match point {
         Point::Slice(number) => format!("Slice {number:02X}"),
         Point::Edge(edge) => edge.name().to_owned(),
+        Point::Warp(_) => "The warp marker".to_owned(),
     }
 }
 

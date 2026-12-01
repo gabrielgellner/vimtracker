@@ -16,6 +16,7 @@ use std::path::Path;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::recipe::Recipe;
+use crate::warp::WarpMarker;
 
 /// How many entries the bank holds, numbered `01` to `FF`. `00` is no sample, as a Digitakt's
 /// `OFF` is, so a track or a step can choose silence and a new track plays nothing.
@@ -280,6 +281,10 @@ pub struct Points {
     /// names one slice, and a slice can have several.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub marks: BTreeMap<char, SliceId>,
+    /// Its warp markers, in order of frame and of tick: frames pinned to places on the grid, so
+    /// under `Play`'s `Tempo` each lands on its step (#290, [`crate::warp`]).
+    #[serde(default, rename = "warp", skip_serializing_if = "Vec::is_empty")]
+    pub warps: Vec<WarpMarker>,
 }
 
 /// The letters that can name a slice, as Vim's marks within a file are `a` to `z`.
@@ -633,6 +638,7 @@ impl Points {
                 ..looped
             })
             .filter(|looped| looped.start < looped.end);
+        self.cut_warps(from..to);
         self.followed(&old, from)
     }
 
@@ -680,6 +686,7 @@ impl Points {
         length: u64,
     ) -> Option<Vec<u8>> {
         let old = self.slices.clone();
+        self.open_warps(at, len);
         if self.start > at {
             self.start += len;
         }
@@ -736,6 +743,7 @@ impl Points {
         let old = self.slices.clone();
         let mirror = |frame: u64| from + to - frame;
         let inside = |frame: u64| frame > from && frame < to;
+        self.reverse_warps(from..to);
         let joins = self.joins_inside(&[from, to], length);
         let joins: Vec<(u64, SliceParams)> = joins
             .into_iter()
@@ -787,6 +795,9 @@ impl Points {
         }
         for slice in &mut self.slices {
             slice.start = at(slice.start);
+        }
+        for marker in &mut self.warps {
+            marker.frame = at(marker.frame);
         }
     }
 

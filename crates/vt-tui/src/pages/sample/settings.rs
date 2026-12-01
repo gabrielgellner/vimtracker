@@ -12,10 +12,11 @@
 
 use vt_model::action::Action;
 use vt_model::bank::{BankEntry, Hints, MOST_PAN, MOST_STEPS, Warp};
-use vt_model::constants::BAR_STEPS;
+use vt_model::constants::{BAR_STEPS, NUDGE_TICKS};
 use vt_model::kit::MAX_TUNE;
 use vt_model::onsets::MOST_SENS;
 use vt_model::recipe::StretchSpec;
+use vt_model::warp::{STEP_TICKS, tick_text};
 
 use crate::input::wheel::Places;
 use crate::overlays::command::parse::MOST_SAMPLE_DB;
@@ -48,10 +49,13 @@ pub enum SampleSetting {
     Reverse,
     FadeIn,
     FadeOut,
+    /// The step the warp marker at or before the cursor pins its sound to, in ticks from the
+    /// entry's start, shown at the end of the slice's row while the entry has markers (#290).
+    Pin,
 }
 
 impl SampleSetting {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Snap,
         Self::Sens,
         Self::Steps,
@@ -62,6 +66,7 @@ impl SampleSetting {
         Self::Reverse,
         Self::FadeIn,
         Self::FadeOut,
+        Self::Pin,
     ];
 
     pub fn name(self) -> &'static str {
@@ -76,6 +81,7 @@ impl SampleSetting {
             Self::Reverse => "Reverse",
             Self::FadeIn => "Fade in",
             Self::FadeOut => "Fade out",
+            Self::Pin => "Pin",
         }
     }
 
@@ -95,17 +101,26 @@ impl SampleSetting {
             Self::Reverse => "Whether the slice plays backwards",
             Self::FadeIn => "How long the slice fades in from its start",
             Self::FadeOut => "How long the slice fades out to its end",
+            Self::Pin => "The step the warp marker here pins its sound to, under Tempo",
         }
     }
 
     /// Whether the entry shown has it: pan is a slice's only, as the entry has the track's.
     pub fn exists_on(self, shown: &Shown) -> bool {
-        self != Self::Pan || !shown.entry.edit.points.slices.is_empty()
+        let points = &shown.entry.edit.points;
+        match self {
+            Self::Pan => !points.slices.is_empty(),
+            Self::Pin => !points.warps.is_empty(),
+            _ => true,
+        }
     }
 
     /// Whether it's the whole entry's, rather than the slice's under the cursor.
     pub(crate) fn is_entrys(self) -> bool {
-        matches!(self, Self::Snap | Self::Sens | Self::Steps | Self::Warp)
+        matches!(
+            self,
+            Self::Snap | Self::Sens | Self::Steps | Self::Warp | Self::Pin
+        )
     }
 
     /// The small and the large step `=` and `+` move it by, in its own units: hundredths of a dB,
@@ -117,6 +132,7 @@ impl SampleSetting {
             Self::Tune => (1, 12),
             Self::Steps => (1, BAR_STEPS as i32),
             Self::Snap | Self::Reverse | Self::Warp => (1, 1),
+            Self::Pin => (NUDGE_TICKS as i32, STEP_TICKS as i32),
             Self::FadeIn | Self::FadeOut => {
                 let ms = (rate / 1000).max(1) as i32;
                 (ms, 10 * ms)
@@ -137,6 +153,8 @@ impl SampleSetting {
             Self::Steps => (0, MOST_STEPS as i32),
             Self::Warp => (0, Warp::ALL.len() as i32 - 1),
             Self::Snap | Self::Reverse => (0, 1),
+            // Between its neighbours, which [`Shown::setting_bounds`] says.
+            Self::Pin => (0, i32::MAX),
             Self::FadeIn | Self::FadeOut => (0, length.min(i32::MAX as u64) as i32),
         }
     }
@@ -152,6 +170,7 @@ impl SampleSetting {
             Self::Pan => pan_text(value as i8),
             Self::Tune => format!("{value:+} st"),
             Self::FadeIn | Self::FadeOut => fade_text(value, rate),
+            Self::Pin => tick_text(value.max(0) as u64),
         }
     }
 
@@ -169,6 +188,8 @@ impl SampleSetting {
                 .into_iter()
                 .map(|ms| (u64::from(rate) * ms / 1000) as i32)
                 .collect(),
+            // The steps around the marker's, which [`Shown::pin_choices`] lists.
+            Self::Pin => Vec::new(),
         }
     }
 }
@@ -242,6 +263,10 @@ impl Shown {
             SampleSetting::Reverse => i32::from(play.reverse),
             SampleSetting::FadeIn => play.fade_in.min(i32::MAX as u32) as i32,
             SampleSetting::FadeOut => play.fade_out.min(i32::MAX as u32) as i32,
+            SampleSetting::Pin => self
+                .pin_marker(frame)
+                .map_or(0, |at| self.entry.edit.points.warps[at].tick)
+                .min(i32::MAX as u64) as i32,
         };
         let slice = self
             .settings_slice(frame)
@@ -251,7 +276,8 @@ impl Shown {
             SampleSetting::Snap
             | SampleSetting::Sens
             | SampleSetting::Steps
-            | SampleSetting::Warp => None,
+            | SampleSetting::Warp
+            | SampleSetting::Pin => None,
             SampleSetting::Gain => over.gain_db.map(|db| (db * 100.0).round() as i32),
             SampleSetting::Pan => over.pan.map(i32::from),
             SampleSetting::Tune => over.tune.map(i32::from),
@@ -269,6 +295,13 @@ impl Shown {
     /// The entry with a setting changed for the slice a frame is in, or the entry's own with no
     /// slices. None puts a slice's back as the entry's, and an entry's to its default.
     fn with_setting(&self, setting: SampleSetting, frame: u64, value: Option<i32>) -> BankEntry {
+        // A marker's step: none puts it back on its nearest step.
+        if setting == SampleSetting::Pin {
+            return match self.pin_marker(frame) {
+                Some(at) => self.with_pin(at, value.map(|tick| tick.max(0) as u64)),
+                None => self.entry.clone(),
+            };
+        }
         let mut entry = self.entry.clone();
         let slice = self.settings_slice(frame);
         let play = &mut entry.edit.play;
@@ -289,7 +322,8 @@ impl Shown {
                     SampleSetting::Snap
                     | SampleSetting::Sens
                     | SampleSetting::Steps
-                    | SampleSetting::Warp => {}
+                    | SampleSetting::Warp
+                    | SampleSetting::Pin => {}
                     SampleSetting::Gain => over.gain_db = value.map(|at| at as f32 / 100.0),
                     SampleSetting::Pan => over.pan = value.map(|pan| pan as i8),
                     SampleSetting::Tune => over.tune = value.map(|tune| tune as i8),
@@ -305,6 +339,7 @@ impl Shown {
                     | SampleSetting::Sens
                     | SampleSetting::Steps
                     | SampleSetting::Warp
+                    | SampleSetting::Pin
                     | SampleSetting::Pan => {}
                     SampleSetting::Gain => play.gain_db = value as f32 / 100.0,
                     SampleSetting::Tune => play.tune = value as i8,
@@ -315,6 +350,32 @@ impl Shown {
             }
         }
         entry
+    }
+
+    /// The lowest and highest a setting goes at a frame: for `Pin`, between the markers either
+    /// side of the one at or before it, and for the rest their own range in a file this long.
+    pub(crate) fn setting_bounds(&self, setting: SampleSetting, frame: u64) -> (i32, i32) {
+        match (setting, self.pin_marker(frame), self.steps()) {
+            (SampleSetting::Pin, Some(at), Some(steps)) => {
+                let ticks = self.entry.edit.points.warp_ticks(at, steps);
+                let clamp = |tick: u64| tick.min(i32::MAX as u64) as i32;
+                (clamp(*ticks.start()), clamp(*ticks.end()))
+            }
+            _ => setting.range(self.length()),
+        }
+    }
+
+    /// The steps `Pin`'s picker lists for the marker at or before a frame: those within four
+    /// either side of its own nearest, that it can go to.
+    fn pin_choices(&self, frame: u64) -> Vec<i32> {
+        let (low, high) = self.setting_bounds(SampleSetting::Pin, frame);
+        let (value, _) = self.setting_value(SampleSetting::Pin, frame);
+        let step = STEP_TICKS as i32;
+        let nearest = (value + step / 2) / step;
+        (nearest - 4..=nearest + 4)
+            .map(|at| at * step)
+            .filter(|tick| (low..=high).contains(tick))
+            .collect()
     }
 
     /// The settings the rows have for the slice a frame is in.
@@ -408,7 +469,7 @@ impl SamplePage {
         let (small, big) = setting.steps(shown.rate());
         let step = if large { big } else { small };
         let by = i64::from(step) * times.min(1000) as i64;
-        let (low, high) = setting.range(shown.length());
+        let (low, high) = shown.setting_bounds(setting, self.cursor);
         let to = if up {
             i64::from(value) + by
         } else {
@@ -430,7 +491,7 @@ impl SamplePage {
         }
         let shown = self.shown(services).ok()?;
         let (value, _) = shown.setting_value(setting, self.cursor);
-        let (low, high) = setting.range(shown.length());
+        let (low, high) = shown.setting_bounds(setting, self.cursor);
         Some(Places {
             up: value < high,
             down: value > low,
@@ -525,7 +586,10 @@ impl SamplePage {
             );
         }
         let first = items.len();
-        let choices = setting.choices(rate);
+        let choices = match setting {
+            SampleSetting::Pin => shown.pin_choices(cursor),
+            _ => setting.choices(rate),
+        };
         items.extend(choices.iter().map(|value| {
             // Each length says how fast it would play at the song's tempo, so the one nearest its
             // own speed can be seen.

@@ -1289,8 +1289,9 @@ fn each_mark_is_placed_with_its_tip_on_its_lines_pixel_at_every_zoom() {
         assert!(sent.is_empty(), "{sent:?}");
         keys(&mut app, "z O");
     }
-    // The start, the end, the loop and the slices are a colour each, as their lines are.
-    assert_eq!(marks.images.len(), 4);
+    // The start, the end, the loop, the slices and the warp markers are a colour each, as their
+    // lines are.
+    assert_eq!(marks.images.len(), 5);
 }
 
 #[test]
@@ -1323,14 +1324,14 @@ fn a_window_that_changes_size_is_sent_the_marks_again() {
     let (_, sent) = draw_in(&mut app, &mut graphics, 163, 42, (15, 39));
     marks.take(&sent);
     let first: Vec<u32> = marks.images.keys().copied().collect();
-    assert_eq!(first.len(), 4);
+    assert_eq!(first.len(), 5);
     // The clear as the window changes size frees them, so they're stored again with new ids and
     // placed again.
     let (_, sent) = draw_in(&mut app, &mut graphics, 170, 42, (15, 39));
     marks.placed.clear();
     marks.take(&sent);
     let again: Vec<u32> = marks.images.keys().copied().collect();
-    assert_eq!(again.len(), 4, "{sent:?}");
+    assert_eq!(again.len(), 5, "{sent:?}");
     assert!(again.iter().all(|id| !first.contains(id)));
     for (color, frames) in points_by_color().into_iter().take(3) {
         assert_eq!(marks.of(color), marks_wanted(&app, &frames, 15));

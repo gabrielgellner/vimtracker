@@ -144,6 +144,15 @@ its phrase after the edits to hear them in order.
 **Try next.** `Snap` `On` on the settings rows before moving the points: each goes to the
 nearest zero crossing, so it doesn't click.
 
+**Or straighten the whole break without slicing it**, with warp markers
+([Warp markers](../guides/sample-editor.md#warp-markers)): on `break-sliced`'s sample, `Steps`
+`32` and `g W`, a marker on each of the 31 hits after the first, each on its sixteenth; then
+track 1's `Play` `Tempo`, and one `C-3` on row `00` of a 32-row phrase, with no `SLI`. Every hit
+now lands on its sixteenth, at 125 BPM or any other: `Warp` `Re-pitch` changes its pitch with the
+tempo, `Spectral` keeps it. The other way round, `:warp take 1` makes the break's own feel, as
+it was played, the project's groove `Custom 1`: with `:warp clear` the break plays loose again,
+and a track whose `Groove` is `Custom 1` plays with it.
+
 ## Edit by frames, not slices
 
 **How the song does it.** Edits that start and end on hits rather than on slices, so they don't

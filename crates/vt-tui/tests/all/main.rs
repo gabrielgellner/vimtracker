@@ -93,6 +93,7 @@ mod tracks;
 mod variation;
 mod view_dump;
 mod walks;
+mod warp_markers;
 mod weights;
 mod wheel;
 mod world_rhythms;

@@ -27,6 +27,7 @@ pub(crate) mod points;
 pub mod settings;
 pub(crate) mod slicing;
 pub mod stretching;
+pub mod warping;
 pub mod wave;
 pub(crate) mod waveform;
 
@@ -140,6 +141,15 @@ pub enum SampleKey {
     EditFreeze,
     /// `g x` on a frozen region: its freeze taken away.
     Unfreeze,
+    /// `g w`: a warp marker at the cursor, pinned to the step nearest where it lands now, or the
+    /// one there taken away (#290).
+    PinWarp,
+    /// `g W`: a warp marker on every sound `Sens` finds, each pinned to its nearest step, as
+    /// Ableton's Auto-Warp. A capital is the wider of a pair.
+    WarpSounds,
+    /// `]w` and `[w`: the next or previous warp marker.
+    NextWarp,
+    PreviousWarp,
 }
 
 /// The sample page as a component: where it is, kept while other views are shown, and started
@@ -365,13 +375,15 @@ impl Shown {
         edges
     }
 
-    /// Every point, in order: the start, the end, the loop's, and where each slice starts.
+    /// Every point, in order: the start, the end, the loop's, where each slice starts and each
+    /// warp marker.
     pub fn points(&self) -> Vec<u64> {
         let Points {
             start,
             end,
             loop_,
             slices,
+            warps,
             ..
         } = &self.entry.edit.points;
         let mut points = vec![*start];
@@ -380,6 +392,7 @@ impl Shown {
             points.extend([looped.start, looped.end]);
         }
         points.extend(slices.iter().map(|slice| slice.start));
+        points.extend(warps.iter().map(|marker| marker.frame));
         points.retain(|point| *point <= self.length());
         points.sort_unstable();
         points.dedup();
@@ -1161,6 +1174,12 @@ impl SamplePage {
             | SampleKey::NameSlice
             | SampleKey::NextMark
             | SampleKey::PreviousMark => return Outcome::Passed,
+            SampleKey::PinWarp => self.pin_warp(shown, services),
+            SampleKey::WarpSounds => self.warp_sounds(shown, None, services),
+            SampleKey::NextWarp | SampleKey::PreviousWarp => {
+                let later = key == SampleKey::NextWarp;
+                return self.next_warp(shown, later, times);
+            }
             SampleKey::Split => self.split_here(shown, services),
             SampleKey::Join => self.join_here(shown, services),
             SampleKey::NudgeFrame { later } => {
@@ -1293,12 +1312,12 @@ impl Page for SamplePage {
         (
             "] ]",
             Cmd::Sample(SampleKey::NextPoint),
-            "Next point: a slice, the start, end or loop",
+            "Next point: a slice, the start, end, loop or warp marker",
         ),
         (
             "[ [",
             Cmd::Sample(SampleKey::PreviousPoint),
-            "Previous point: a slice, the start, end or loop",
+            "Previous point: a slice, the start, end, loop or warp marker",
         ),
         (
             "'",
@@ -1314,6 +1333,12 @@ impl Page for SamplePage {
             "[ '",
             Cmd::Sample(SampleKey::PreviousMark),
             "Previous slice a letter names, as a jump",
+        ),
+        ("] w", Cmd::Sample(SampleKey::NextWarp), "Next warp marker"),
+        (
+            "[ w",
+            Cmd::Sample(SampleKey::PreviousWarp),
+            "Previous warp marker",
         ),
         ("H", Cmd::ViewTop, "Cursor to the left of the view"),
         ("M", Cmd::ViewMiddle, "Cursor to the middle of the view"),
@@ -1429,6 +1454,16 @@ impl Page for SamplePage {
             "g L",
             Cmd::Sample(SampleKey::SetPoint(Edge::LoopEnd)),
             "End the loop here",
+        ),
+        (
+            "g w",
+            Cmd::Sample(SampleKey::PinWarp),
+            "Pin a warp marker here to its nearest step, or take it away",
+        ),
+        (
+            "g W",
+            Cmd::Sample(SampleKey::WarpSounds),
+            "A warp marker on every sound, each on its nearest step",
         ),
         (
             "m",

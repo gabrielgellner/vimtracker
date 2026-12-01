@@ -115,6 +115,13 @@ impl SpectralPool {
         })
     }
 
+    /// How many of a voice's frames at a pitch its stretcher's output takes to be heard: how far
+    /// ahead what it's fed now is heard.
+    pub(super) fn lookahead(&self, pitch: f64) -> f64 {
+        let latency = self.slots.first().map_or(0.0, |slot| slot.latencies.1);
+        latency / pitch.clamp(LEAST_PITCH, MOST_PITCH)
+    }
+
     /// How many are taken.
     pub(crate) fn taken(&self) -> usize {
         self.slots.iter().filter(|slot| slot.note.is_some()).count()
@@ -182,10 +189,11 @@ impl SpectralPool {
         seed: u64,
         pitch: f64,
         time: f64,
+        lead: Option<f64>,
     ) -> Option<Ticket> {
         let ticket = self.take()?;
         let slot = self.slot(ticket)?;
-        if slot.start(reader, data, seed, pitch, time) {
+        if slot.start(reader, data, seed, pitch, time, lead) {
             Some(ticket)
         } else {
             slot.note = None;
@@ -194,7 +202,12 @@ impl SpectralPool {
     }
 
     /// The next frame of the note a ticket holds a stretcher for, at the pitch, the speed through
-    /// the sound and how far the voice has read, or none if its stretcher has gone to a newer note.
+    /// the sound, how fast it will move through it over the stretcher's latency where that differs,
+    /// and how far the voice has read, or none if its stretcher has gone to a newer note.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a voice's pitch, speed, lead and place, each read once a frame"
+    )]
     pub(super) fn next(
         &mut self,
         ticket: Ticket,
@@ -202,10 +215,21 @@ impl SpectralPool {
         span: Option<Span>,
         pitch: f64,
         time: f64,
+        lead: Option<f64>,
         read: f64,
     ) -> Option<[f32; 2]> {
-        Some(self.slot(ticket)?.next(data, span, pitch, time, read))
+        Some(self.slot(ticket)?.next(data, span, pitch, time, lead, read))
     }
+}
+
+/// How many frames of the sound the stretcher reads for each it makes over what it has yet to
+/// give, at a pitch: the rate it makes at now, or, where the voice's speed through the sound
+/// changes ahead, as at a warp marker, `lead`, how fast on average the voice will move through it
+/// over that while, so what's fed now is what will be heard when it comes out.
+fn ahead(lead: Option<f64>, pitch: f64, rate: f64) -> f64 {
+    lead.map_or(rate, |lead| {
+        (lead / pitch.clamp(LEAST_PITCH, MOST_PITCH)).clamp(0.0, MOST_RATE)
+    })
 }
 
 /// A span as the feed reads it: the sound itself, its pitch and speed together.
@@ -256,12 +280,13 @@ impl Slot {
         seed: u64,
         pitch: f64,
         time: f64,
+        lead: Option<f64>,
     ) -> bool {
         self.feed = reader.feeding();
         self.ended = false;
         let pitch = pitch.clamp(LEAST_PITCH, MOST_PITCH);
         let rate = (time / pitch).clamp(0.0, MOST_RATE);
-        let seek = self.seek_length(rate) as usize;
+        let seek = self.seek_length(ahead(lead, pitch, rate)) as usize;
         self.read_into(data, seek);
         self.fed = seek as f64;
         self.made_at = 0.0;
@@ -318,6 +343,7 @@ impl Slot {
         span: Option<Span>,
         pitch: f64,
         time: f64,
+        lead: Option<f64>,
         read: f64,
     ) -> [f32; 2] {
         // The feed follows the note's span as it changes, as moving a point does.
@@ -328,7 +354,7 @@ impl Slot {
         }
         let pitch = pitch.clamp(LEAST_PITCH, MOST_PITCH);
         while self.at + 2.0 >= self.made.len() as f64 {
-            if !self.make(data, pitch, time, read) {
+            if !self.make(data, pitch, time, read, lead) {
                 return [0.0; 2];
             }
         }
@@ -350,13 +376,20 @@ impl Slot {
     /// Make a chunk of frames, reading as much of the sound as keeps where it's heard where the
     /// voice is: the frames it makes now are reached as the voice reads on at this pitch and
     /// speed, so at the chunk's end the sound should be as far on as the voice will be by then.
-    fn make(&mut self, data: Frames<'_>, pitch: f64, time: f64, read: f64) -> bool {
+    fn make(
+        &mut self,
+        data: Frames<'_>,
+        pitch: f64,
+        time: f64,
+        read: f64,
+        lead: Option<f64>,
+    ) -> bool {
         let gone = read - self.base;
         let until = (self.made.len() + CHUNK) as f64;
         let due = gone + (until - self.at) * time / pitch;
         let rate = ((due - self.made_at) / CHUNK as f64).clamp(0.0, MOST_RATE);
         self.made_at += rate * CHUNK as f64;
-        let target = (self.made_at + self.seek_length(rate)).round();
+        let target = (self.made_at + self.seek_length(ahead(lead, pitch, rate))).round();
         let mut take = (target - self.fed).max(0.0) as usize;
         let room = self.inputs[0].capacity();
         if take > room {

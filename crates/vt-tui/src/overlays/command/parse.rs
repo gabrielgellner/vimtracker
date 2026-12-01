@@ -22,6 +22,7 @@ use vt_model::shape::MAX_MUTATION;
 use vt_model::song::{LAUNCH_WORDS, Launch};
 use vt_model::speed::Speed;
 
+use crate::pages::sample::warping::{WARP_WORDS, WarpChange};
 use crate::services::looping::LooperLine;
 use crate::services::sampling::RecordWhat;
 use crate::services::writing::{EXPORT_WORDS, ExportKind};
@@ -173,6 +174,9 @@ pub enum Line {
     },
     /// List the letters naming slices of the sample this track plays.
     Marks,
+    /// Put warp markers on the sample this track plays, take its feel as a groove, snap them or
+    /// clear them (#290).
+    Warp(WarpChange),
     /// Take these letters off the slices of the sample this track plays, or every letter.
     DelMarks(Option<Vec<char>>),
     /// Make a kit's sounds the ones to choose from, by name or path, or choose a kit.
@@ -710,6 +714,10 @@ pub enum LineError {
         ":mark takes a letter, a to z, and a slice's number in hex, or none for the slice here"
     )]
     Mark,
+    #[error(
+        ":warp takes sounds, groove, take and a groove of the project's own from 1 to 8 (1 alone), snap or clear"
+    )]
+    Warp,
     #[error("A range is % or marks, as 'a,'b or '<,'>")]
     Range,
     #[error(":{0} takes no range: only :slice does")]
@@ -1351,7 +1359,7 @@ fn optional_path(argument: &str) -> Option<PathBuf> {
 
 /// Every command, in the order completion lists them, which the parser reads and completion
 /// finishes.
-pub(crate) const COMMANDS: [Command; 63] = [
+pub(crate) const COMMANDS: [Command; 64] = [
     Command {
         name: "w",
         meaning: "Save, or save to a new folder",
@@ -1453,6 +1461,23 @@ pub(crate) const COMMANDS: [Command; 63] = [
         meaning: "Name a slice of this track's sample with a letter, a to z",
         takes: Takes::Nothing,
         parse: mark,
+    },
+    Command {
+        name: "warp",
+        meaning: "Warp markers on this track's sample: sounds, groove, take, snap or clear",
+        takes: Takes::Words(&WARP_WORDS),
+        parse: |argument| {
+            let change = match argument.split_whitespace().collect::<Vec<_>>()[..] {
+                ["sounds"] => WarpChange::Sounds,
+                ["groove"] => WarpChange::Groove,
+                ["take"] => WarpChange::Take(1),
+                ["take", number] => WarpChange::Take(number.parse().map_err(|_| LineError::Warp)?),
+                ["snap"] => WarpChange::Snap,
+                ["clear"] => WarpChange::Clear,
+                _ => return Err(LineError::Warp),
+            };
+            Ok(Line::Warp(change))
+        },
     },
     Command {
         name: "marks",
@@ -2444,6 +2469,18 @@ mod tests {
         assert_eq!(parse("delmarks"), Err(LineError::DelMarks));
         assert_eq!(parse("delmarks 3"), Err(LineError::DelMarks));
         assert_eq!(parse("delmarks!"), Ok(Line::DelMarks(None)));
+    }
+
+    #[test]
+    fn warp_takes_a_word_and_take_a_groove_of_the_projects_own() {
+        assert_eq!(parse("warp sounds"), Ok(Line::Warp(WarpChange::Sounds)));
+        assert_eq!(parse("warp groove"), Ok(Line::Warp(WarpChange::Groove)));
+        assert_eq!(parse("warp take"), Ok(Line::Warp(WarpChange::Take(1))));
+        assert_eq!(parse("warp take 3"), Ok(Line::Warp(WarpChange::Take(3))));
+        assert_eq!(parse("warp snap"), Ok(Line::Warp(WarpChange::Snap)));
+        assert_eq!(parse("warp clear"), Ok(Line::Warp(WarpChange::Clear)));
+        assert_eq!(parse("warp"), Err(LineError::Warp));
+        assert_eq!(parse("warp take x"), Err(LineError::Warp));
     }
 
     #[test]

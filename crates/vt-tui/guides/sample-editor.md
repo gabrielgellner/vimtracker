@@ -16,7 +16,8 @@ does, to choose one for it, or opens the explorer to add a file while the bank i
 empty.
 
 The start is marked in teal, the end in red, the loop in blue, and each slice's
-start in peach, with its number in the ruler above. The rows under the waveform
+start in peach, with its number in the ruler above, and each warp marker in
+yellow, dashed, with its step. The rows under the waveform
 are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, the slice
 under the cursor with its settings, and the cursor's time, frame and slice.
 
@@ -142,6 +143,46 @@ A sound that stays at one speed and pitch can be rendered instead, with the
 and **Pitch and speed apart** in the sounds guide. Each value `K` lists for
 `Steps` says how fast the sample would play at the song's tempo, so the length
 it was made at is the one nearest `1.000x`.
+
+## Warp markers
+
+A warp marker pins a sound of the sample to a step, so under `Play`'s `Tempo`
+the sound lands on that step and the stretch between two markers plays over
+the steps between them, faster or slower than the rest. A loop played loosely
+then plays tight, every hit on its step, at any tempo. The sample's start and
+end pin its first and last steps, so `Steps` has to say how long it is first.
+
+Markers are yellow dashed lines, with the step each pins in the ruler, as
+`16` or `16 +12`, twelve ticks late, 240 ticks to a step.
+
+| Keys | Does |
+|---|---|
+| `g W` | A marker on each sound `Sens` finds, on its nearest step |
+| `g w` | Pin the sound here to its nearest step, or take its marker away |
+| `]w` `[w` | The next or previous marker |
+| `x` `=` `-` | Take a marker away or nudge it, as any point |
+
+`g W` is Ableton's Auto-Warp: a sound further than a third of a step from every
+step, a flam or a ghost note, gets no marker and follows the markers either side.
+`Pin`, at the end of the slice's row, is the step the marker at or before the
+cursor pins: `K` on it, then `=` `-` move it a 24th of a step, `+` `_` a step,
+and `x` puts it back on its nearest step. Where a slice starts on the same
+sound, `x` and the nudges act on the slice, and `g w` takes the marker away.
+
+Every warp follows the markers: `Re-pitch` changes speed, and so pitch, from
+one stretch to the next, `Beats` starts each marked sound on its step, and
+`Stretch` and `Spectral` keep the pitch. Outside `Tempo` they change nothing.
+
+| Command | Does |
+|---|---|
+| `:warp sounds` | As `g W` |
+| `:warp groove` | As `g W`, each step where the track's groove puts it |
+| `:warp take 1` | The loop's feel as played, as the groove `Custom 1` |
+| `:warp snap` | Every marker onto its nearest step |
+| `:warp clear` | Every marker taken away |
+
+So a loop locks to a groove either way: `:warp groove` bends the loop to the
+track's groove, and `:warp take` gives the other tracks the loop's own feel.
 
 ## Selecting
 
