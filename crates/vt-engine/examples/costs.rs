@@ -46,16 +46,28 @@ const NOTES: [&str; 4] = [
     "C-4 6F --- --- ---",
 ];
 
+/// The hash the tone's analysis is kept under, for an entry stretching it live.
+const STRETCHED: ContentHash = ContentHash(1);
+
 fn pool() -> Arc<SamplePool> {
     let mut pool = SamplePool::default();
     let mut phase = 0.0_f32;
-    let tone = (0..RATE as usize * 2)
+    let tone: Vec<[f32; 2]> = (0..RATE as usize * 2)
         .map(|_| {
             phase = (phase + 220.0 / RATE as f32).fract();
             let value = (phase * std::f32::consts::TAU).sin() * 0.5;
             [value, value * 0.9]
         })
         .collect();
+    // Its analysis, for the live stretcher's percussiveness, under a hash of its own.
+    let decoded = vt_model::sample::Decoded {
+        samples: tone.iter().flatten().copied().collect(),
+        channels: 2,
+        rate: RATE,
+    };
+    pool.insert_analysis(Arc::new(vt_model::analysis::Analysis::of(
+        STRETCHED, &decoded,
+    )));
     pool.insert("tone", SampleData { frames: tone });
     Arc::new(pool)
 }
@@ -140,7 +152,7 @@ fn print_table(title: &str, base: f64, mut rows: Vec<Row>) {
 
 fn machines(pool: &Arc<SamplePool>) {
     let base = cost(&one(Machine::Sampler, false, |_| {}), pool);
-    let rows = Machine::ALL
+    let mut rows: Vec<Row> = Machine::ALL
         .into_iter()
         .map(|machine| Row {
             name: match machine {
@@ -152,6 +164,15 @@ fn machines(pool: &Arc<SamplePool>) {
             ns: cost(&one(machine, true, |_| {}), pool) - base,
         })
         .collect();
+    // The sampler with its pitch and speed apart, stretching each note live (#285).
+    let mut stretched = one(Machine::Sampler, true, |_| {});
+    let mut entry = BankEntry::of_file("tone", STRETCHED);
+    entry.edit.play.warp = vt_model::bank::Warp::Stretch;
+    stretched.bank.set(1, Some(entry));
+    rows.push(Row {
+        name: "Sampler, Stretch".to_owned(),
+        ns: cost(&stretched, pool) - base,
+    });
     print_table("Machines, each playing on a track of its own", base, rows);
 }
 

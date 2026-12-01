@@ -33,7 +33,7 @@ use crate::dsp::voices::wavetable::Wavetable;
 use crate::dsp::voices::{Settings, SynthEngine};
 use vt_model::constants::{CUT_FADE_FRAMES, RESTART_DIP_FRAMES};
 use vt_model::envelope::Envelope;
-use vt_model::playable::Span;
+use vt_model::playable::{PercMap, Span};
 use vt_model::samples::{Frames, SampleId};
 use vt_model::song::SynthVoice;
 
@@ -455,6 +455,17 @@ impl NoteOn {
     fn pan(&self) -> [f32; 2] {
         self.span.map_or([1.0, 1.0], |span| span.pan)
     }
+
+    /// What the live stretcher's random grain lengths start from, if it stretches: the same for
+    /// the same note on the same sound from the same place, so a render repeats and a hit played
+    /// again stretches as it did (decision 361's generators).
+    fn stretch_seed(&self) -> u64 {
+        let key = (u64::from(self.sample) << 32)
+            | (u64::from(self.entry.unwrap_or(0)) << 24)
+            | (u64::from(self.slice) << 16)
+            | (u64::from(self.note) << 8);
+        vt_model::random::splitmix64_nth(key, self.cut.start.to_bits() ^ self.cut.length.to_bits())
+    }
 }
 
 impl Voice {
@@ -471,12 +482,14 @@ impl Voice {
         if let Some(synth) = &mut synth {
             synth.trigger(note.accent);
         }
+        let mut reader = Reader::new(note.span, note.cut);
+        reader.start_stretch(rate, note.stretch_seed());
         Self {
             stage: Stage::Held { from },
             sample: note.sample,
             entry: note.entry,
             slice: note.slice,
-            reader: Reader::new(note.span, note.cut),
+            reader,
             increment: note.increment(),
             tune: note.tune(),
             gliding: None,
@@ -885,6 +898,11 @@ impl Voice {
         self.active() && self.synth.is_none() && self.reader.keeps_time()
     }
 
+    /// Whether it's stretching a sample live, its pitch and speed apart.
+    pub(crate) fn stretches(&self) -> bool {
+        self.active() && self.synth.is_none() && self.reader.stretches()
+    }
+
     /// Keep to the song's tempo for the next run, at this many frames a step. With `Beats`,
     /// `around` says where the sound its clock is in starts, and where the next does.
     pub(crate) fn keep_time(&mut self, step: f64, around: impl FnOnce(&Span, f64) -> (f64, f64)) {
@@ -905,8 +923,18 @@ impl Voice {
 
     /// The next stereo frame, with reads bounds-checked. A voice past its sample's end stops.
     #[inline]
-    #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
     pub(crate) fn next(&mut self, data: Option<Frames<'_>>) -> [f32; 2] {
+        self.next_with(data, None)
+    }
+
+    /// The same, with its sample's percussiveness for the live stretcher, if it has it.
+    #[inline]
+    #[allow(clippy::float_cmp, reason = "the glides land on their targets exactly")]
+    pub(crate) fn next_with(
+        &mut self,
+        data: Option<Frames<'_>>,
+        perc: Option<&PercMap>,
+    ) -> [f32; 2] {
         if self.stage == Stage::Idle {
             return [0.0, 0.0];
         }
@@ -914,7 +942,7 @@ impl Voice {
             let frequency = MIDDLE_C * self.increment * self.pitch / f64::from(self.rate);
             synth.next_sides(frequency as f32, self.settings)
         } else {
-            let Some(frame) = data.and_then(|data| self.reader.next(data)) else {
+            let Some(frame) = data.and_then(|data| self.reader.next_with(data, perc)) else {
                 self.stage = Stage::Idle;
                 return [0.0, 0.0];
             };

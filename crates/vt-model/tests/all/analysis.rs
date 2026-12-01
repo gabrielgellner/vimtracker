@@ -190,3 +190,27 @@ fn where_sounds_start_is_kept_with_the_rest_and_read_back_not_found_again() {
     assert_eq!(found, Found::Cached);
     assert_eq!(read.onsets, built.onsets);
 }
+
+#[test]
+fn how_percussive_it_is_is_kept_with_the_rest_and_not_worked_out_again_on_reopening() {
+    let folder = folder("perc");
+    let cache = folder.join("cache");
+    let file = folder.join("hits.wav");
+    wav(&file, 16_384);
+    let hash = ContentHash::of_file(&file).unwrap();
+    let (built, found) = analyse(&file, hash, Some(&cache)).unwrap();
+    assert_eq!(found, Found::Built);
+    // One value each 128 frames, each way, and the sound's start stands out reading forward.
+    assert_eq!(built.perc.len(), 10_000_usize.div_ceil(128));
+    assert!(
+        built.perc.forward[1000 / 128..1000 / 128 + 2]
+            .iter()
+            .any(|value| *value > 0)
+    );
+    // The file's gone, so a second analysis can only be the one kept: reopening doesn't measure
+    // it again.
+    std::fs::remove_file(&file).unwrap();
+    let (read, found) = analyse(&file, hash, Some(&cache)).unwrap();
+    assert_eq!(found, Found::Cached);
+    assert_eq!(read.perc, built.perc);
+}

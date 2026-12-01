@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use vt_model::constants::{MAX_GROUPS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_STEP};
+use vt_model::playable::PercMap;
 
 use crate::mixer::{Reading, master};
 use crate::published::Bank;
@@ -171,6 +172,7 @@ impl Engine {
         self.stopwatch.lap(TimedPart::Sequencing);
         self.keep_time();
         let samples = Arc::clone(&self.current.samples);
+        let current = Arc::clone(&self.current);
         let limiter = self.current.song.limiter;
         let groups = self.sounds();
         let return_a = self.returns();
@@ -219,6 +221,16 @@ impl Engine {
                 routes[count] = route();
                 count += 1;
             }
+        }
+        // What each playing track's voices stretch by, looked up once a run, as a note only starts
+        // between runs.
+        let mut percs = [[None; 2]; MAX_TRACKS];
+        for &index in &playing[..count] {
+            let track = &self.tracks[index];
+            percs[index] = [
+                perc_of(&current.bank, &track.voice),
+                perc_of(&current.bank, &track.tail),
+            ];
         }
         let run = self.run;
         let resting = self.resting_buses(&routes[..count], run);
@@ -285,14 +297,19 @@ impl Engine {
                     self.stopwatch.lap(TimedPart::Voice(index));
                     continue;
                 }
-                let mut main = track.voice.next(samples.frames(track.voice.sample()));
+                let [voice_perc, tail_perc] = percs[index];
+                let mut main = track
+                    .voice
+                    .next_with(samples.frames(track.voice.sample()), voice_perc);
                 if looping {
                     let played = self.current.played_loop(index);
                     let looped = track.looper.next(input, played, &samples);
                     main[0] += looped[0];
                     main[1] += looped[1];
                 }
-                let tail = track.tail.next(samples.frames(track.tail.sample()));
+                let tail = track
+                    .tail
+                    .next_with(samples.frames(track.tail.sample()), tail_perc);
                 self.stopwatch.lap(TimedPart::Voice(index));
                 let preview = preview.unwrap_or([0.0; 2]);
                 let shaped = track.shape(
@@ -419,6 +436,18 @@ impl Engine {
 
 /// How often LFOs are worked out, in frames. Their values are smoothed in between.
 const LFO_UPDATE_FRAMES: u32 = 32;
+
+/// The percussiveness a voice's live stretch chooses its grains by, if it stretches a sample whose
+/// analysis is in.
+fn perc_of<'a>(bank: &'a Bank, voice: &Voice) -> Option<&'a PercMap> {
+    if !voice.stretches() {
+        return None;
+    }
+    let playable = bank.get(usize::from(voice.entry()?))?.as_deref()?;
+    (playable.sample == voice.sample())
+        .then_some(playable.perc.as_ref())
+        .flatten()
+}
 
 /// Tell a voice keeping to the tempo how long a step is, and with `Beats`, where its entry's sounds
 /// are around its clock.

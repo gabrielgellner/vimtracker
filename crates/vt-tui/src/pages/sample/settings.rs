@@ -38,7 +38,8 @@ pub enum SampleSetting {
     /// How many of the song's steps it lasts from its start to its end, for `Play`'s `Tempo` and
     /// `:slice beat`, or 0 if it doesn't say.
     Steps,
-    /// How it keeps to the tempo under `Tempo`: a place in [`Warp::ALL`].
+    /// How its pitch and speed go together, and how it keeps to the tempo under `Tempo`: a place
+    /// in [`Warp::ALL`].
     Warp,
     /// The rest are the slice's own, or the entry's with no slices.
     Gain,
@@ -84,7 +85,9 @@ impl SampleSetting {
             Self::Snap => "Put points placed on the nearest zero crossing",
             Self::Sens => "How readily a sound counts as starting, for w, b and :slice transients",
             Self::Steps => "How many steps it lasts, for Play's Tempo and :slice beat",
-            Self::Warp => "How it keeps to the tempo on Play's Tempo: its speed, or each sound",
+            Self::Warp => {
+                "How pitch and speed go: linked (Re-pitch), each sound on Tempo (Beats), apart (Stretch)"
+            }
             Self::Gain => "How loud the slice plays",
             Self::Pan => "Where the slice sits, left to right",
             Self::Tune => "How far the slice is tuned, in semitones",

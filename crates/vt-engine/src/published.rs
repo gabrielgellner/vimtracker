@@ -7,7 +7,7 @@ use vt_model::bank::BankEntry;
 use vt_model::constants::{MAX_GROUPS, MAX_SOUND_TRACKS, NUDGE_TICKS, TICKS_PER_STEP};
 use vt_model::groove::GrooveId;
 pub use vt_model::playable::Span;
-use vt_model::playable::{Playable, normalize_peak, onset_analysis};
+use vt_model::playable::{Playable, normalize_peak, onset_analysis, stretch_analysis};
 use vt_model::recipe::{RenderContext, RenderKey};
 use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
@@ -258,8 +258,9 @@ fn play_loop(track: &Track, samples: &SamplePool) -> Option<PlayLoop> {
 }
 
 /// Work out the bank's entries, keeping the last version's for each one that's the same, plays the
-/// same sound, normalises from the same peak and starts its beats from the same sounds, so one
-/// whose analysis has come in since is worked out again at its new gain and with its sounds.
+/// same sound, normalises from the same peak, starts its beats from the same sounds and stretches
+/// by the same percussiveness, so one whose analysis has come in since is worked out again at its
+/// new gain, with its sounds and its grains.
 ///
 /// An entry with a recipe plays its render once it's in the pool. Until then it plays the render
 /// the last version's entry played, if that's still there, or its dry sound, and is worked out
@@ -275,6 +276,10 @@ fn bank(song: &Song, samples: &SamplePool, last: Option<&Published>) -> Bank {
             .filter(|last| {
                 let was = onset_analysis(entry, &last.samples).map(Arc::as_ptr);
                 was == onset_analysis(entry, samples).map(Arc::as_ptr)
+            })
+            .filter(|last| {
+                let was = stretch_analysis(entry, &last.samples).map(Arc::as_ptr);
+                was == stretch_analysis(entry, samples).map(Arc::as_ptr)
             })
             .and_then(|last| last.bank[at].as_ref())
             .filter(|playable| !playable.pending && playable.render == key)

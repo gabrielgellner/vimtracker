@@ -749,6 +749,7 @@ that says neither is taken to be the power of two of steps,
 |---|---|
 | `Re-pitch` | Faster or slower, its pitch moving with it, as a record |
 | `Beats` | Each slice starts at its own time and plays at its own speed |
+| `Stretch` | Faster or slower at its own pitch, stretched live |
 
 With `Re-pitch`, the note and the sample's tune don't change its speed, which
 the tempo has, as Ableton's Re-Pitch takes no transpose. With `Beats`, each
@@ -756,8 +757,10 @@ slice, or each sound its `Sens` finds if it has no slices, starts when its time
 comes at the tempo and plays as recorded, its note and tune moving its pitch: a
 slice the next one's start comes before is cut short with a fade, and one that
 ends first leaves a gap, as Ableton's Beats does. It's the cleanest for drums.
-To keep the pitch and change the length, as Ableton's Complex does, stretch the
-sample to the tempo: see **Stretching and shifting** below.
+With `Stretch`, the tempo sets its speed and the note and tune its pitch, apart:
+see **Pitch and speed apart** below. To keep the pitch with a spectral stretcher
+instead, as Ableton's Complex does, rendered rather than live, stretch the sample
+to the tempo: see **Stretching and shifting** below.
 
 A note on `Tempo` starts its loop from the top as it starts, as any note does:
 playing from the middle of the song, or unmuting the track, it comes in on its
@@ -956,6 +959,38 @@ for every sample (see **Long samples and memory** below), and on disk up to
 (`$XDG_CACHE_HOME/vimtracker/renders` if that's set). The song's own are always
 kept in memory, so undo, redo and opening the song again find them without
 rendering. They're never saved with the song.
+
+## Pitch and speed apart
+
+A sample's pitch and speed go together, as a record's do: a note an octave up
+plays it twice as fast and half as long. `Warp` at `Stretch`, on the sample page's
+settings row, takes them apart, as the Deluge's `Pitch/speed` and the Octatrack's
+timestretch do: the note, the sample's tune, a step's `PTCH`, a glide and an LFO
+on pitch move its pitch and keep its length, and under `Play`'s `Tempo` the tempo
+moves its speed and keeps its pitch, following every tempo change at once.
+
+It's stretched live, by each voice as it plays, with the Deluge's time-domain
+stretcher: two play heads read the sample at the note's pitch, a new one started
+every grain, from under 10 ms to a quarter of a second, near where the note is in time, crossfading
+from the old one where the two waveforms line up. Each grain's length is chosen
+so a hit falls inside one grain rather than across a splice, from how percussive
+the sample is every 128 frames, worked out with the rest of its analysis when
+it's first loaded and kept. It's best on drums and percussive loops, as the
+Deluge's is, and fine on most else; a sustained chord or a pad can warble, where
+a rendered stretch is smoother.
+
+| | Live: `Warp` `Stretch` | Rendered: `:stretch` `:shift` |
+|---|---|---|
+| How | The Deluge's stretcher, per voice | Signalsmith Stretch, spectral |
+| When | At once | In the background |
+| Follows | Notes, `PTCH`, LFOs, glides, tempo | Its settings; the tempo at `tempo` |
+| Best on | Drums, percussive loops | Chords, pads, voices |
+| Costs | A little more per voice | Nothing more as it plays |
+
+The two go together: a sample stretched by `:stretch 0.8` plays its render, and
+`Warp` at `Stretch` then keeps that render's pitch apart from its speed. A
+render's own percussiveness isn't worked out, so its grains are a middling
+length.
 
 ## Stretching and shifting
 

@@ -40,6 +40,7 @@ pub mod onsets;
 pub mod order;
 pub mod param;
 pub mod patch_names;
+pub mod perc;
 pub mod phrase;
 pub mod playable;
 pub mod preset;

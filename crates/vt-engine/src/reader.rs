@@ -11,11 +11,19 @@
 //! a tempo change is heard within a run and nothing adds up to drift. With the `Beats` warp, a
 //! clock moves through the loop at that speed instead, and each sound starts as the clock reaches
 //! it and plays at its own speed.
+//!
+//! With the `Stretch` warp, its pitch and its speed are apart: its place moves through the sample
+//! at its own speed, or the tempo's under `Tempo`, and the live stretcher's two heads read around
+//! that place at the note's pitch (#285).
+
+mod stretch;
 
 use vt_model::constants::DECLICK_FRAMES;
-use vt_model::playable::Span;
+use vt_model::playable::{PercMap, Span};
 use vt_model::samples::Frames;
 use vt_model::settings::PlayMode;
+
+use stretch::{Ground, Stretcher};
 
 /// The shortest a fade at a cut can be, in frames, so a cut into the sound doesn't click.
 const DECLICK: f64 = DECLICK_FRAMES as f64;
@@ -263,6 +271,11 @@ pub(crate) struct Reader {
     /// Whether, reading a file still decoding, it's at or about to reach frames not decoded yet,
     /// so it's silent until they are, and then comes in where it would be by then (#287).
     waiting: bool,
+    /// The live stretcher, while its span's pitch and speed are apart, and the program's rate and
+    /// the seed it starts from.
+    stretch: Option<Stretcher>,
+    rate: u32,
+    seed: u64,
 }
 
 impl Default for Reader {
@@ -288,9 +301,22 @@ impl Reader {
             moved: 0.0,
             caught: false,
             waiting: false,
+            stretch: None,
+            rate: 48_000,
+            seed: 0,
         };
         reader.edge = reader.edge_target();
         reader
+    }
+
+    /// Start the live stretcher, if its span's pitch and speed are apart, at the program's rate,
+    /// from a seed, so a render repeats.
+    pub(crate) fn start_stretch(&mut self, rate: u32, seed: u64) {
+        self.rate = rate;
+        self.seed = seed;
+        if self.span.is_some_and(|span| span.stretch) {
+            self.stretch = Some(Stretcher::new(self.place, self.backwards, seed, rate));
+        }
     }
 
     /// The span it's reading.
@@ -330,6 +356,28 @@ impl Reader {
         }
         self.span = Some(span);
         self.region = region;
+        // Its pitch and speed coming apart, the stretcher starts here; coming together again, the
+        // sound fades from where the stretcher's head was to where the note is.
+        match (span.stretch, self.stretch) {
+            (true, None) => {
+                self.seed = vt_model::random::splitmix64_nth(self.seed, 1);
+                self.stretch = Some(Stretcher::new(
+                    self.place,
+                    self.backwards,
+                    self.seed,
+                    self.rate,
+                ));
+            }
+            (false, Some(stretch)) => {
+                self.stretch = None;
+                self.crossing = Some(Crossing {
+                    place: stretch.place(),
+                    left: DECLICK,
+                    length: DECLICK,
+                });
+            }
+            _ => {}
+        }
         // A new length or warp keeps time from here: a clock, if it now needs one, starts here.
         let rate = self.tempo.and_then(|tempo| tempo.rate);
         let clock = self.tempo.and_then(|tempo| tempo.clock);
@@ -344,6 +392,11 @@ impl Reader {
                 }
             }),
         });
+    }
+
+    /// Whether the live stretcher reads it.
+    pub(crate) fn stretches(&self) -> bool {
+        self.stretch.is_some()
     }
 
     /// Whether it keeps to the song's tempo, so the engine tells it the tempo before each run.
@@ -431,15 +484,26 @@ impl Reader {
     /// The next frame, before it moves on, or none once it's past the sample. A loop's turn
     /// comes first, so the frame read is always in the loop.
     #[inline]
+    pub(crate) fn next(&mut self, data: Frames<'_>) -> Option<[f32; 2]> {
+        self.next_with(data, None)
+    }
+
+    /// The same, with the percussiveness the live stretcher chooses its grains by, if it has it.
+    #[inline]
     #[allow(
         clippy::float_cmp,
         reason = "the edge's ramp lands on its target exactly"
     )]
-    pub(crate) fn next(&mut self, data: Frames<'_>) -> Option<[f32; 2]> {
+    pub(crate) fn next_with(
+        &mut self,
+        data: Frames<'_>,
+        perc: Option<&PercMap>,
+    ) -> Option<[f32; 2]> {
         let clock = self.tempo.and_then(|tempo| tempo.clock);
         if let Some(looping) = self.region.looping {
             match clock {
                 Some(_) => self.follow_beats(looping),
+                None if self.stretch.is_some() => self.follow_stretched(looping),
                 None => self.follow(looping),
             }
         }
@@ -450,6 +514,7 @@ impl Reader {
             Some(clock) if self.place >= clock.until => [0.0; 2],
             Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
             None => match self.at(data, self.place) {
+                Some(_) if self.stretch.is_some() => self.stretched(data, perc),
                 Some(frame) => frame,
                 // A file still decoding hasn't got here yet: it's silent here, not at its end.
                 None if decoding.is_some_and(|length| self.inside(self.place, length)) => [0.0; 2],
@@ -486,10 +551,15 @@ impl Reader {
 
     /// Move on by so many frames, and say whether there's more to read: a note with no loop ends
     /// once it's past its end and faded out. Keeping to the tempo, it moves at the tempo's speed
-    /// instead, or with `Beats`, its clock does, and its sound at the speed it's given.
+    /// instead, or with `Beats`, its clock does, and its sound at the speed it's given. Stretched,
+    /// it moves at its own speed, or the tempo's, and the stretcher's heads at the speed given.
     #[inline]
     pub(crate) fn advance(&mut self, by: f64) -> bool {
+        let pitch = by;
         let mut by = by;
+        if self.stretch.is_some() {
+            by = 1.0;
+        }
         if let Some(tempo) = &mut self.tempo
             && let Some(rate) = tempo.rate
         {
@@ -497,6 +567,9 @@ impl Reader {
                 Some(clock) => clock.place += rate,
                 None => by = rate,
             }
+        }
+        if let Some(stretch) = &mut self.stretch {
+            stretch.advance(pitch, by);
         }
         if self.backwards {
             self.place -= by;
@@ -573,6 +646,58 @@ impl Reader {
     #[inline]
     fn at(&self, data: Frames<'_>, place: f64) -> Option<[f32; 2]> {
         at(data, &self.region, place)
+    }
+
+    /// The stretcher's frame here, starting a grain first if one is due.
+    fn stretched(&mut self, data: Frames<'_>, perc: Option<&PercMap>) -> [f32; 2] {
+        let Some(stretch) = &mut self.stretch else {
+            return [0.0; 2];
+        };
+        if stretch.wants_hop() {
+            let ground = Ground {
+                data,
+                region: &self.region,
+                perc,
+                looping: self
+                    .region
+                    .looping
+                    .filter(|looping| !looping.ping_pong)
+                    .map(|looping| (looping.start, looping.end)),
+                rate: self.rate,
+            };
+            stretch.hop(&ground, self.place, self.backwards);
+        }
+        stretch.read(data, &self.region)
+    }
+
+    /// Go round or turn back at a loop's end, stretched: the place goes round at the loop's end
+    /// itself, and the stretcher's grains cross the seam, a grain starting just before the loop's
+    /// start to reach it as the place goes round, or a new grain at the start if there's no room
+    /// before it.
+    fn follow_stretched(&mut self, looping: Looping) {
+        let Some(stretch) = &mut self.stretch else {
+            return;
+        };
+        if looping.ping_pong {
+            let top = looping.end - 1.0;
+            if !self.backwards && self.place > top {
+                self.place = (2.0 * top - self.place).max(looping.start);
+                self.backwards = true;
+                stretch.went_round(true);
+            } else if self.backwards && self.place < looping.start {
+                self.place = (2.0 * looping.start - self.place).min(top);
+                self.backwards = false;
+                stretch.went_round(true);
+            }
+            return;
+        }
+        if self.place >= looping.end {
+            self.place -= looping.end - looping.start;
+            if self.place >= looping.end || self.place < looping.start {
+                self.place = looping.start;
+            }
+            stretch.went_round(false);
+        }
     }
 
     /// Go round or turn back at a loop's end.
@@ -1108,5 +1233,101 @@ mod tests {
             reader.advance(1.0);
         }
         assert_eq!(heard[..], frames[..700]);
+    }
+
+    /// A stretched reader over a sound, with its percussiveness, round a loop or once through.
+    fn stretched(data: &SampleData, mode: PlayMode) -> (Reader, vt_model::playable::PercMap) {
+        let samples: Vec<f32> = data.frames.iter().flatten().copied().collect();
+        let decoded = vt_model::sample::Decoded {
+            samples,
+            channels: 2,
+            rate: 48_000,
+        };
+        let analysis = vt_model::analysis::Analysis::of(vt_model::bank::ContentHash(1), &decoded);
+        let span = Span {
+            stretch: true,
+            ..Span::whole(data.frames.len() as u64)
+        };
+        let cut = Cut {
+            mode,
+            ..Cut::default()
+        };
+        let mut reader = Reader::new(Some(span), cut);
+        reader.start_stretch(48_000, 7);
+        let perc = vt_model::playable::PercMap {
+            analysis: std::sync::Arc::new(analysis),
+            to_file: 1.0,
+        };
+        (reader, perc)
+    }
+
+    /// Full-scale noise with clicks, as loud as a sound can be.
+    fn harsh(frames: usize) -> SampleData {
+        let mut rng = vt_model::random::SplitMix64::new(5);
+        SampleData {
+            frames: (0..frames)
+                .map(|at| {
+                    if at % 3001 == 0 {
+                        return [1.0, -1.0];
+                    }
+                    let value = (rng.next_u64() >> 40) as f32 / (1 << 24) as f32 * 2.0 - 1.0;
+                    [value, -value]
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn stretched_it_never_reads_louder_than_the_sound_and_never_allocates() {
+        let data = harsh(48_000);
+        for mode in [PlayMode::Loop, PlayMode::PingPong, PlayMode::OneShot] {
+            for pitch in [0.5, 0.749, 1.0, 1.498, 2.0, 3.7] {
+                let (mut reader, perc) = stretched(&data, mode);
+                let (most, count) = crate::rt_guard::forbidden(|| {
+                    let mut most = 0.0_f32;
+                    for _ in 0..96_000 {
+                        let Some(frame) = reader.next_with((&data).into(), Some(&perc)) else {
+                            break;
+                        };
+                        most = most.max(frame[0].abs()).max(frame[1].abs());
+                        if !reader.advance(pitch) {
+                            break;
+                        }
+                    }
+                    most
+                });
+                assert_eq!(count, 0, "{mode:?} at {pitch}: allocated");
+                assert!(most <= 1.0, "{mode:?} at {pitch}: {most}");
+            }
+        }
+    }
+
+    #[test]
+    fn stretched_silence_stays_silent() {
+        let data = SampleData {
+            frames: vec![[0.0; 2]; 20_000],
+        };
+        let (mut reader, perc) = stretched(&data, PlayMode::Loop);
+        for _ in 0..60_000 {
+            let frame = reader.next_with((&data).into(), Some(&perc)).unwrap();
+            assert_eq!(frame, [0.0; 2]);
+            reader.advance(1.7);
+        }
+    }
+
+    #[test]
+    fn stretched_once_through_it_lasts_its_own_length_at_any_pitch() {
+        let data = harsh(30_000);
+        for pitch in [0.5, 1.0, 2.0] {
+            let (mut reader, perc) = stretched(&data, PlayMode::OneShot);
+            let mut frames = 0;
+            while reader.next_with((&data).into(), Some(&perc)).is_some() {
+                frames += 1;
+                if !reader.advance(pitch) {
+                    break;
+                }
+            }
+            assert!((30_000..30_000 + 70).contains(&frames), "{pitch}: {frames}");
+        }
     }
 }
