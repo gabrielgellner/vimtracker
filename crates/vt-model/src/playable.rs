@@ -46,6 +46,35 @@ pub struct Playable {
     /// its points are scaled by it, through its render's rates, and so is the tempo it says it
     /// was made at.
     pub scale: f64,
+    /// How percussive its sound is, from its file's analysis, for the live stretcher to choose its
+    /// grains by, when its warp is `Stretch`, it plays its file rather than a render and the
+    /// analysis is in. Without it the stretcher's grains are of a middling length.
+    pub perc: Option<PercMap>,
+}
+
+/// A file's percussiveness, as the live stretcher reads it in the pool's frames.
+#[derive(Debug, Clone)]
+pub struct PercMap {
+    /// The analysis holding it, shared, so building a [`Playable`] copies none of it.
+    pub analysis: Arc<crate::analysis::Analysis>,
+    /// How many of the file's frames each of the pool's is.
+    pub to_file: f64,
+}
+
+/// Two are the same if they share the analysis, which is never changed once made, so comparing
+/// [`Playable`]s never reads through it.
+impl PartialEq for PercMap {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.analysis, &other.analysis)
+            && self.to_file.to_bits() == other.to_file.to_bits()
+    }
+}
+
+impl PercMap {
+    /// Its values, read forward or backward through the file.
+    pub fn values(&self, reversed: bool) -> &[u8] {
+        self.analysis.perc.way(reversed)
+    }
 }
 
 /// A stretch of a sample and how it plays, in the pool's frames, at the program's rate.
@@ -76,6 +105,9 @@ pub struct Span {
     pub own_millibpm: Option<u32>,
     /// Whether `Tempo` starts each of its sounds at its own time, rather than changing its speed.
     pub beats: bool,
+    /// Whether its pitch and its speed are apart, its warp `Stretch`, so a voice stretches it live:
+    /// its note moves its pitch and keeps its length, and `Tempo` its speed and keeps its pitch.
+    pub stretch: bool,
 }
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
@@ -103,6 +135,7 @@ impl Span {
             step_frames: None,
             own_millibpm: None,
             beats: false,
+            stretch: false,
         }
     }
 
@@ -197,6 +230,7 @@ impl Playable {
                     .clamp(1.0, f64::from(u32::MAX)) as u32
             });
         let beats = play.warp == Warp::Beats;
+        let stretch = play.warp == Warp::Stretch;
         let span = |from: u64, to: u64, over: &SliceParams, sliced: bool| {
             let play: PlayParams = over.over(play);
             Span {
@@ -215,6 +249,7 @@ impl Playable {
                 step_frames,
                 own_millibpm,
                 beats,
+                stretch,
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {
@@ -264,6 +299,12 @@ impl Playable {
             render,
             pending,
             scale,
+            perc: stretch_analysis(entry, samples)
+                .filter(|_| render.is_none())
+                .map(|analysis| PercMap {
+                    analysis: Arc::clone(analysis),
+                    to_file: f64::from(rates.file.max(1)) / f64::from(rates.loaded.max(1)),
+                }),
         })
     }
 
@@ -332,6 +373,18 @@ pub fn onset_analysis<'a>(
     samples: &'a SamplePool,
 ) -> Option<&'a Arc<crate::analysis::Analysis>> {
     if entry.edit.play.warp != Warp::Beats || !entry.edit.points.slices.is_empty() {
+        return None;
+    }
+    samples.analysis(entry.played()?.hash)
+}
+
+/// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, if it's
+/// in. A [`Playable`] worked out before it came in is out of date once it has.
+pub fn stretch_analysis<'a>(
+    entry: &BankEntry,
+    samples: &'a SamplePool,
+) -> Option<&'a Arc<crate::analysis::Analysis>> {
+    if entry.edit.play.warp != Warp::Stretch {
         return None;
     }
     samples.analysis(entry.played()?.hash)
@@ -588,5 +641,33 @@ mod tests {
         // Within a slice's span, only its own.
         let slice = playable.span(1, false, false);
         assert_eq!(playable.beat_around(&slice, 20_000.0), (14_400.0, 24_000.0));
+    }
+
+    #[test]
+    fn the_stretch_warp_stretches_every_span_by_its_files_percussiveness_once_its_in() {
+        let hash = ContentHash(3);
+        let rates = Rates {
+            file: 44_100,
+            loaded: 48_000,
+        };
+        let mut pool = pool(rates);
+        let mut entry = sliced();
+        let linked = Playable::of(&entry, &pool).unwrap();
+        assert!(!linked.whole.stretch && linked.perc.is_none());
+        entry.edit.play.warp = Warp::Stretch;
+        let waiting = Playable::of(&entry, &pool).unwrap();
+        assert!(waiting.whole.stretch && waiting.span(2, false, false).stretch);
+        assert!(waiting.perc.is_none(), "not till the analysis is in");
+        let decoded = crate::sample::Decoded {
+            samples: vec![0.0; 2 * 44_100],
+            channels: 2,
+            rate: 44_100,
+        };
+        pool.insert_analysis(Arc::new(crate::analysis::Analysis::of(hash, &decoded)));
+        let mut known = entry;
+        known.edit.timeline.segments[0].source.hash = hash;
+        let perc = Playable::of(&known, &pool).unwrap().perc.unwrap();
+        assert!((perc.to_file - 44_100.0 / 48_000.0).abs() < 1e-12);
+        assert_eq!(perc.values(false).len(), 44_100_usize.div_ceil(128));
     }
 }

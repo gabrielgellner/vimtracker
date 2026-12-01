@@ -49,6 +49,7 @@ mod lanes;
 mod last_pass;
 mod lfo;
 mod live_lengths;
+mod live_stretch;
 mod lockable_lists;
 mod lockable_times;
 mod looper;

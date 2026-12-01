@@ -158,13 +158,15 @@ pub struct PlayParams {
     /// starts without a click. It only changes where points go, never how anything plays.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub snap_zero: bool,
-    /// How it keeps to the song's tempo when a track's `Play` is `Tempo`.
+    /// How its pitch and its speed go together: linked, as a record's do, unless it's
+    /// `Stretch`, and how it keeps to the song's tempo when a track's `Play` is `Tempo`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub warp: Warp,
 }
 
-/// How an entry keeps to the song's tempo under `Play`'s `Tempo`, as Ableton's warp modes say how
-/// a clip does. The live stretcher and the offline one come as modes of their own.
+/// How an entry's pitch and speed go together, and how it keeps to the song's tempo under `Play`'s
+/// `Tempo`, as Ableton's warp modes say how a clip does and the Octatrack's timestretch says how a
+/// sample does. The offline stretch is a recipe's step instead, rendered (decision 507).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Warp {
     /// Faster or slower, its pitch moving with its speed, as a record's does. Its note and tune
@@ -176,13 +178,18 @@ pub enum Warp {
     /// a fade if the next is due first, and leaving a gap if it ends before. After Ableton's
     /// Beats, for drums.
     Beats,
+    /// Its pitch and its speed apart, in every way of playing: a note, its tune and modulation
+    /// move its pitch and keep its length, and under `Tempo` the tempo sets its speed and keeps
+    /// its pitch. Stretched live, per voice, by the Deluge's time-domain stretcher (#285), as the
+    /// Deluge's pitch/speed independence and the Octatrack's timestretch do.
+    Stretch,
 }
 
 /// What each warp is called, in order, as the sample page lists them.
-pub(crate) const WARP_NAMES: [&str; 2] = ["Re-pitch", "Beats"];
+pub(crate) const WARP_NAMES: [&str; 3] = ["Re-pitch", "Beats", "Stretch"];
 
 impl Warp {
-    pub const ALL: [Self; 2] = [Self::Repitch, Self::Beats];
+    pub const ALL: [Self; 3] = [Self::Repitch, Self::Beats, Self::Stretch];
 
     pub fn name(self) -> &'static str {
         WARP_NAMES[self as usize]
