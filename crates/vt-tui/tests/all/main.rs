@@ -76,6 +76,7 @@ mod sample_timeline;
 mod samples;
 mod sampling;
 mod scale;
+mod snapshot;
 mod song_view;
 mod sound_page;
 mod tags;

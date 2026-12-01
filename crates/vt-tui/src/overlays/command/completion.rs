@@ -627,7 +627,7 @@ mod tests {
         assert_eq!(
             texts(&found),
             [
-                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed"
+                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed", "snap"
             ]
         );
         assert_eq!(

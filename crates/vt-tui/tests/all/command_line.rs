@@ -87,7 +87,7 @@ fn several_matches_list_above_the_command_line_and_ctrl_n_moves_through_them() {
         menu(&app),
         (
             [
-                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed"
+                "sample", "slice", "set", "scale", "swing", "speed", "solo", "seed", "snap"
             ]
             .map(String::from)
             .to_vec(),

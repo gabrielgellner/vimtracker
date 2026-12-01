@@ -143,6 +143,21 @@ stays on the grid: the others are pushed from it, which is what keeps a groove
 from changing the tempo. On `Velocity`, `=` and `-` move a percent, `+` and `_`
 ten, and `x` puts it back to 100.
 
+## An A/B snapshot
+
+`:snap` keeps the song as it is now aside, the Hapax's Snapshot: notes, chains,
+sections, settings, everything undo covers. Then change what you like, and `:snap`
+again swaps to the version kept, holding the one you were working on in its place,
+so each `:snap` after that goes between the two. A swap is a change like any
+other: `u` swaps back, the version kept with it, and `Ctrl-r` swaps again.
+`:snap take` keeps the song as it is now in place of the one kept, and
+`:snap drop` lets that go.
+
+The version kept is only for this session. `:w` saves the song you're on, the
+one you hear, and the other is gone when you quit or open another project, as a
+capture on the Hapax is a safety net for a jam rather than a second song. To keep
+both, `:w` a copy to another folder.
+
 ## Samples and moving projects
 
 A project refers to its samples where they are, so it is small, but it needs

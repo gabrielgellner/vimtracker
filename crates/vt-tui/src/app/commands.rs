@@ -10,12 +10,12 @@ use vt_engine::published::Published;
 use vt_engine::render::{RenderOptions, render_loop, write_wav};
 use vt_model::action::Action;
 use vt_model::constants::DEFAULT_TRACKS;
-use vt_model::history::History;
+use vt_model::history::{History, Snapped};
 use vt_model::project;
 use vt_model::scale::Scale;
 use vt_model::song::{Lane, Song};
 
-use crate::overlays::command::parse::{Line, PatchLine, PresetLine};
+use crate::overlays::command::parse::{Line, PatchLine, PresetLine, Snap};
 
 use super::{App, READ_ONLY, folder_name, name_song};
 use crate::input::mode::View;
@@ -211,6 +211,7 @@ impl App {
             Line::SetLimiter(on) => set_limiter(&mut self.services, on),
             Line::ReadOnly(on) => self.set_read_only(on),
             Line::Seed(seed) => self.services.apply(&Action::SetSeed(seed)),
+            Line::Snap(snap) => self.snap(snap),
             Line::RollSeed => {
                 let seed = crate::services::random_seed();
                 self.services.apply(&Action::SetSeed(seed));
@@ -398,6 +399,33 @@ impl App {
             "Read-only: :w path saves a copy, :w! writes over it".to_owned()
         } else {
             "Not read-only: :w saves over it again".to_owned()
+        };
+    }
+
+    /// `:snap`: keep this version of the song aside, the first time, and after that swap with the
+    /// one held, as an undo step, as the Hapax's Snapshot toggles between the captured version and
+    /// the working one; `:snap take` keeps this one in place of the one held, and `:snap drop`
+    /// lets it go. The one held is the session's, never saved (decision 502).
+    fn snap(&mut self, snap: Snap) {
+        let history = &mut self.services.history;
+        self.services.status = match snap {
+            Snap::Swap => match history.snap() {
+                Snapped::Kept => "Kept this version aside: :snap swaps to it".to_owned(),
+                Snapped::Same => "The version kept aside is this one".to_owned(),
+                Snapped::Swapped => {
+                    let before = self.loop_place();
+                    self.services.follow_scale();
+                    self.keep_row(before);
+                    self.after_history();
+                    "Swapped with the version kept aside: :snap swaps back, u undoes".to_owned()
+                }
+            },
+            Snap::Take => {
+                history.keep_aside();
+                "Kept this version aside in place of the last".to_owned()
+            }
+            Snap::Drop if history.drop_held() => "Let go of the version kept aside".to_owned(),
+            Snap::Drop => "No version is kept aside".to_owned(),
         };
     }
 
