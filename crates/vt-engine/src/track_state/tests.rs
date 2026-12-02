@@ -379,13 +379,14 @@ fn a_voice_stays_under_twenty_kilobytes() {
     assert!(size <= 20 * 1024, "{size} bytes");
 }
 
-/// A track's state is in the engine once for each track there can be. It's 131,408 bytes,
-/// 34,720 of them its voice and its tail, and 2,496 its four slots, each holding the one small
-/// effect it plays rather than room for all seven.
+/// A track's state is in the engine once for each track there can be. It's 164,224 bytes, each
+/// slot holding the one small effect it plays rather than room for all of them. It went over 160
+/// KB when the compressor's four analog types (decision 518) made its settings, and so every
+/// copy of a slot's effect, 9 bytes longer.
 #[test]
-fn a_tracks_state_stays_under_160_kilobytes() {
+fn a_tracks_state_stays_under_164_kilobytes() {
     let size = size_of::<TrackState>();
-    assert!(size <= 160 * 1024, "{size} bytes");
+    assert!(size <= 164 * 1024, "{size} bytes");
 }
 
 /// A sampler's note at full, shaped by an ADSR with this attack.

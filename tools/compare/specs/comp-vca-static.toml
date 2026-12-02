@@ -1,0 +1,62 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 1000.0
+from = -60.0
+to = 6.0
+step = 1.0
+hold = 0.3
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "VCA"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x55
+1.comp.vcaattack = 0x56
+1.comp.vcarelease = 0x5B
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp VCA-65.vst3"
+buffer_size = 512
+
+[reference.parameters]
+auto_att_rel = false
+output_gain_db = 0.0
+mix = 100.0
+limit_level_db = 12.0
+threshold = -40.0
+attack_time = 0.5
+release_time = 0.5
+
+[report]
+kind = "static"
+title = "VCA compressor static curve against Comp VCA-65"
+about = """
+Comp's VCA type in a track's first slot against Arturia's Comp VCA-65, a model of the dbx 165A, by its static curve: a 1 kHz sine stepped from -60 to +6 dBFS a decibel at a time, each level held 0.3 s, both at a -40 dB threshold, so the whole over-easy knee shows. Our ratio is set to the slope Comp VCA-65's Compression knob measures past its knee at a quarter, a half, three quarters and all of its turn.
+"""
+
+[[cases]]
+name = "ratio-2.1"
+ours = { 1.comp.ratio = 0x3F }
+reference = { compression = 0.25 }
+
+[[cases]]
+name = "ratio-4"
+ours = { 1.comp.ratio = 0x65 }
+reference = { compression = 0.5 }
+
+[[cases]]
+name = "ratio-7.8"
+ours = { 1.comp.ratio = 0x99 }
+reference = { compression = 0.75 }
+
+[[cases]]
+name = "ratio-inf"
+ours = { 1.comp.ratio = 0xFF }
+reference = { compression = 1.0 }

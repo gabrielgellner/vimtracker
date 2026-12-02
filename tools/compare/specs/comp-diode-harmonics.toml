@@ -1,0 +1,64 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 100.0
+from = -36.0
+to = 0.0
+step = 6.0
+hold = 0.5
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "Diode"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.dioderatio = "4:1"
+1.comp.attack = 0x55
+1.comp.dioderelease = "100 ms"
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp DIODE-609.vst3"
+buffer_size = 512
+
+[reference.parameters]
+ch1_enable_limiter = false
+ch2_enable_limiter = false
+ch1_comp_make_up_gain_db = 0.0
+ch2_comp_make_up_gain_db = 0.0
+dry_wet_mix = 100.0
+input_drive_db = 0.0
+stereo_mode = "Stereo"
+look_ahead_on_off = false
+ch1_comp_threshold_db = -29.8824
+ch2_comp_threshold_db = -29.8824
+ch1_comp_ratio = "4:1"
+ch2_comp_ratio = "4:1"
+ch1_comp_attack_ms = 1.0
+ch2_comp_attack_ms = 1.0
+ch1_comp_recovery = "100ms"
+ch2_comp_recovery = "100ms"
+
+[report]
+kind = "distortion"
+title = "Diode compressor harmonics against Comp DIODE-609"
+about = """
+Comp's Diode type against Comp DIODE-609 by the harmonics on a sine stepped from -36 to 0 dBFS, 6 dB a step, at 50 Hz, 100 Hz and 1 kHz, at a -30 dB threshold and 4:1, the fastest attack and the 100 ms recovery: its half-wave detector puts a 2nd harmonic on the bass as it turns down.
+"""
+
+[[cases]]
+name = "50Hz"
+input = { frequency = 50.0 }
+
+[[cases]]
+name = "100Hz"
+input = { frequency = 100.0 }
+
+[[cases]]
+name = "1kHz"
+input = { frequency = 1000.0 }

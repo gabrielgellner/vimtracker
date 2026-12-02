@@ -176,6 +176,8 @@ impl Family {
             | Units::Cents
             | Units::Attack
             | Units::Release
+            | Units::VcaAttack
+            | Units::VcaRelease
             | Units::LimitRelease
             | Units::FlangerDelay
             | Units::Grain

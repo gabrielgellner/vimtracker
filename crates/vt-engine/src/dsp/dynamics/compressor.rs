@@ -9,7 +9,8 @@
 //! louder one decides, so the stereo picture doesn't move. What it hears can be another track, for
 //! ducking.
 //!
-//! `Console` is in [`super::console`] and `Glue` in [`super::glue`].
+//! `Console` is in [`super::console`], `Glue` in [`super::glue`], and the analog types, `VCA`,
+//! `FET`, `Diode` and `Tube`, each in its own file, sharing [`super::analog`].
 //!
 //! Every type's `Auto` and `Makeup` come after it, on what it turned down and before the mix, so
 //! a new type has them with nothing of its own: `Auto` matches how loud it comes out to how loud
@@ -20,7 +21,11 @@ use vt_model::insert::{
 };
 
 use super::console::{self, Console};
+use super::diode::{self, Diode};
+use super::fet::{self, Fet};
 use super::glue::{self, Glue};
+use super::tube::{self, Tube};
+use super::vca::{self, Vca};
 use crate::dsp::blocks::coefficient::kept_over;
 use crate::dsp::blocks::sides::{SameBits, same_bits_by_eq, same_bits_by_fields};
 use crate::dsp::blocks::smoother::Smoothed;
@@ -57,6 +62,10 @@ enum Kind {
     Clean(Clean),
     Console(Console),
     Glue(Glue),
+    Vca(Vca),
+    Fet(Fet),
+    Diode(Diode),
+    Tube(Tube),
 }
 
 impl Default for Kind {
@@ -94,6 +103,10 @@ impl SameBits for Kind {
             (Self::Clean(a), Self::Clean(b)) => a.same_bits(b),
             (Self::Console(a), Self::Console(b)) => a.same_bits(b),
             (Self::Glue(a), Self::Glue(b)) => a.same_bits(b),
+            (Self::Vca(a), Self::Vca(b)) => a.same_bits(b),
+            (Self::Fet(a), Self::Fet(b)) => a.same_bits(b),
+            (Self::Diode(a), Self::Diode(b)) => a.same_bits(b),
+            (Self::Tube(a), Self::Tube(b)) => a.same_bits(b),
             _ => false,
         }
     }
@@ -106,6 +119,10 @@ impl Compressor {
             Kind::Clean(clean) => clean.reduction,
             Kind::Console(console) => console.reduction(),
             Kind::Glue(glue) => glue.reduction(),
+            Kind::Vca(vca) => vca.reduction(),
+            Kind::Fet(fet) => fet.reduction(),
+            Kind::Diode(diode) => diode.reduction(),
+            Kind::Tube(tube) => tube.reduction(),
         }
     }
 
@@ -118,6 +135,10 @@ impl Compressor {
             Kind::Clean(clean) => clean.settle(),
             Kind::Console(console) => console.settle(),
             Kind::Glue(glue) => glue.settle(),
+            Kind::Vca(vca) => vca.settle(),
+            Kind::Fet(fet) => fet.settle(),
+            Kind::Diode(diode) => diode.settle(),
+            Kind::Tube(tube) => tube.settle(),
         }
         self.makeup_from = None;
         self.auto.keeps = None;
@@ -144,6 +165,34 @@ impl Compressor {
             }
             (Kind::Glue(glue), CompressorType::Glue) => {
                 glue.process(input, key, settings, smoothing, rate)
+            }
+            (Kind::Vca(vca), CompressorType::Vca) => {
+                vca.process(input, key, settings, smoothing, rate)
+            }
+            (Kind::Fet(fet), CompressorType::Fet) => {
+                fet.process(input, key, settings, smoothing, rate)
+            }
+            (Kind::Diode(diode), CompressorType::Diode) => {
+                diode.process(input, key, settings, smoothing, rate)
+            }
+            (Kind::Tube(tube), CompressorType::Tube) => {
+                tube.process(input, key, settings, smoothing, rate)
+            }
+            (_, CompressorType::Vca) => {
+                self.kind = Kind::Vca(Vca::default());
+                return self.process(input, key, settings, smoothing, rate);
+            }
+            (_, CompressorType::Fet) => {
+                self.kind = Kind::Fet(Fet::default());
+                return self.process(input, key, settings, smoothing, rate);
+            }
+            (_, CompressorType::Diode) => {
+                self.kind = Kind::Diode(Diode::default());
+                return self.process(input, key, settings, smoothing, rate);
+            }
+            (_, CompressorType::Tube) => {
+                self.kind = Kind::Tube(Tube::default());
+                return self.process(input, key, settings, smoothing, rate);
             }
             (_, CompressorType::Clean) => {
                 self.kind = Kind::Clean(Clean::default());
@@ -263,6 +312,10 @@ pub fn curve_db(level: f32, settings: Settings) -> f32 {
         }
         CompressorType::Console => level - console::settled(level, settings),
         CompressorType::Glue => level - glue::settled(level, settings),
+        CompressorType::Vca => level - vca::settled(level, settings),
+        CompressorType::Fet => level - fet::settled(level, settings),
+        CompressorType::Diode => level - diode::settled(level, settings),
+        CompressorType::Tube => level - tube::settled(level, settings),
     }
 }
 
@@ -322,8 +375,10 @@ impl Clean {
 impl SlotEffect for Compressor {
     type Settings = Settings;
 
-    /// One detector for both sides, and one gain on each.
-    const MONO: Mono = Mono::Linked;
+    /// One detector for both sides, and one gain on each, but `Tube`'s transformer and output
+    /// keep a state for each side, which can stay apart a while after the sides have differed, so
+    /// the slot looks at what comes out rather than taking the sides to be the same.
+    const MONO: Mono = Mono::Stereo;
     const MIXING: Mixing = Mixing::Parallel;
 
     fn new(_rate: u32) -> Self {
@@ -531,5 +586,146 @@ mod tests {
             out = quiet.process([0.5; 2], [0.0; 2], duck, 1.0, RATE);
         }
         assert_eq!(out, [0.5; 2]);
+    }
+
+    /// The analog types, each with every one of its own settings moved to its other end.
+    fn analog_types() -> [(Settings, Settings); 4] {
+        let base = |kind| Settings {
+            kind,
+            threshold: 0x40,
+            ..Settings::DEFAULT
+        };
+        let vca = base(CompressorType::Vca);
+        let fet = base(CompressorType::Fet);
+        let diode = base(CompressorType::Diode);
+        let tube = base(CompressorType::Tube);
+        [
+            (
+                vca,
+                Settings {
+                    threshold: 0xC0,
+                    ratio: 0xF0,
+                    vca_attack: 0xFF,
+                    vca_release: 0x00,
+                    ..vca
+                },
+            ),
+            (
+                fet,
+                Settings {
+                    threshold: 0xC0,
+                    fet_ratio: 4,
+                    fet_attack: 6,
+                    fet_release: 0,
+                    ..fet
+                },
+            ),
+            (
+                diode,
+                Settings {
+                    threshold: 0xC0,
+                    diode_ratio: 6,
+                    attack: 0xFF,
+                    diode_release: 5,
+                    ..diode
+                },
+            ),
+            (
+                tube,
+                Settings {
+                    threshold: 0xC0,
+                    tube_recovery: 2,
+                    tube_time: 3,
+                    ..tube
+                },
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_analog_types_glide_when_their_settings_jump() {
+        // As `moving_the_threshold_or_ratio_glides_without_a_step`: every setting jumps between
+        // its ends every 64 frames, as a knob or an LFO steps it block by block, under a steady
+        // tone, and what comes out never steps further than the tone itself moves.
+        let smoothing = crate::dsp::blocks::smoother::coefficient(RATE);
+        for (low, high) in analog_types() {
+            let mut compressor = Compressor::default();
+            let tone = |frame: usize| 0.5 * (frame as f32 * TAU_220).sin();
+            let mut last = 0.0;
+            for frame in 0..RATE as usize / 2 {
+                compressor.process([tone(frame); 2], [tone(frame); 2], low, 1.0, RATE);
+            }
+            for frame in 0..RATE as usize {
+                let settings = if frame / 64 % 2 == 0 { low } else { high };
+                let x = tone(RATE as usize / 2 + frame);
+                let out = compressor.process([x; 2], [x; 2], settings, smoothing, RATE)[0];
+                if frame > 0 {
+                    // A 220 Hz tone at 0.5 moves at most 0.0144 a frame; a step in the gain on top
+                    // of it would show as more.
+                    assert!(
+                        (out - last).abs() < 0.03,
+                        "{:?} {frame}: {last} to {out}",
+                        low.kind
+                    );
+                }
+                last = out;
+            }
+        }
+    }
+
+    const TAU_220: f32 = std::f32::consts::TAU * 220.0 / RATE as f32;
+
+    #[test]
+    fn the_analog_types_never_allocate_switching_and_turning_down() {
+        let types = analog_types();
+        let (most, count) = crate::rt_guard::forbidden(|| {
+            let mut compressor = Compressor::default();
+            let mut most = 0.0_f32;
+            for frame in 0..RATE as usize {
+                let (low, high) = types[frame / 6000 % types.len()];
+                let settings = if frame / 100 % 2 == 0 { low } else { high };
+                let x = (frame as f32 * 0.05).sin() * if frame % 3000 < 1500 { 1.0 } else { 0.01 };
+                let out = compressor.process([x; 2], [x; 2], settings, 0.01, RATE);
+                most = most.max(out[0].abs()).max(out[1].abs());
+            }
+            most
+        });
+        assert_eq!(count, 0, "it allocated");
+        assert!(most.is_finite() && most <= 1.05, "{most}");
+    }
+
+    #[test]
+    fn the_analog_types_stay_finite_and_bounded_at_every_extreme() {
+        // Silence, a tone, a step far over full scale and back, and the smallest numbers there
+        // are, at both ends of every setting.
+        let signal: Vec<f32> = (0..4800)
+            .map(|frame| match frame {
+                0..800 => 0.0,
+                800..1600 => (frame as f32 * 0.13).sin(),
+                1600..2400 => 1.0e4 * (frame as f32 * 0.07).sin(),
+                2400..3200 => f32::MIN_POSITIVE * 0.5,
+                _ => 1.0e-3 * (frame as f32 * 0.3).sin(),
+            })
+            .collect();
+        for (low, high) in analog_types() {
+            for threshold in [0x00, 0xFF] {
+                for settings in [low, high] {
+                    let settings = Settings {
+                        threshold,
+                        auto: 1,
+                        ..settings
+                    };
+                    let mut compressor = Compressor::default();
+                    for &x in &signal {
+                        let out = compressor.process([x; 2], [x; 2], settings, 1.0, RATE);
+                        assert!(
+                            out.iter().all(|s| s.is_finite() && s.abs() < 1.0e6)
+                                && compressor.reduction().is_finite(),
+                            "{settings:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

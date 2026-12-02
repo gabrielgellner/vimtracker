@@ -1,0 +1,53 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 100.0
+from = -36.0
+to = 6.0
+step = 6.0
+hold = 0.6
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "Tube"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x99
+1.comp.tuberecovery = "Single"
+1.comp.tubetime = 0x01
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp TUBE-STA.vst3"
+buffer_size = 512
+
+[reference.parameters]
+mix = 100.0
+input_output_link = false
+recovery_mode = "Single"
+recovery_time = 4.0
+input_gain_db = 24.0
+output_gain_db = 24.0
+
+[report]
+kind = "distortion"
+title = "Tube compressor harmonics against Comp TUBE-STA"
+about = """
+Comp's Tube type against Comp TUBE-STA by the harmonics on a sine stepped from -36 to +6 dBFS, 6 dB a step, at 50 Hz, 100 Hz and 1 kHz, at a -24 dB threshold: the tube's own odd harmonics as it turns down, and its input transformer saturating on loud bass.
+"""
+
+[[cases]]
+name = "50Hz"
+input = { frequency = 50.0 }
+
+[[cases]]
+name = "100Hz"
+input = { frequency = 100.0 }
+
+[[cases]]
+name = "1kHz"
+input = { frequency = 1000.0 }

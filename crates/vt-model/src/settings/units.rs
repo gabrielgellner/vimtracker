@@ -12,7 +12,8 @@ use crate::insert::{
     flanger_delay_ms, grain_density, grain_length, grain_ms, grain_time_seconds, hall_lows,
     input_db, limit_release_ms, makeup_db, plate_size, range_db, ratio, reel_drive_db, reel_gap_um,
     reel_spacing_um, reel_thickness_um, release_ms, repeat_decay_db, reverb_decay_seconds,
-    shift_delay_ms, shift_hertz, spread_hertz, tape_drive_db, threshold_db, vowel_blend,
+    shift_delay_ms, shift_hertz, spread_hertz, tape_drive_db, threshold_db, vca_attack_db_per_ms,
+    vca_release_db_per_s, vowel_blend,
 };
 use crate::modulation::{depth_of, depth_text};
 use crate::step::MAX_VELOCITY;
@@ -59,6 +60,9 @@ pub enum Units {
     /// A compressor's makeup in dB, from none up, and the most Glue turns down, in dB.
     Makeup,
     Range,
+    /// The VCA compressor's attack and release, rates in dB a millisecond and dB a second.
+    VcaAttack,
+    VcaRelease,
     /// A limiter's drive and ceiling in dB, and its release in ms.
     Input,
     Ceiling,
@@ -389,6 +393,8 @@ impl Kind {
                 Units::Release => milliseconds(release_ms(coarse as f32)),
                 Units::Makeup => format!("{:+.1} dB", makeup_db(coarse as f32)),
                 Units::Range => format!("{:.1} dB", range_db(coarse as f32)),
+                Units::VcaAttack => rate_text(vca_attack_db_per_ms(coarse as f32), "dB/ms"),
+                Units::VcaRelease => rate_text(vca_release_db_per_s(coarse as f32), "dB/s"),
                 Units::Input => format!("{:+.1} dB", input_db(coarse as f32)),
                 Units::Ceiling => format!("{:.1} dB", ceiling_db(coarse as f32)),
                 Units::LimitRelease => milliseconds(limit_release_ms(coarse as f32)),
@@ -522,6 +528,15 @@ fn microns(um: f32) -> String {
         format!("{um:.2} µm")
     } else {
         format!("{um:.1} µm")
+    }
+}
+
+/// A rate, such as the VCA compressor's dB a millisecond, to three figures or so.
+fn rate_text(rate: f32, unit: &str) -> String {
+    match rate {
+        rate if rate < 10.0 => format!("{rate:.2} {unit}"),
+        rate if rate < 100.0 => format!("{rate:.1} {unit}"),
+        rate => format!("{rate:.0} {unit}"),
     }
 }
 

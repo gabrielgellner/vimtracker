@@ -1,0 +1,116 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "burst"
+frequency = 1000.0
+rest = -40.0
+level = -10.0
+before = 0.5
+on = 0.5
+after = 5.0
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "Diode"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.dioderatio = "4:1"
+1.comp.attack = 0x55
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp DIODE-609.vst3"
+buffer_size = 512
+
+[reference.parameters]
+ch1_enable_limiter = false
+ch2_enable_limiter = false
+ch1_comp_make_up_gain_db = 0.0
+ch2_comp_make_up_gain_db = 0.0
+dry_wet_mix = 100.0
+input_drive_db = 0.0
+stereo_mode = "Stereo"
+look_ahead_on_off = false
+ch1_comp_threshold_db = -29.8824
+ch2_comp_threshold_db = -29.8824
+ch1_comp_ratio = "4:1"
+ch2_comp_ratio = "4:1"
+ch1_comp_attack_ms = 1.0
+ch2_comp_attack_ms = 1.0
+
+[report]
+kind = "timing"
+title = "Diode compressor recovery against Comp DIODE-609"
+about = """
+Comp's Diode type against Comp DIODE-609 by a 1 kHz burst from -40 to -10 dBFS, half a second and 50 ms, at each recovery, 4:1 and the fastest attack. The set ones let go the same after either; A1 and A2 let go of the short burst sooner.
+"""
+
+[[cases]]
+name = "recovery-100ms"
+ours = { 1.comp.dioderelease = "100 ms" }
+reference = { ch1_comp_recovery = "100ms", ch2_comp_recovery = "100ms" }
+
+[[cases]]
+name = "recovery-400ms"
+ours = { 1.comp.dioderelease = "400 ms" }
+reference = { ch1_comp_recovery = "400ms", ch2_comp_recovery = "400ms" }
+
+[[cases]]
+name = "recovery-800ms"
+ours = { 1.comp.dioderelease = "800 ms" }
+reference = { ch1_comp_recovery = "800ms", ch2_comp_recovery = "800ms" }
+
+[[cases]]
+name = "recovery-1.5s"
+ours = { 1.comp.dioderelease = "1.5 s" }
+reference = { ch1_comp_recovery = "1500ms", ch2_comp_recovery = "1500ms" }
+
+[[cases]]
+name = "recovery-A1"
+ours = { 1.comp.dioderelease = "A1" }
+reference = { ch1_comp_recovery = "a1", ch2_comp_recovery = "a1" }
+
+[[cases]]
+name = "recovery-A2"
+ours = { 1.comp.dioderelease = "A2" }
+reference = { ch1_comp_recovery = "a2", ch2_comp_recovery = "a2" }
+
+[[cases]]
+name = "recovery-100ms-short"
+ours = { 1.comp.dioderelease = "100 ms" }
+reference = { ch1_comp_recovery = "100ms", ch2_comp_recovery = "100ms" }
+input = { on = 0.05 }
+
+[[cases]]
+name = "recovery-400ms-short"
+ours = { 1.comp.dioderelease = "400 ms" }
+reference = { ch1_comp_recovery = "400ms", ch2_comp_recovery = "400ms" }
+input = { on = 0.05 }
+
+[[cases]]
+name = "recovery-800ms-short"
+ours = { 1.comp.dioderelease = "800 ms" }
+reference = { ch1_comp_recovery = "800ms", ch2_comp_recovery = "800ms" }
+input = { on = 0.05 }
+
+[[cases]]
+name = "recovery-1.5s-short"
+ours = { 1.comp.dioderelease = "1.5 s" }
+reference = { ch1_comp_recovery = "1500ms", ch2_comp_recovery = "1500ms" }
+input = { on = 0.05 }
+
+[[cases]]
+name = "recovery-A1-short"
+ours = { 1.comp.dioderelease = "A1" }
+reference = { ch1_comp_recovery = "a1", ch2_comp_recovery = "a1" }
+input = { on = 0.05 }
+
+[[cases]]
+name = "recovery-A2-short"
+ours = { 1.comp.dioderelease = "A2" }
+reference = { ch1_comp_recovery = "a2", ch2_comp_recovery = "a2" }
+input = { on = 0.05 }

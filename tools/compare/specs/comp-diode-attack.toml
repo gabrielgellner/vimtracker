@@ -1,0 +1,75 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "burst"
+frequency = 1000.0
+rest = -40.0
+level = -10.0
+before = 0.5
+on = 0.5
+after = 1.0
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "Diode"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.dioderatio = "4:1"
+1.comp.dioderelease = "100 ms"
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp DIODE-609.vst3"
+buffer_size = 512
+
+[reference.parameters]
+ch1_enable_limiter = false
+ch2_enable_limiter = false
+ch1_comp_make_up_gain_db = 0.0
+ch2_comp_make_up_gain_db = 0.0
+dry_wet_mix = 100.0
+input_drive_db = 0.0
+stereo_mode = "Stereo"
+look_ahead_on_off = false
+ch1_comp_threshold_db = -29.8824
+ch2_comp_threshold_db = -29.8824
+ch1_comp_ratio = "4:1"
+ch2_comp_ratio = "4:1"
+ch1_comp_recovery = "100ms"
+ch2_comp_recovery = "100ms"
+
+[report]
+kind = "timing"
+title = "Diode compressor attack against Comp DIODE-609"
+about = """
+Comp's Diode type against Comp DIODE-609 by a 1 kHz burst from -40 to -10 dBFS, 20 dB over a -30 dB threshold at 4:1, at attacks from 1 to 75 ms, the same ms on both, with the 100 ms recovery.
+"""
+
+[[cases]]
+name = "attack-1ms"
+ours = { 1.comp.attack = 0x55 }
+reference = { ch1_comp_attack_ms = 1.0, ch2_comp_attack_ms = 1.0 }
+
+[[cases]]
+name = "attack-8ms"
+ours = { 1.comp.attack = 0xA0 }
+reference = { ch1_comp_attack_ms = 7.627, ch2_comp_attack_ms = 7.627 }
+
+[[cases]]
+name = "attack-20ms"
+ours = { 1.comp.attack = 0xC4 }
+reference = { ch1_comp_attack_ms = 20.225, ch2_comp_attack_ms = 20.225 }
+
+[[cases]]
+name = "attack-48ms"
+ours = { 1.comp.attack = 0xE4 }
+reference = { ch1_comp_attack_ms = 48.123, ch2_comp_attack_ms = 48.123 }
+
+[[cases]]
+name = "attack-74ms"
+ours = { 1.comp.attack = 0xF4 }
+reference = { ch1_comp_attack_ms = 74.231, ch2_comp_attack_ms = 74.231 }

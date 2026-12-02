@@ -1,0 +1,119 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "burst"
+frequency = 1000.0
+rest = -40.0
+level = -10.0
+before = 0.5
+on = 0.5
+after = 3.0
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "FET"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x99
+1.comp.fetratio = "4:1"
+1.comp.fetattack = 0x03
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp FET-76.vst3"
+buffer_size = 512
+
+[reference.parameters]
+mix = 100.0
+input_output_link = false
+ratio = "4"
+attack = 4.0
+input_gain_db = -24.0
+output_gain_db = -24.0
+
+[report]
+kind = "timing"
+title = "FET compressor release against Comp FET-76"
+about = """
+Comp's FET type against Comp FET-76 by a 1 kHz burst from -40 to -10 dBFS, half a second and 50 ms, at each of the release knob's seven numbers, at 4:1 with the attack at 4. A short burst lets go sooner than a long one on both; Comp FET-76's short burst lets go of most of it at once and then turns down again for 100 ms, which ours doesn't.
+"""
+
+[[cases]]
+name = "release-7"
+ours = { 1.comp.fetrelease = 0x00 }
+reference = { release = 7.0 }
+
+[[cases]]
+name = "release-6"
+ours = { 1.comp.fetrelease = 0x01 }
+reference = { release = 6.0 }
+
+[[cases]]
+name = "release-5"
+ours = { 1.comp.fetrelease = 0x02 }
+reference = { release = 5.0 }
+
+[[cases]]
+name = "release-4"
+ours = { 1.comp.fetrelease = 0x03 }
+reference = { release = 4.0 }
+
+[[cases]]
+name = "release-3"
+ours = { 1.comp.fetrelease = 0x04 }
+reference = { release = 3.0 }
+
+[[cases]]
+name = "release-2"
+ours = { 1.comp.fetrelease = 0x05 }
+reference = { release = 2.0 }
+
+[[cases]]
+name = "release-1"
+ours = { 1.comp.fetrelease = 0x06 }
+reference = { release = 1.0 }
+
+[[cases]]
+name = "release-7-short"
+ours = { 1.comp.fetrelease = 0x00 }
+reference = { release = 7.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-6-short"
+ours = { 1.comp.fetrelease = 0x01 }
+reference = { release = 6.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-5-short"
+ours = { 1.comp.fetrelease = 0x02 }
+reference = { release = 5.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-4-short"
+ours = { 1.comp.fetrelease = 0x03 }
+reference = { release = 4.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-3-short"
+ours = { 1.comp.fetrelease = 0x04 }
+reference = { release = 3.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-2-short"
+ours = { 1.comp.fetrelease = 0x05 }
+reference = { release = 2.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-1-short"
+ours = { 1.comp.fetrelease = 0x06 }
+reference = { release = 1.0 }
+input = { on = 0.05 }

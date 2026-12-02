@@ -1,0 +1,56 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 100.0
+from = -30.0
+to = 0.0
+step = 6.0
+hold = 0.5
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "VCA"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.ratio = 0x65
+1.comp.vcaattack = 0x56
+1.comp.vcarelease = 0x5B
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp VCA-65.vst3"
+buffer_size = 512
+
+[reference.parameters]
+auto_att_rel = false
+output_gain_db = 0.0
+mix = 100.0
+limit_level_db = 12.0
+threshold = -29.88
+compression = 0.5
+attack_time = 0.5
+release_time = 0.5
+
+[report]
+kind = "distortion"
+title = "VCA compressor harmonics against Comp VCA-65"
+about = """
+Comp's VCA type against Comp VCA-65 by the harmonics on a sine stepped from -30 to 0 dBFS, 6 dB a step, at 50 Hz, 100 Hz and 1 kHz, at a -30 dB threshold and 4:1 with both knobs at their middles. Comp VCA-65 adds nothing under its threshold; turning down, its RMS detector's ripple puts a 3rd harmonic on the bass.
+"""
+
+[[cases]]
+name = "50Hz"
+input = { frequency = 50.0 }
+
+[[cases]]
+name = "100Hz"
+input = { frequency = 100.0 }
+
+[[cases]]
+name = "1kHz"
+input = { frequency = 1000.0 }

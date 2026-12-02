@@ -179,6 +179,9 @@ impl SlotDrawing {
                 glue_attack: settings.glue_attack,
                 glue_release: settings.glue_release,
                 range: settings.range,
+                // The analog types' curves are their ratio switches'; the tube has none.
+                fet_ratio: settings.fet_ratio,
+                diode_ratio: settings.diode_ratio,
                 ..Compressor::DEFAULT
             })),
             Insert::Eq(settings) => Some(Self::Eq(settings)),

@@ -1,0 +1,84 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 1000.0
+from = -60.0
+to = 6.0
+step = 1.0
+hold = 0.3
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "Diode"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.attack = 0x55
+1.comp.dioderelease = "100 ms"
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp DIODE-609.vst3"
+buffer_size = 512
+
+[reference.parameters]
+ch1_enable_limiter = false
+ch2_enable_limiter = false
+ch1_comp_make_up_gain_db = 0.0
+ch2_comp_make_up_gain_db = 0.0
+dry_wet_mix = 100.0
+input_drive_db = 0.0
+stereo_mode = "Stereo"
+look_ahead_on_off = false
+ch1_comp_threshold_db = -29.8824
+ch2_comp_threshold_db = -29.8824
+ch1_comp_attack_ms = 1.0
+ch2_comp_attack_ms = 1.0
+ch1_comp_recovery = "100ms"
+ch2_comp_recovery = "100ms"
+
+[report]
+kind = "static"
+title = "Diode compressor static curve against Comp DIODE-609"
+about = """
+Comp's Diode type against Arturia's Comp DIODE-609, a model of the Neve 33609, its limiter off, by its static curve at each of its seven ratios: a 1 kHz sine stepped from -60 to +6 dBFS, both at a -30 dB threshold with a 1 ms attack and the 100 ms recovery.
+"""
+
+[[cases]]
+name = "ratio-1.1"
+ours = { 1.comp.dioderatio = "1.1:1" }
+reference = { ch1_comp_ratio = "1.1:1", ch2_comp_ratio = "1.1:1" }
+
+[[cases]]
+name = "ratio-1.2"
+ours = { 1.comp.dioderatio = "1.2:1" }
+reference = { ch1_comp_ratio = "1.2:1", ch2_comp_ratio = "1.2:1" }
+
+[[cases]]
+name = "ratio-1.5"
+ours = { 1.comp.dioderatio = "1.5:1" }
+reference = { ch1_comp_ratio = "1.5:1", ch2_comp_ratio = "1.5:1" }
+
+[[cases]]
+name = "ratio-2"
+ours = { 1.comp.dioderatio = "2:1" }
+reference = { ch1_comp_ratio = "2:1", ch2_comp_ratio = "2:1" }
+
+[[cases]]
+name = "ratio-3"
+ours = { 1.comp.dioderatio = "3:1" }
+reference = { ch1_comp_ratio = "3:1", ch2_comp_ratio = "3:1" }
+
+[[cases]]
+name = "ratio-4"
+ours = { 1.comp.dioderatio = "4:1" }
+reference = { ch1_comp_ratio = "4:1", ch2_comp_ratio = "4:1" }
+
+[[cases]]
+name = "ratio-6"
+ours = { 1.comp.dioderatio = "6:1" }
+reference = { ch1_comp_ratio = "6:1", ch2_comp_ratio = "6:1" }

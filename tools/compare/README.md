@@ -126,6 +126,18 @@ edited.
 | `comp-bus-attack`, `comp-bus-release` | `Console`'s attacks and set releases | Bus FORCE | attack and release, short and long bursts |
 | `comp-bus-auto` | `Console`'s Auto release | none | release after bursts from 20 ms to 2 s |
 | `comp-bus-harmonics` | `Console` at stepped levels, 100 Hz and 1 kHz | Bus FORCE | THD and the 2nd and 3rd harmonics (`distortion`) |
+| `comp-vca-static` | the compressor's `VCA` type at about 2, 4, 8 and inf to 1, a -40 dB threshold | Comp VCA-65 | static curve, the whole over-easy knee |
+| `comp-vca-attack`, `comp-vca-release` | `VCA`'s attack and release rates, at six and eight places on Comp VCA-65's knobs, and a short burst | Comp VCA-65 | attack and release (`timing`) |
+| `comp-vca-harmonics` | `VCA` at 4:1, stepped levels at 50 Hz, 100 Hz and 1 kHz | Comp VCA-65 | THD and the 2nd and 3rd harmonics (`distortion`) |
+| `comp-fet-static` | `FET` at each ratio button and `All` | Comp FET-76, its input and output set so its fixed threshold is ours | static curve |
+| `comp-fet-attack`, `comp-fet-release` | `FET`'s seven attacks and releases, half-second and 50 ms bursts | Comp FET-76's knobs at 7 to 1 | attack and release (`timing`) |
+| `comp-fet-harmonics` | `FET` at 4:1, stepped levels at 50 Hz, 100 Hz and 1 kHz | Comp FET-76 | THD and the 2nd and 3rd harmonics (`distortion`) |
+| `comp-diode-static` | `Diode` at its seven ratios | Comp DIODE-609, its limiter off | static curve |
+| `comp-diode-attack`, `comp-diode-release` | `Diode`'s attack from 1 to 75 ms, and its six recoveries after half-second and 50 ms bursts | Comp DIODE-609 | attack and release (`timing`) |
+| `comp-diode-harmonics` | `Diode` at 4:1, stepped levels at 50 Hz, 100 Hz and 1 kHz | Comp DIODE-609 | THD and the 2nd and 3rd harmonics (`distortion`) |
+| `comp-tube-static` | `Tube` at -30 and -18 dB thresholds | Comp TUBE-STA, its input and output set so its fixed threshold is ours | static curve |
+| `comp-tube-release` | `Tube`'s three recoveries at three times, half-second and 50 ms bursts | Comp TUBE-STA | release (`timing`) |
+| `comp-tube-harmonics` | `Tube` at stepped levels at 50 Hz, 100 Hz and 1 kHz, up to 30 dB over | Comp TUBE-STA | THD and the 2nd and 3rd harmonics (`distortion`) |
 | `nuance-knob-*` | decision 117's seven `acid-*` knob specs | Acid V and ABL3 | as the `acid-*` specs, with the consensus |
 | `nuance-accents` | `AAAA`, `A.A.` and `AA..` twice through after a plain note, at Res 0, 50% and 90% | Acid V and ABL3 | each note's brightness and level over the plain note's, the first accent's and the build-up (`notes`) |
 | `nuance-slides` | slides up and down by a semitone, a fifth and an octave | Acid V and ABL3 | the pitch over time, the glide's times, the dip and the brightening (`transition`) |
@@ -157,6 +169,21 @@ edited.
 | `echo-wow` | a held 1 kHz sine at four `Wow`s, and at the full amount at 500 and 50 ms | Delay TAPE-201's `Flutter` | the pitch over time, its RMS and its strongest wobble (`echo`, `wow`) |
 | `echo-runaway` | a click at `Intensity` from 0.5 to 1.2 on TAPE-201's scale | Delay TAPE-201 | the level after it, for where it runs away (`echo`, `growth`) |
 | `echo-reverb` | the reverb alone, mode `12` | Delay TAPE-201's `Reverb Only` | when it's heard, how loud and how long it rings (`echo`, `decay`) |
+
+The `comp-vca-*`, `comp-fet-*`, `comp-diode-*` and `comp-tube-*` specs are written by
+`comp_types_specs.py`, which sets each analog type's settings against its Arturia reference's
+knobs by what was measured (decision 518): `uv run run.py --suite comp-fet`, and so on, runs a
+type's four. Comp FET-76 and Comp TUBE-STA have no threshold, so their input is set where their
+fixed threshold falls on ours and their output brings the level back by as much. Comp FET-76's and
+Comp VCA-65's `SC Time Warp` stays at the 0.5 they load at: under it the side-chain hears ahead,
+a look-ahead, and over it behind. Comp TUBE-STA's output carries on for 10 to 30 ms after a burst
+stops, from its coupling's lows, so its release times read in the first 30 ms are its tail's, not
+its gain's.
+
+`comp_blind.py` makes a blind listening set of the four against their references, a drum loop, a
+low synth line and a vocal from Live's Core Library through each at the same settings, matched in
+loudness, into `~/Music/vimtracker/listening/comp-types/`, on `stretch_blind.html`'s page
+(`comp_blind.html`): twelve cases each heard twice, about 20 minutes.
 
 The `filter-taper-*` specs are written by `taper_specs.py`, which sets our Res against Cytomic's
 The Drop's: our knob's first 85%, `00` to `D9`, against its 0 to 100%, and the rest against its

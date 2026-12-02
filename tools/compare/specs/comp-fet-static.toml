@@ -1,0 +1,66 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 1000.0
+from = -60.0
+to = 6.0
+step = 1.0
+hold = 0.3
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "FET"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x99
+1.comp.fetattack = 0x03
+1.comp.fetrelease = 0x03
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp FET-76.vst3"
+buffer_size = 512
+
+[reference.parameters]
+mix = 100.0
+input_output_link = false
+attack = 4.0
+release = 4.0
+input_gain_db = -24.0
+output_gain_db = -24.0
+
+[report]
+kind = "static"
+title = "FET compressor static curve against Comp FET-76"
+about = """
+Comp's FET type against Arturia's Comp FET-76, a model of the UREI 1176LN, by its static curve at each ratio button and all of them in: a 1 kHz sine stepped from -60 to +6 dBFS. Comp FET-76's input is at -24 dB, which puts its fixed threshold at -24 dBFS, and its output at -24 dB brings the level back, as our Threshold at -24 dB does. Both knobs at 4.
+"""
+
+[[cases]]
+name = "ratio-4"
+ours = { 1.comp.fetratio = "4:1" }
+reference = { ratio = "4" }
+
+[[cases]]
+name = "ratio-8"
+ours = { 1.comp.fetratio = "8:1" }
+reference = { ratio = "8" }
+
+[[cases]]
+name = "ratio-12"
+ours = { 1.comp.fetratio = "12:1" }
+reference = { ratio = "12" }
+
+[[cases]]
+name = "ratio-20"
+ours = { 1.comp.fetratio = "20:1" }
+reference = { ratio = "20" }
+
+[[cases]]
+name = "ratio-All"
+ours = { 1.comp.fetratio = "All" }
+reference = { ratio = "All" }
