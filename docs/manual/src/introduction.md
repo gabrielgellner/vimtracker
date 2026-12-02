@@ -12,7 +12,7 @@ This manual has three parts:
 - **Reference** covers each part of the program in turn.
 
 The reference chapters are the same guides the program shows with `Space ?`, so what you
-read here is what you see there. This manual is for version 0.2.0.
+read here is what you see there. This manual follows `main`, since version 0.4.0.
 
 ## Running it
 
@@ -66,7 +66,7 @@ frame with its name and what gives it its character in its title:
   quantise. A
   group's, a return's and the master's Sound page is the Output alone, with under it
   the tracks a group sums or what sends to a return; the master's Output ends with the
-  song's limiter.
+  song's limiter and `Sum`, which adds the mix up plainly or through Airwindows' Console9.
 - **Mod** has three envelopes and three LFOs, each with its destination in its title,
   and the accumulator and the arpeggio. `b` switches an envelope or an LFO out, to hear
   the track without it; it keeps running underneath, so it comes back in time.
@@ -78,9 +78,10 @@ the slots, so `Level` is left for the mix, as a console's input trim and fader a
 
 **Effects** include a delay, a reverb, a plate, a hall, a spring, a huge ambient space, chorus, Rings' or a
 Juno's, phaser, flanger, tape, an exciter, a three-band EQ, a pitch shifter, a frequency shifter, a rotary speaker, a stutter, granular, Mutable Instruments' Clouds and Beads, a Roland RE-201's tape echo, Warps' cross-modulation and vocoder, a low-pass gate, a
-resonator, comb and formant filters, a limiter and a compressor. The compressor has three
-types: `Clean`; `Console`, an SSL bus compressor fitted to Arturia's Bus FORCE; and
-`Glue`, fitted to Ableton Live's Glue Compressor. `Distort` has six modes and two
+resonator, comb and formant filters, a limiter and a compressor. The compressor has seven
+types: `Clean`; `Console`, an SSL bus compressor fitted to Arturia's Bus FORCE; `Glue`,
+fitted to Ableton Live's Glue Compressor; and `VCA`, `FET`, `Diode` and `Tube`, after a dbx
+165A, a UREI 1176, a Neve 33609 and a Gates Sta-Level, each fitted to Arturia's model of it. `Distort` has six modes and two
 guitar pedals, `Overdrive`, a Tube Screamer's circuit, and `Distortion`, an op-amp
 distortion. See [The FX page and its effects](guides/track-fx.md).
 
@@ -105,7 +106,16 @@ file, or stems, without a sound device, and `vimtracker bench` measures how much
 core it takes to play, by track and slot with `--tracks`, or through the sound device
 with `--device`. See [Saving and rendering](guides/saving.md).
 
-There are no presets yet: a sound is set up on its track's pages, or comes from a kit.
+**Samples** are kept in the project's bank and edited on the sample page, `Space 0`: slices,
+marks, cut and paste, freezes through effects, and a stretch or a shift rendered in the
+background, all without writing over a file. Under `Play`'s `Tempo` a loop keeps to the song's
+tempo by its `Warp`, `Re-pitch`, `Beats`, `Stretch` or `Spectral`, and warp markers pin its hits
+to steps. A file in Ableton Live's library is found in whichever Live is installed, and
+`:sample missing` finds files that have moved. See [Sounds, samples and
+kits](guides/sounds.md) and [The sample editor](guides/sample-editor.md).
+
+A sound can be saved as a preset and loaded on another track, and its mod slots and macros as a
+patch: see [Gen, the Macros page and presets](guides/track-gen.md).
 
 ## The pictures
 

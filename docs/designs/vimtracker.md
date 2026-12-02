@@ -258,7 +258,7 @@ The engine's code has a few words of its own. Each means the same wherever it's 
 The program has one thread that owns and edits the song, and one audio callback that plays it. The
 edit thread never changes a version the callback has. Each edit makes a new version that shares
 everything unchanged with the old one, and sends it over. Sequencing happens inside the callback,
-so screen redraws don't affect timing. Two helper threads read and analyse sample files, so a long
+so screen redraws don't affect timing. Helper threads read, analyse and render sample files, so a long
 file doesn't hold up the screen, and the Roto-Control's link has a thread of its own (`vt-roto`).
 
 ```text
@@ -290,12 +290,13 @@ The same engine runs on the calling thread, with no sound device, for `render`, 
 
 | Crate | Owns | May depend on |
 |---|---|---|
-| `vt-model` | The song and everything in it, `Action`s and `edit`, undo history, the settings registry, the bank and `Playable`, the step text format, saving and loading, every RON file read and written one way, each write atomic (`ron_file.rs`), kits, presets, sample decoding and resampling, sample analysis, and reading WAV markers and `.ot` files | No audio device, terminal or other vimtracker crate: `serde`, `ron`, `hound`, `symphonia`, `rubato`, `realfft`, `thiserror` and `xxhash-rust` |
-| `vt-engine` | `Published`, the queues to and from the callback (`link.rs`) and their lengths (`queues.rs`), transport and sequencing (`engine.rs` and `engine/`), each track's playing state, voices and the sample reader, the preview voices, the DSP (`dsp/`, [below](#dsp-layout)), which is the crate's own, with what others draw of it in `pictures.rs` and the parts the tests play on their own in `parts.rs`, the limiter, the slowdown check's kernel (`slowdown.rs`), and rendering offline | `vt-model`, with `rtrb` for the queues, `hound` to write WAVs, `wide` for `Supersaw`'s four lanes, `realfft` for `Clouds`' spectral mode and `thiserror` |
+| `vt-model` | The song and everything in it, `Action`s and `edit`, undo history, the settings registry, the bank and `Playable`, the step text format, saving and loading, every RON file read and written one way, each write atomic (`ron_file.rs`), kits, presets, sample decoding and resampling, sample analysis, and reading WAV markers and `.ot` files; a bank entry's timeline and recipe (`timeline.rs`, `recipe.rs`), its warp markers and their time map (`warp.rs`), auto-warp's guess (`autowarp.rs`) and the percussiveness the `Stretch` warp reads (`perc.rs`); files in Ableton Live's library by their `live:` place (`live.rs`) and a song's missing files (`missing.rs`) | No audio device, terminal or other vimtracker crate: `serde`, `ron`, `hound`, `symphonia`, `rubato`, `realfft`, `thiserror` and `xxhash-rust` |
+| `vt-engine` | `Published`, the queues to and from the callback (`link.rs`) and their lengths (`queues.rs`), transport and sequencing (`engine.rs` and `engine/`), each track's playing state, voices and the sample reader, the preview voices, the DSP (`dsp/`, [below](#dsp-layout)), which is the crate's own, with what others draw of it in `pictures.rs` and the parts the tests play on their own in `parts.rs`, the limiter, the slowdown check's kernel (`slowdown.rs`), a bank entry's recipe rendered off the audio thread (`recipes.rs`), the live stretchers the reader plays the `Stretch` and `Spectral` warps through (`reader/stretch.rs`, `reader/spectral.rs`), and rendering offline | `vt-model` and `vt-stretch`, with `rtrb` for the queues, `hound` to write WAVs, `wide` for `Supersaw`'s four lanes, `realfft` for `Clouds`' spectral mode and `thiserror` |
+| `vt-stretch` | Signalsmith Stretch, its C++ headers kept in `cpp/` as released and built by `cc` through our own `cpp/wrapper.cpp`, seeded so a render repeats (decision 506): the whole-sound stretch and shift a recipe renders, a shift being a stretch and a resample (decision 508), the formant stage that keeps a shift's formants (`formants.rs`, decision 517), and `Live`, the streaming stretcher the `Spectral` warp plays, made off the audio thread and allocating nothing on it (decision 511) | No other vimtracker crate: `rubato` for the resample, `realfft` for the formant stage, and `cc` to build |
 | `vt-roto` | Melbourne Instruments' Roto-Control: its SysEx, CC and serial protocols, typed each way (`sysex.rs`, `cc.rs`, `serial.rs`), the handshake (`session.rs`), the link's thread with finding the ports and reconnecting (`link.rs`, `transport.rs`), devices in PLUGIN mode, live or stored, with their buttons' lights, the Roto's track list and what changed sent back (`live.rs`), MIX mode's banks, track focus, lights and meters (`mix.rs`), a device's pages of eight knobs and eight buttons as data (`layout.rs`), vimtracker's own stored setups, written only under its own hashes and only when they change (`store.rs`), a fake Roto in memory (`fake.rs`, built only with the `fake` feature, which its own tests and vt-tui's turn on as a dev-dependency, so a release build leaves it out), and `roto-probe` | No other vimtracker crate: `midir` for MIDI, `serialport` (without `libudev`) for the serial port, `thiserror` and `xxhash-rust` |
 | `vt-tui` | The `vimtracker` program and its subcommands, the terminal and the audio device, `App` and its keys, the views, kitty graphics, the helper threads, kits from Ableton Live, the mouse wheel as a knob (`input/wheel.rs`), the Roto's setting, every kind of device's layout on it (`roto/layouts.rs`), its devices as the Roto shows them, and its knobs' and buttons' moves as edits (`roto.rs`, `roto/devices.rs`, `roto/edits.rs`), the song as MIX mode's strips (`roto/mix.rs`), the faders as the steps automate them and a hand takes them over (`services/automating.rs`), and `probe` | `vt-model`, `vt-engine` and `vt-roto`, with `ratatui`, `cpal`, `clap` and the rest |
 
-*   **One direction.** `vt-tui` uses `vt-engine`, which uses `vt-model`, and never the other way. The
+*   **One direction.** `vt-tui` uses `vt-engine`, which uses `vt-model` and `vt-stretch`, and never the other way. The
     model doesn't know how it's played or shown, so its tests need neither, and the engine never
     draws or reads a terminal. `vt-roto` knows nothing of songs: it takes devices as names, feels,
     positions and colours, and pages of eight knobs and buttons naming settings of a type it
@@ -367,6 +368,10 @@ The same engine runs on the calling thread, with no sound device, for `render`, 
 *   **The analysis thread** (`services/analysing.rs`) works out each of the bank's files in turn, as it joins
     the bank or a project opens: its peaks, its level and where its sound is, read from the cache
     folder by content hash if they're there.
+*   **The render thread** (`services/rendering.rs`) renders bank entries' recipes, freezes,
+    stretches and shifts, with `vt_engine::recipes` and the engine's own DSP, or reads a render
+    from the renders folder by its key. The newest request for an entry wins, and the one it
+    replaces is cancelled on the way and passed over rather than counted as failed.
 *   **The loader thread** (`services/loading.rs`) reads the file the explorer's cursor is on, only the newest
     asked for, so its preview and the sound it plays don't hold up the screen.
 *   **The Roto's thread** (`vt-roto`'s `link.rs`, named `roto`) watches every second for the
@@ -446,7 +451,9 @@ track's playing state for all `MAX_TRACKS`, the preview voices and the effect sl
 time. In `vt-engine`'s test builds, `rt_guard` is the global allocator and counts every allocation
 and free on a thread while it's armed, and the tests in `link.rs` run whole blocks under `forbidden`, swapping
 versions, taking long buffers and filling the scope among them. `cargo test --release` runs them
-against optimised code too.
+against optimised code too. The callback leaves flush-to-zero off: subnormals still turn up, in
+tails and envelopes, but cost next to nothing on Apple silicon, and flushing them would move two
+goldens (decision 518).
 
 **Work skipped.** Playing from the top resets only the track states the song's versions have had a
 track in since the last reset, `Engine::used`; the rest keep the empty track's settings that reset
@@ -471,11 +478,15 @@ Song                               song.ron, refused unless format_version is FO
  |- name, millibpm, seed, scale, limiter, summing, launch, auto_jump, skip, read_only
  |- groove, grooves[]              the project's groove, and up to 8 of its own
  |- bank                           01..FF -> BankEntry: label, name, edit
- |   '- SampleEdit                 timeline (one whole file for now), points, play, hints
- |       |- Points                 start, end, loop, slices[], next_id, marks{a..z}
+ |   '- SampleEdit                 timeline, points, play, hints, recipe
+ |       |- Timeline               segments over files never written: one whole file, or cut
+ |       |                         and pasted pieces
+ |       |- Points                 start, end, loop, slices[], next_id, marks{a..z},
+ |       |                         warps[]: WarpMarker frame, tick, its own warp and tune
  |       |- PlayParams             gain, tune, cents, reverse, fade_in, fade_out, normalize,
- |       |                         snap_zero, warp
- |       '- Hints                  sens, bars or steps, root note, tempo: what the sound is like
+ |       |                         snap_zero, warp, quality (Spectral's), fill (Beats')
+ |       |- Hints                  sens, bars or steps, root note, tempo: what the sound is like
+ |       '- Recipe                 steps rendered into the cache: a stretch, a shift, freezes
  |- tracks[]                       sound tracks, then the groups G1 to G4, Return A, Return B
  |   |                             and Master
  |   |- kind, name, mute, solo     kind: Sound, Group(n), ReturnA, ReturnB or Master
@@ -682,11 +693,29 @@ A `Playable` is one bank entry ready to play: its `SampleId` and frames, a `Span
 `SLI`'s order, or one for the whole entry, the whole entry's span for the sample page, its start
 and end, and the slice number each mark's letter names. A `Span` is in the pool's frames at the
 program's rate: its start and end, its loop and crossfade, whether it's reversed, its fades, its
-gain, speed and pan, and for `Play`'s `Tempo` how many frames a step of the song plays and whether
-its warp is `Beats`. A slice's own settings are already in place of the entry's, and the gain
+gain, speed and pan, and for `Play`'s `Tempo` how many frames a step of the song plays and its
+warp. A slice's own settings are already in place of the entry's, and the gain
 already takes in what normalising needs, from the file's analysis. With `Beats`, the `Playable`
-also has where its sounds start: its slices', or its onsets at its `Sens`, so one whose analysis
-comes in later is worked out again.
+also has where its sounds start (`beats`): its slices', its warp markers', and its onsets at its
+`Sens`, less one found off the grid inside a sound still as loud (`playable::beat_onsets`,
+decision 526), so one whose analysis comes in later is worked out again. With `Stretch` it has
+the file's percussiveness (`perc`, decision 509), and with warp markers their `WarpMap`, the time
+map the reader keeps time through under `Tempo`, with each stretch's own warp and tune where a
+marker sets them (decisions 512 and 523). A rendered recipe plays from its `render` key, at the
+`scale` a stretch gives its time.
+
+**Warps.** `Re-pitch` and `Beats` read the sound as it is: `Beats` with a clock moving through the
+loop at the tempo, each sound started on it 5 ms early, read on whole frames and ended before the
+next one's pre-roll (decision 525), and its `Fill` played into any gap (decision 524). `Stretch`
+and `Spectral` keep pitch and speed apart, the reader keeping the note's place in time while
+what's heard is read around it at the pitch. `Stretch` is a port of the Deluge's time-domain
+stretcher (`reader/stretch.rs`), its two heads and grain search held in the voice, `Copy`, with
+its grains locked to the onsets as it lengthens (decisions 509 and 510). `Spectral` plays through
+a Signalsmith `Live` stretcher from the engine's `SpectralPool` (`reader/spectral.rs`), made on
+the edit thread for each preset the song's entries ask for and sent with the first version that
+needs it (`Handover::with_spectral`): a group per preset, of stereo and of mono stretchers,
+whose voices are held to a budget of work and of starts in a run, a note past it playing through
+`Stretch` instead (decisions 511, 513 and 514).
 
 **Why the engine never sees `SampleEdit`.** An entry is edited in its file's own frames and rate,
 by path and content hash, with settings a slice may or may not override. Working that out takes
@@ -697,7 +726,7 @@ in `SampleEdit` changes only how a span is worked out, and the engine plays span
 a slice's settings cost the voice nothing; and `SLI 'a` is looked up rather than searched for.
 `vt-engine` names nothing from `vt_model::bank`.
 
-**Decisions:** 94, 97, 98, 105, 111, 288, 289 and 300.
+**Decisions:** 94, 97, 98, 105, 111, 288, 289, 300, 509 to 516 and 523 to 526.
 
 **A sample still recording.** The pool's samples are each a `Sound`: loaded whole, or a
 `vt_model::growing::Growing` the recorder is writing, fixed chunks with the next chunk's first
@@ -783,7 +812,8 @@ bit the same, and gained under ten percent (decision 354).
     slot looks again.
 *   **Smoothing.** Every continuous setting moves through a one-pole `Smoothed`
     (`blocks/smoother.rs`), over 10 ms (`SMOOTHING_MS`) for a change by hand and 1 ms
-    (`FAST_SMOOTHING_MS`) while modulation moves it, so nothing clicks.
+    (`FAST_SMOOTHING_MS`) while modulation moves it, so nothing clicks. A choice from a list that
+    can't glide steps, and `tests/all/smoothing.rs` says which and why (decision 519).
 *   **Mod slots** (`track_state.rs`). `TrackState::modulate` works a track's six slots out in
     order, every `LFO_UPDATE_FRAMES`, through a fixed `slots: [SlotRun; MOD_SLOTS]`: each reads its
     held depth and phase plus what earlier slots added to them, maps its output by its held
@@ -1544,13 +1574,14 @@ These need no terminal and no sound device, so they run anywhere.
     `crates/vt-tui/examples/take_song.rs` builds the song from them with the program's own model,
     for `vimtracker render` to play and the harness to compare over time.
 *   **`probe-keys`** prints the key events the terminal delivers, and **`kits import-ableton`**
-    writes a kit for each of Ableton Live's drum racks.
+    writes a kit for each of Ableton Live's drum racks, naming the default library's samples by
+    their `live:` place, which `vt_model::live` finds in the newest Live installed (decision 498).
 
 **Decisions:** 13, 68, 110, 113, 123, 125, 133, 142 and 149, with CUJ 7 and #190 for `bench`.
 
 ### Testing
 
-About 3,600 tests. `just ci` runs `cargo fmt --check`, `cargo clippy` and the tests on Apple
+About 4,800 tests. `just ci` runs `cargo fmt --check`, `cargo clippy` and the tests on Apple
 silicon macOS, the one platform the golden hashes hold on: under cargo-nextest when it's installed,
 a test to a process, and under `cargo test` when it isn't. The `dev` profile builds `vt-engine` and
 `vt-model` at `opt-level = 2`, with debug assertions and overflow checks still on, as the DSP takes
@@ -1562,7 +1593,7 @@ every pair of values still met, and all of them under `cargo test --release`.
 | Kind | Where | What it checks |
 |---|---|---|
 | Model | `crates/vt-model/tests/all/`, one binary, and unit tests in its modules. Its allocator is the engine's `rt_guard`, which `main.rs` builds from `crates/vt-engine/src/rt_guard.rs` through `#[path]`, as the model can't depend on the engine; it counts only while a test arms it. Names a song stores are pinned in `tests/golden/*.txt` by `stable_names.rs` | Actions on songs, undo, saving and loading, kits, decoding the sample files in `tests/samples/`, slices and marks, analysis, seeds from WAV markers and `.ot` files, and in `render.rs` what every fill writes on every column, kept in `tests/golden/renders.txt` |
-| Engine | `crates/vt-engine/tests/all/`, one binary with a module for each feature, such as `groove.rs`, `returns.rs` and `slices.rs`, and what they share in `support.rs` (`golden`, `peak`, `rms` and the rest) | What plays when, from songs built in code and played offline |
+| Engine | `crates/vt-engine/tests/all/`, one binary with a module for each feature, such as `groove.rs`, `returns.rs` and `slices.rs`, and what they share in `support.rs` (`golden`, `peak`, `rms` and the rest) | What plays when, from songs built in code and played offline. `smoothing.rs` holds every setting in one table, as gliding or allowed to step with a reason, and jumps each by a macro under every effect, filter and mod type that has it, failing a step more than 3 times the sound's own movement (decision 519) |
 | Golden renders | `crates/vt-engine/tests/golden/`, through `support::golden`; `tests/all/goldens.rs` renders every effect and voice no other file pins, and fails while one has none | An FNV-1a hash of a render's exact samples. `VT_BLESS=1` updates one after a change to the sound on purpose, and `VT_DUMP` writes the samples, to compare two builds |
 | Tutorial songs | `crates/vt-engine/tests/all/tutorial_songs.rs`, which builds the songs in `docs/manual/src/tutorials/songs/` | That each song on disk is what its builder makes, so a format change can't leave them stale, and that each loads, plays and stays below full scale. `just tutorial-songs` writes them again |
 | DSP | Unit tests beside each module in `dsp/`, measuring with `dsp/signals.rs` | Each voice, filter and effect on its own |

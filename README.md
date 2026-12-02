@@ -21,7 +21,9 @@ program, on `Space ?`.
     their own; grooves with humanise, a nudge for each row, a speed for each track, and per-track
     resets; trig conditions, accumulators, arpeggios and play orders, after Elektron, the
     Metropolix, Renoise and the M8.
-*   **Sounds.** A sampler with a bank of samples, slices, marks and a sample page for editing them;
+*   **Sounds.** A sampler with a bank of samples, slices, marks and a sample page for editing them,
+    with freezes through effects, time-stretch and pitch shift, four warps to keep a loop to the
+    tempo and warp markers to pin its hits to steps; a Looper that records the input in layers;
     and synth voices ported from Mutable Instruments' Plaits and Braids, with an acid voice of its
     own fitted to Arturia's Acid V and AudioRealism's ABL3. Kits, including one for each of
     Ableton Live's drum racks.
@@ -31,7 +33,7 @@ program, on `Space ?`.
     chorus, phaser, flanger, tape, pitch, granular, resonator, comb and vowel filters, and
     Mutable's Warps and Streams.
 *   **Mixing.** Four groups, two returns and a master, each a track with its own slots, on a mixer
-    page.
+    page, with the master summing plainly or through Airwindows' Console9.
 *   **Playing in.** Held keys sound while they're down, play chords, and record into a playing
     phrase as long as they were held.
 *   **Out to Ableton.** `:render` writes the loop or the song as a WAV that loops cleanly, or stems
@@ -120,7 +122,8 @@ No samples come with the repository. Put your own WAV, AIFF or FLAC files in
 listing sounds, such as `909.ron`, is a kit: `:kit 909 all` puts its sounds on tracks from the
 first. Both folders are lists you can change in `~/.config/vimtracker/settings.ron`. With
 Ableton Live installed, `vimtracker kits import-ableton` makes a kit of each of its drum racks,
-pointing at Live's samples where they are. See the sounds guide.
+naming Live's samples by their place in its library, so they play with whichever Live is
+installed. See the sounds guide.
 
 Samples stay where they are, and a project refers to them. `:w new-folder` saves a copy with every
 sample gathered into it, ready to move or share. Unsaved work is written to `song.autosave.ron`
