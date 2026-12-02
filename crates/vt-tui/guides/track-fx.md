@@ -645,7 +645,7 @@ and `Width` work as `Reverb`'s do, and its tail is as long at every `Size`.
 | Setting | Does |
 |---|---|
 | `Size` | How big the plate is, from half to twice Dattorro's, his at `80` |
-| `Mod` | How much its tail shimmers, one line on each side wobbling its own way |
+| `Mod` | How much its tail shimmers, one line a side wobbling |
 
 `Mod` starts at `00`, where nothing in the plate moves and every hit through
 it sounds the same. Turn it up to keep a long tail from ringing metallic. One
