@@ -159,13 +159,14 @@ fn line_delay(length: f32, bigness: f32) -> usize {
 }
 
 /// One of the tank's lines: where it starts in the shared buffer, how long its place is less one,
-/// a power of two, and how many of the tank's frames it holds back now.
+/// a power of two, how many of the tank's frames it holds back now, and how many it's moving to.
 #[derive(Debug, Clone, Copy)]
 struct Line {
     base: usize,
     mask: usize,
     length: f32,
     delay: usize,
+    target: usize,
 }
 
 /// One side's twelve lines, and what its last block gives back to the other side.
@@ -220,6 +221,9 @@ pub(crate) struct Space {
     lowpass: f32,
     /// Frames until they're worked out again.
     countdown: u32,
+    /// Whether the lines jump to their lengths when they're next worked out, as after `settle`,
+    /// rather than move to them a frame of the tank at a time.
+    jump: bool,
 }
 
 impl Space {
@@ -235,6 +239,7 @@ impl Space {
                 mask: room - 1,
                 length,
                 delay: 1,
+                target: 1,
             };
             base += room;
             line
@@ -270,6 +275,7 @@ impl Space {
             attenuate: 0.0,
             lowpass: 1.0,
             countdown: 0,
+            jump: true,
         };
         space.clear();
         space.follow(Settings::DEFAULT);
@@ -321,6 +327,7 @@ impl Space {
         self.damp.settle();
         self.drift.settle();
         self.countdown = 0;
+        self.jump = true;
     }
 
     /// Work out what's slow to, from the settings as they are now.
@@ -333,14 +340,30 @@ impl Space {
         let bigness = bigness(self.size.value);
         for side in &mut self.sides {
             for line in side.blocks.iter_mut().flatten() {
-                line.delay = line_delay(line.length, bigness);
+                line.target = line_delay(line.length, bigness);
+                if self.jump {
+                    line.delay = line.target;
+                }
             }
         }
+        self.jump = false;
     }
 
     /// One frame of the tank, for both sides, from what goes into each, giving what comes out.
     #[inline]
     fn tank(&mut self, input: [f32; 2], regen: f32) -> [f32; 2] {
+        // A line whose length has moved goes to it a frame at a time, so `Size` turned reads on
+        // through the line, as a tape speeding up or slowing down, where a jump of its reading
+        // place was a step in what came out. Galactic jumps them.
+        for side in &mut self.sides {
+            for line in side.blocks.iter_mut().flatten() {
+                if line.delay < line.target {
+                    line.delay += 1;
+                } else if line.delay > line.target {
+                    line.delay -= 1;
+                }
+            }
+        }
         self.write = self.write.wrapping_sub(1);
         let write = self.write;
         let buffer = &mut self.buffer;

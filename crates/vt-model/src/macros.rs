@@ -763,7 +763,7 @@ impl Track {
     /// Put a setting at a value, with a coarse byte and a fine one, wherever its owner keeps it,
     /// as a macro would: for the pages to show what a macro gives what it holds. A groove, which
     /// is chosen, and `Vol` and `LDLT`, which the track doesn't keep, are left alone.
-    pub(crate) fn set_value_of(&mut self, id: SettingId, value: u16) {
+    pub fn set_value_of(&mut self, id: SettingId, value: u16) {
         let [coarse, fine] = value.to_be_bytes();
         let scaled = f32::from(value) / 256.0;
         match id.owner() {

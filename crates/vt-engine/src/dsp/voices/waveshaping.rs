@@ -156,7 +156,11 @@ impl Waveshaping {
             let down = 1.0 / (1.0 - pw);
             let corner = (up + down) * frequency;
             if self.high ^ (self.phase < pw) {
-                let t = (self.phase - pw) / frequency;
+                // Where in the frame the corner was passed. A `pw` moving faster than the phase
+                // can pass it from either side and by more than a frame, where the blep's
+                // polynomial is far outside its range, so it's held to the frame: a slope jumped
+                // block by block gave a single frame at the other end of the range before.
+                let t = ((self.phase - pw) / frequency).clamp(0.0, 1.0);
                 this_sample -= this_integrated_blep(t) * corner;
                 next_sample -= next_integrated_blep(t) * corner;
                 self.high = self.phase < pw;

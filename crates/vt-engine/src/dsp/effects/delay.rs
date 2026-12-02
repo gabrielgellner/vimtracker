@@ -185,8 +185,10 @@ pub(crate) struct Delay {
     smoothing: f32,
     ping_pong: bool,
     trim: [Trim; 2],
-    low_cut: Option<(u8, Coefficients)>,
-    high_cut: Option<(u8, Coefficients)>,
+    /// The repeats' cuts while they're on: where each is, gliding to where it's set as the
+    /// other settings do, and its coefficients there, worked out again only while it moves.
+    low_cut: Option<(Smoothed, Coefficients)>,
+    high_cut: Option<(Smoothed, Coefficients)>,
     rate: u32,
 }
 
@@ -253,14 +255,13 @@ impl Delay {
         self.drive.target = f32::from(settings.drive) / 255.0;
         self.ping_pong = settings.ping_pong != 0;
         let rate = self.rate;
-        let update = |slot: &mut Option<(u8, Coefficients)>, value: u8, on: bool| {
-            if !on {
-                *slot = None;
-            } else if slot.as_ref().is_none_or(|(at, _)| *at != value) {
-                *slot = Some((
-                    value,
-                    Coefficients::new(f32::from(value) / 255.0, 0.0, rate),
-                ));
+        // A cut switched on starts where it's set; one already on glides there.
+        let update = |slot: &mut Option<(Smoothed, Coefficients)>, value: u8, on: bool| {
+            let at = f32::from(value) / 255.0;
+            match slot {
+                _ if !on => *slot = None,
+                Some((cut, _)) => cut.target = at,
+                None => *slot = Some((Smoothed::at(at), Coefficients::new(at, 0.0, rate))),
             }
         };
         update(&mut self.low_cut, settings.low_cut, settings.low_cut > 0);
@@ -279,6 +280,21 @@ impl Delay {
         self.feedback.settle();
         self.width.settle();
         self.drive.settle();
+        self.settle_cuts();
+    }
+
+    /// Jump the repeats' cuts to where they're set.
+    fn settle_cuts(&mut self) {
+        let rate = self.rate;
+        for (cut, coefficients) in [&mut self.low_cut, &mut self.high_cut]
+            .into_iter()
+            .flatten()
+        {
+            if !cut.still(1.0) {
+                cut.settle();
+                *coefficients = Coefficients::new(cut.value, 0.0, rate);
+            }
+        }
     }
 
     /// Jump to the settings on a quiet row, once its slot has heard nothing from it for its
@@ -294,6 +310,7 @@ impl Delay {
             self.feedback.settle();
             self.width.settle();
             self.drive.settle();
+            self.settle_cuts();
         }
     }
 
@@ -371,6 +388,15 @@ impl Delay {
         let feedback = self.feedback.next(self.smoothing);
         let width = self.width.next(self.smoothing);
         let drive = self.drive.next(self.smoothing);
+        let (smoothing, rate) = (self.smoothing, self.rate);
+        for (cut, coefficients) in [&mut self.low_cut, &mut self.high_cut]
+            .into_iter()
+            .flatten()
+        {
+            if !cut.still(smoothing) {
+                *coefficients = Coefficients::new(cut.next(smoothing), 0.0, rate);
+            }
+        }
         let push = MOST_DRIVE.powf(drive) / CLEAN_HEADROOM;
         let back = |side: usize, sample: f32, delay: &mut Self| {
             let mut sample = sample;
