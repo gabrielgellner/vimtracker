@@ -637,6 +637,21 @@ fn each_mode_has_its_own_setting_beside_mix_and_gain() {
         assert!(pedal.is_pedal());
         assert_eq!(names(pedal), ["Type", "Amount", "Tone", "Mix", "Gain"]);
     }
+    assert!(DistortType::Hot.is_pedal());
+    assert_eq!(
+        names(DistortType::Hot),
+        [
+            "Type", "Amount", "Tone", "Bass", "Mid", "Mid freq", "Mix", "Gain"
+        ]
+    );
+    // `Mid freq` reads as its three places, `1 kHz` as it starts, and doesn't wrap.
+    let hot = distort(DistortType::Hot);
+    let mid_freq = hot.params()[5];
+    assert_eq!(mid_freq.choices(), ["520 Hz", "1 kHz", "1.8 kHz"]);
+    assert_eq!(mid_freq.choices()[usize::from(mid_freq.default)], "1 kHz");
+    assert!(!mid_freq.wraps());
+    assert_eq!(hot.write_key("midfreq", 9.0).read_key("midfreq"), Some(2));
+    assert_eq!(hot.read_key("bass"), Some(0x80));
     // Bits read as their names, and every one goes there and back.
     let bits = distort(DistortType::Crush).params()[1];
     assert_eq!(bits.choices()[usize::from(bits.default)], "9");

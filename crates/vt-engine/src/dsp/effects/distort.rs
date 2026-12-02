@@ -10,7 +10,7 @@
 //! there's little left (decision 187). `Crush` can compand as mu-law does, and `Down` can hold at a whole multiple
 //! of the note, after sst-effects' `BitCrusher.h`.
 
-use vt_model::insert::{Distort, DistortType};
+use vt_model::insert::{Distort, DistortType, from_middle};
 
 use crate::dsp::blocks::clip::soft_clip;
 use crate::dsp::blocks::clip::within;
@@ -205,6 +205,7 @@ fn shaped(kind: DistortType, driven: f32) -> f32 {
         DistortType::Crush
         | DistortType::Down
         | DistortType::Overdrive
+        | DistortType::Hot
         | DistortType::Distortion => driven,
     }
 }
@@ -229,7 +230,9 @@ pub fn transfer(settings: Distort, input: f32) -> Option<f32> {
             crush_step(f32::from(settings.bits)),
             settings.mu_law != 0,
         ),
-        DistortType::Down | DistortType::Overdrive | DistortType::Distortion => return None,
+        DistortType::Down | DistortType::Overdrive | DistortType::Hot | DistortType::Distortion => {
+            return None;
+        }
     };
     let mix = f32::from(settings.mix) / 255.0;
     Some(wet * mix + input * (1.0 - mix))
@@ -283,7 +286,12 @@ impl Distortion {
     pub(crate) fn follow(&mut self, settings: Distort) {
         self.bits.target = f32::from(settings.bits);
         if settings.kind.is_pedal() {
-            self.pedal.follow(f32::from(settings.tone) / 255.0);
+            self.pedal.follow(
+                f32::from(settings.tone) / 255.0,
+                from_middle(f32::from(settings.bass)),
+                from_middle(f32::from(settings.mid)),
+                settings.mid_freq,
+            );
         }
     }
 
@@ -338,7 +346,7 @@ impl Distortion {
                 self.before = input;
                 self.held
             }
-            DistortType::Overdrive | DistortType::Distortion => self
+            DistortType::Overdrive | DistortType::Hot | DistortType::Distortion => self
                 .pedal
                 .process(kind, input, same, amount, smoothing, rate),
             DistortType::Soft => {
@@ -453,7 +461,10 @@ mod tests {
                 let curve = transfer(settings, 0.3);
                 if matches!(
                     kind,
-                    DistortType::Down | DistortType::Overdrive | DistortType::Distortion
+                    DistortType::Down
+                        | DistortType::Overdrive
+                        | DistortType::Hot
+                        | DistortType::Distortion
                 ) {
                     assert_eq!(curve, None, "{kind:?}");
                     continue;

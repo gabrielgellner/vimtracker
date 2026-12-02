@@ -164,6 +164,11 @@ fn a_slot_takes_an_effect_and_shows_its_settings_from_its_list() {
     // A pedal has a tone control as well.
     assert!(line.contains("Tone      80 ▕"), "{line}");
     press(&mut app, "-");
+    let line = fx_line(&app, 0);
+    assert!(line.contains("Distort  Hot"), "{line}");
+    // `Hot` has its bands after its tone.
+    assert!(line.contains("Bass") && line.contains("Mid freq"), "{line}");
+    press(&mut app, "-");
     assert!(fx_line(&app, 0).contains("Distort  Overdrive"));
     press(&mut app, "K");
     assert_eq!(app.modes.mode, Mode::Picker);

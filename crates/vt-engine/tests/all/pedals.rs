@@ -1,4 +1,4 @@
-//! Distort's guitar pedals, `Overdrive` and `Distortion` (#361): their level, their harmonics,
+//! Distort's guitar pedals, `Overdrive`, `Hot` and `Distortion` (#361, #583): their level, their harmonics,
 //! their tone, mix and bypass, and that nothing goes wrong at the extremes. Also that a sound the
 //! same on both sides, which `Distort` works out once for both, comes out as it did, as does one
 //! that isn't, and one that goes from one to the other.
@@ -13,7 +13,11 @@ use crate::support::{self, golden};
 const RATE: u32 = 48_000;
 /// Settings take effect at once, as the smoother has nothing to do.
 const NO_SMOOTHING: f32 = 1.0;
-const PEDALS: [DistortType; 2] = [DistortType::Overdrive, DistortType::Distortion];
+const PEDALS: [DistortType; 3] = [
+    DistortType::Overdrive,
+    DistortType::Hot,
+    DistortType::Distortion,
+];
 
 fn pedal(kind: DistortType, amount: u8, tone: u8, mix: u8) -> InsertState {
     let mut state = InsertState::default();
@@ -190,6 +194,153 @@ fn the_overdrives_tone_cuts_and_lifts_its_highs_about_as_far_either_way() {
     );
 }
 
+/// `Hot` with its bands where they're given, `Tone` in the middle and all wet.
+fn hot(amount: u8, bass: u8, mid: u8, mid_freq: u8) -> InsertState {
+    let mut state = InsertState::default();
+    state.set(Insert::Distort(Distort {
+        kind: DistortType::Hot,
+        amount,
+        mix: 0xFF,
+        bass,
+        mid,
+        mid_freq,
+        ..Distort::default()
+    }));
+    state.settle();
+    state
+}
+
+/// Where a sine starts to clip through `Hot`: the level in dBFS, to a tenth of a dB, at which its
+/// 2nd to 5th harmonics together reach 30 dB under its fundamental, as decision 266 measured
+/// Pedal's.
+fn hot_clip_onset(amount: u8, hertz: f32) -> f32 {
+    let thd = |level: f32| {
+        let out = play(
+            &mut hot(amount, 0x80, 0x80, 1),
+            &sine(hertz, 10_f32.powf(level / 20.0), 0.25),
+        );
+        let found = harmonics(&out, hertz);
+        db(found[1..].iter().map(|h| h * h).sum::<f32>().sqrt() / found[0])
+    };
+    let (mut clean, mut clipped) = (-70.0, 0.0);
+    while clipped - clean > 0.1 {
+        let middle = 0.5 * (clean + clipped);
+        if thd(middle) < -30.0 {
+            clean = middle;
+        } else {
+            clipped = middle;
+        }
+    }
+    clipped
+}
+
+#[test]
+fn hot_starts_to_clip_where_live_pedal_does_at_every_drive() {
+    // Pedal's Overdrive at Drive 0, 25, 50, 75 and 100% against `Amount` at the same place
+    // (decisions 266 and 527), at 1 kHz and 110 Hz: Pedal's gain rises at every frequency, so the
+    // bass clips from far quieter than `Overdrive`'s does too.
+    for (amount, at_1k, at_110) in [
+        (0x00, -21.4, -8.7),
+        (0x40, -43.8, -33.1),
+        (0x80, -50.0, -40.0),
+        (0xC0, -53.8, -44.2),
+        (0xFF, -55.8, -47.1),
+    ] {
+        for (hertz, pedal) in [(1000.0, at_1k), (110.0, at_110)] {
+            let ours = hot_clip_onset(amount, hertz);
+            assert!(
+                (ours - pedal).abs() < 2.5,
+                "{amount:02X} at {hertz} Hz: from {ours} dBFS against Pedal's {pedal}"
+            );
+        }
+    }
+}
+
+#[test]
+fn hot_is_overdrives_tone_3_db_down_at_none() {
+    // At `00` its drive is the circuit's, so it's `Overdrive`'s mid hump and tone stage at every
+    // frequency, a level 3 dB down.
+    for hertz in [110.0, 1000.0, 8000.0] {
+        let overdrive =
+            small_signal_gain(&mut pedal(DistortType::Overdrive, 0x00, 0x80, 0xFF), hertz);
+        let hot = small_signal_gain(&mut hot(0x00, 0x80, 0x80, 1), hertz);
+        assert!(
+            (hot - overdrive + 3.0).abs() < 0.1,
+            "{hertz} Hz: {hot} against {overdrive}"
+        );
+    }
+}
+
+#[test]
+fn hots_gain_rises_evenly_with_amount_the_bass_with_the_mids() {
+    // Pedal's small-signal gain at 1 kHz and 110 Hz rises together, 25 dB from 0 to 100%.
+    let rise = |hertz: f32| {
+        small_signal_gain(&mut hot(0xFF, 0x80, 0x80, 1), hertz)
+            - small_signal_gain(&mut hot(0x00, 0x80, 0x80, 1), hertz)
+    };
+    let (mids, bass) = (rise(1000.0), rise(110.0));
+    assert!((22.0..30.0).contains(&mids), "1 kHz: {mids}");
+    assert!((22.0..30.0).contains(&bass), "110 Hz: {bass}");
+}
+
+#[test]
+fn hots_bands_lift_and_cut_as_pedals_do() {
+    // Pedal's Bass: 12.6 dB either way at its ends around 91 Hz, and two thirds of it half way;
+    // its Mid 7 dB at 1 kHz, 7.8 dB at 520 Hz and 6.7 dB at 1.8 kHz.
+    let band = |bass: u8, mid: u8, mid_freq: u8, hertz: f32| {
+        small_signal_gain(&mut hot(0x80, bass, mid, mid_freq), hertz)
+            - small_signal_gain(&mut hot(0x80, 0x80, 0x80, mid_freq), hertz)
+    };
+    for (bass, mid, mid_freq, hertz, expected) in [
+        (0xFF, 0x80, 1, 91.0, 12.6),
+        (0x00, 0x80, 1, 91.0, -12.6),
+        (0xC0, 0x80, 1, 91.0, 8.4),
+        (0x80, 0xFF, 1, 1039.0, 7.0),
+        (0x80, 0x00, 0, 521.0, -7.8),
+        (0x80, 0xFF, 2, 1834.0, 6.7),
+    ] {
+        let found = band(bass, mid, mid_freq, hertz);
+        assert!(
+            (found - expected).abs() < 0.3,
+            "Bass {bass:02X}, Mid {mid:02X} at {mid_freq}, {hertz} Hz: {found} against {expected}"
+        );
+    }
+    // Each band leaves the other's frequencies about alone.
+    assert!(band(0xFF, 0x80, 1, 2000.0).abs() < 0.3);
+    assert!(band(0x80, 0xFF, 1, 60.0).abs() < 0.5);
+}
+
+#[test]
+fn hots_bands_at_their_ends_stay_finite_and_rest_at_zero() {
+    for (bass, mid, mid_freq) in [(0x00, 0xFF, 0), (0xFF, 0x00, 2), (0xFF, 0xFF, 1)] {
+        let mut state = hot(0xFF, bass, mid, mid_freq);
+        let mut input: Vec<f32> = sine(3000.0, 100.0, 0.1);
+        input.extend([
+            f32::NAN,
+            f32::INFINITY,
+            1e6,
+            -1e6,
+            f32::MIN_POSITIVE,
+            -1e-30,
+            0.0,
+        ]);
+        input.extend(acid_line(0.1));
+        input.extend(std::iter::repeat_n(0.0, 3 * RATE as usize));
+        let out = play(&mut state, &input);
+        assert!(out.iter().all(|s| s.is_finite()), "{bass:02X} {mid:02X}");
+        assert!(
+            out.iter().all(|s| *s == 0.0 || s.is_normal()),
+            "{bass:02X} {mid:02X}: no denormals"
+        );
+        assert!(
+            out[out.len() - RATE as usize / 2..]
+                .iter()
+                .all(|s| *s == 0.0),
+            "{bass:02X} {mid:02X} rests at an exact zero"
+        );
+    }
+}
+
 #[test]
 fn the_distortion_squares_a_loud_sine_and_holds_its_ceiling() {
     let mut state = pedal(DistortType::Distortion, 0x80, 0xFF, 0xFF);
@@ -357,8 +508,9 @@ fn the_oversampling_keeps_aliasing_well_under_the_harmonics() {
 }
 
 /// Every `Distort` type that runs at a higher rate, each side through its own filters.
-const OVERSAMPLED: [DistortType; 6] = [
+const OVERSAMPLED: [DistortType; 7] = [
     DistortType::Overdrive,
+    DistortType::Hot,
     DistortType::Distortion,
     DistortType::Soft,
     DistortType::Hard,
@@ -409,6 +561,10 @@ fn oversampled(kind: DistortType) -> InsertState {
         amount: 0xA0,
         tone: 0x90,
         mix: 0xFF,
+        // Heard by `Hot` alone.
+        bass: 0xB0,
+        mid: 0x60,
+        mid_freq: 2,
         ..Distort::default()
     }));
     state.settle();

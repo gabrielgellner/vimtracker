@@ -887,14 +887,14 @@ fn a_smooth_knob_sets_the_fine_digits_and_values_read_as_the_app_writes_them() {
     assert!(level.ends_with(" dB"), "{level}");
     assert_eq!(value_text(Control::Speed, track, &next), "1/16");
     assert_eq!(value_text(Control::Insert(0), track, &next), "Distort");
-    // Distort's `Type` turned to its seventh of eight.
+    // Distort's `Type` turned to its seventh of nine.
     let kind = Insert::ALL[1]
         .params()
         .iter()
         .position(|param| param.name == "Type")
         .unwrap();
     let control = Control::InsertParam(0, kind);
-    let at = vt_roto::live::position_of(6, 8);
+    let at = vt_roto::live::position_of(6, 9);
     let next = edit(&next, &turned(control, 0, &next, at).unwrap()).unwrap();
     assert_eq!(value_text(control, &next.tracks[0], &next), "Overdrive");
 }
