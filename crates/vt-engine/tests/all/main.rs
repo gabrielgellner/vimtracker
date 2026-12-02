@@ -89,6 +89,7 @@ mod sections;
 mod slices;
 mod slides;
 mod slowdown;
+mod smoothing;
 mod spans;
 mod speed;
 mod steps;

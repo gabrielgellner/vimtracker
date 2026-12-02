@@ -1558,8 +1558,11 @@ impl Clouds {
         }
         if matches!(self.mode, CloudsMode::Stretch | CloudsMode::Looping) {
             for side in 0..2 {
+                // The low-pass runs while it's open too, so as `Texture` closes it again it goes
+                // on from the sound rather than from where it stopped, which was a spike.
+                let closed = self.low_pass[side].low_pass(out[side]);
                 if !self.low_pass_open {
-                    out[side] = self.low_pass[side].low_pass(out[side]);
+                    out[side] = closed;
                 }
                 out[side] = self.high_pass[side].process_all(out[side]).0;
             }
