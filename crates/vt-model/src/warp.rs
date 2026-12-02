@@ -15,7 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bank::Points;
+use crate::bank::{Points, Warp};
 use crate::constants::TICKS_PER_STEP;
 use crate::groove::{Groove, MAX_GROOVE_STEPS, MAX_PUSH};
 
@@ -30,16 +30,58 @@ pub const MAX_WARPS: usize = 512;
 /// markers either side rather than pulled onto a step it isn't on.
 pub const SNAP_REACH: u64 = STEP_TICKS / 3;
 
-/// A frame of an entry pinned to a place on the grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// A frame of an entry pinned to a place on the grid, and how the stretch from it to the next
+/// marker, or to the end, plays: by its own warp and tune, or by the sound's, as every marker
+/// starts (#1200).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WarpMarker {
     /// The frame, at the file's own rate, as every point is.
     pub frame: u64,
     /// Where it lands, in ticks from the entry's start, [`STEP_TICKS`] to a step.
     pub tick: u64,
+    /// The warp the stretch from it plays by, or none for the sound's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warp: Option<Warp>,
+    /// The tune the stretch from it plays at, in semitones, in place of the sound's (its slice's,
+    /// or the entry's), or none for the sound's own. The entry's cents stay on top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tune: Option<i8>,
+}
+
+/// How the stretch from a marker plays, where it plays otherwise than the sound: its own warp and
+/// tune, each none for the sound's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StretchPlay {
+    pub warp: Option<Warp>,
+    pub tune: Option<i8>,
+}
+
+impl StretchPlay {
+    /// Whether it plays as the sound does.
+    pub fn is_sounds(self) -> bool {
+        self == Self::default()
+    }
 }
 
 impl WarpMarker {
+    /// A marker pinning a frame to a tick, its stretch playing as the sound does.
+    pub fn new(frame: u64, tick: u64) -> Self {
+        Self {
+            frame,
+            tick,
+            warp: None,
+            tune: None,
+        }
+    }
+
+    /// How the stretch from it plays.
+    pub fn own(self) -> StretchPlay {
+        StretchPlay {
+            warp: self.warp,
+            tune: self.tune,
+        }
+    }
+
     /// The step nearest where it lands, and how far from it, in ticks, as a groove's push says it.
     pub fn step_and_push(self) -> (u64, i64) {
         let step = (self.tick + STEP_TICKS / 2) / STEP_TICKS;
@@ -50,7 +92,7 @@ impl WarpMarker {
 /// A marker's place as a line says it: its step, counted from the entry's start, and how far off
 /// it in ticks where it's off, as `16`, `16 +12` or `16 -30`.
 pub fn tick_text(tick: u64) -> String {
-    let (step, push) = WarpMarker { frame: 0, tick }.step_and_push();
+    let (step, push) = WarpMarker::new(0, tick).step_and_push();
     match push {
         0 => step.to_string(),
         push => format!("{step} {push:+}"),
@@ -100,6 +142,11 @@ impl Points {
             .map(|(frame, tick)| (tick as f64, frame as f64))
             .collect();
         along(&pins, tick)
+    }
+
+    /// Whether a marker's own warp is this one.
+    pub fn warps_play(&self, warp: Warp) -> bool {
+        self.warps.iter().any(|marker| marker.warp == Some(warp))
     }
 
     /// The marker at a frame, by its place among them, if one is there.
@@ -197,7 +244,7 @@ impl Points {
                 + push(step).clamp(-i64::from(MAX_PUSH), i64::from(MAX_PUSH));
             let tick = tick.clamp(1, last as i64 - 1) as u64;
             if self
-                .put_warp(WarpMarker { frame, tick }, length, steps)
+                .put_warp(WarpMarker::new(frame, tick), length, steps)
                 .is_some()
             {
                 made += 1;
@@ -327,6 +374,9 @@ fn along(points: &[(f64, f64)], at: f64) -> f64 {
 pub struct WarpMap {
     frames: Box<[f64]>,
     evens: Box<[f64]>,
+    /// How each stretch between two pins plays, the first's as the sound does, or empty while
+    /// every one does, so a map with no marker of its own costs a voice nothing more (#1200).
+    plays: Box<[StretchPlay]>,
 }
 
 impl WarpMap {
@@ -342,7 +392,44 @@ impl WarpMap {
             .iter()
             .map(|(_, tick)| start + *tick as f64 * per_tick)
             .collect();
-        Some(Self { frames, evens })
+        Some(Self {
+            frames,
+            evens,
+            plays: Box::new([]),
+        })
+    }
+
+    /// The same, with how the stretch from each pin plays, the last pin's left out: kept only if
+    /// one plays otherwise than the sound.
+    pub fn with_plays(mut self, plays: &[StretchPlay]) -> Self {
+        if plays.iter().any(|play| !play.is_sounds()) {
+            let stretches = self.frames.len() - 1;
+            self.plays = (0..stretches)
+                .map(|at| plays.get(at).copied().unwrap_or_default())
+                .collect();
+        }
+        self
+    }
+
+    /// Whether a stretch of it plays otherwise than the sound, by a marker's own warp or tune.
+    #[inline]
+    pub fn has_own(&self) -> bool {
+        !self.plays.is_empty()
+    }
+
+    /// Which stretch a frame is in, counted from the one the entry's start begins, and how it
+    /// plays. Before the start it's the first, and from the end on the last.
+    #[inline]
+    pub fn stretch_at(&self, frame: f64) -> (usize, StretchPlay) {
+        if self.plays.is_empty() {
+            return (0, StretchPlay::default());
+        }
+        let at = self
+            .frames
+            .partition_point(|pin| *pin <= frame)
+            .saturating_sub(1)
+            .min(self.plays.len() - 1);
+        (at, self.plays[at])
     }
 
     /// The even frame a frame lands on.
@@ -407,7 +494,7 @@ mod tests {
         Points {
             warps: warps
                 .iter()
-                .map(|&(frame, tick)| WarpMarker { frame, tick })
+                .map(|&(frame, tick)| WarpMarker::new(frame, tick))
                 .collect(),
             ..Points::default()
         }
@@ -442,55 +529,24 @@ mod tests {
     fn put_keeps_them_in_order_in_frame_and_tick() {
         let mut points = Points::default();
         assert_eq!(
-            points.put_warp(
-                WarpMarker {
-                    frame: 4000,
-                    tick: 960
-                },
-                16_000,
-                16
-            ),
+            points.put_warp(WarpMarker::new(4000, 960), 16_000, 16),
             Some(0)
         );
         assert_eq!(
-            points.put_warp(
-                WarpMarker {
-                    frame: 2000,
-                    tick: 1200
-                },
-                16_000,
-                16
-            ),
+            points.put_warp(WarpMarker::new(2000, 1200), 16_000, 16),
             None
         );
         assert_eq!(
-            points.put_warp(
-                WarpMarker {
-                    frame: 2000,
-                    tick: 480
-                },
-                16_000,
-                16
-            ),
+            points.put_warp(WarpMarker::new(2000, 480), 16_000, 16),
             Some(0)
         );
         assert_eq!(
-            points.put_warp(
-                WarpMarker {
-                    frame: 4000,
-                    tick: 1000
-                },
-                16_000,
-                16
-            ),
+            points.put_warp(WarpMarker::new(4000, 1000), 16_000, 16),
             Some(1),
             "the marker at a frame is replaced"
         );
         assert_eq!(points.warps.len(), 2);
-        assert_eq!(
-            points.put_warp(WarpMarker { frame: 0, tick: 0 }, 16_000, 16),
-            None
-        );
+        assert_eq!(points.put_warp(WarpMarker::new(0, 0), 16_000, 16), None);
     }
 
     #[test]

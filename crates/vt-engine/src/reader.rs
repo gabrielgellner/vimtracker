@@ -30,6 +30,7 @@
 mod spectral;
 mod stretch;
 
+use vt_model::bank::Fill;
 use vt_model::constants::DECLICK_FRAMES;
 use vt_model::playable::{PercMap, Span};
 use vt_model::samples::Frames;
@@ -41,6 +42,15 @@ use stretch::{Ground, Stretcher};
 
 /// The shortest a fade at a cut can be, in frames, so a cut into the sound doesn't click.
 const DECLICK: f64 = DECLICK_FRAMES as f64;
+
+/// How long the end of a sound `Beats`' `Bounce` fill reads back and forth over, in seconds, at
+/// most: Live's back-and-forth reads a short stretch of the end, as a sustain loop does (#1200).
+const BOUNCE_SECONDS: f64 = 0.05;
+
+/// How far into a sound `Beats`' `Tail` fill starts stretching it, as a share of the sound, and
+/// at least how many seconds, so its attack plays as it was recorded.
+const TAIL_SHARE: f64 = 0.5;
+const TAIL_ATTACK_SECONDS: f64 = 0.02;
 
 /// What a track's settings make of a span as a note starts: how far into it the note starts and
 /// how much of it plays, as shares of the whole, how it plays, and whether `SREV` turned it round
@@ -415,6 +425,17 @@ impl Reader {
         self.region.frame(self.place).max(0.0) as u64
     }
 
+    /// The frame of its sample it keeps time by, which says which stretch between two warp markers
+    /// it's in: the `Beats` clock's, or its place's, as a frame, whichever way it plays.
+    #[inline]
+    pub(crate) fn timing_frame(&self) -> f64 {
+        let place = self
+            .tempo
+            .and_then(|tempo| tempo.clock)
+            .map_or(self.place, |clock| clock.place);
+        self.region.frame(place)
+    }
+
     /// Whether it plays on past its slice's end, so the span it follows is the one that does.
     pub(crate) fn thru(&self) -> bool {
         self.cut.mode == PlayMode::Thru
@@ -440,6 +461,20 @@ impl Reader {
             }
         }
         let was_spectral = self.span.is_some_and(|span| span.spectral);
+        // Leaving `Beats`, as a warp marker's own warp can, the sound goes on from where the clock
+        // is, which is where the time is, fading from where the sound it was playing had got to.
+        if !span.beats
+            && let Some(clock) = self.tempo.and_then(|tempo| tempo.clock)
+        {
+            if self.place < clock.until && self.edge > 0.0 {
+                self.crossing = Some(Crossing {
+                    place: self.place,
+                    left: DECLICK,
+                    length: DECLICK,
+                });
+            }
+            self.place = clock.place;
+        }
         self.span = Some(span);
         self.region = region;
         // Stretched spectrally, it carries on as it is, through the pool's stretcher or the live
@@ -555,7 +590,14 @@ impl Reader {
         clock.from = from;
         clock.until = until;
         let place = clock.place;
-        if self.place < old && self.edge > 0.0 {
+        // A fill sounding in the gap, or a stretched tail, fades into the new sound from the
+        // last frame it gave.
+        let bouncing = self.fill() == Fill::Bounce && self.place >= old;
+        if bouncing || self.stretch.is_some() {
+            self.stretch = None;
+            self.crossing = None;
+            self.hold_last();
+        } else if self.place < old && self.edge > 0.0 {
             let length = DECLICK.min((until - from) / 2.0).max(1.0);
             self.crossing = Some(Crossing {
                 place: self.place,
@@ -634,8 +676,15 @@ impl Reader {
         // Between sounds, in the gap one leaves ending before the next is due, it's silent.
         let clock = self.tempo.and_then(|tempo| tempo.clock);
         let decoding = data.decoding();
+        if let Some(clock) = clock {
+            self.start_tail(clock, pitch, warp);
+        }
         let mut frame = match clock {
-            Some(clock) if self.place >= clock.until => [0.0; 2],
+            Some(clock) if self.place >= clock.until => match self.fill() {
+                Fill::Bounce => self.bounce(data, clock, pitch, warp),
+                Fill::Gap | Fill::Tail => [0.0; 2],
+            },
+            Some(clock) if self.stretch.is_some() => self.tail(data, perc, clock),
             Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
             None => match self.at(data, self.place) {
                 Some(_) if self.spectral.is_some() => self.spectral(data, perc, pool, pitch, warp),
@@ -709,6 +758,11 @@ impl Reader {
         if let Some(rate) = self.tempo.and_then(|tempo| tempo.rate) {
             match self.tempo.and_then(|tempo| tempo.clock) {
                 Some(clock) => {
+                    // A stretched tail moves on so it ends as the clock reaches the next sound.
+                    if self.stretch.is_some() {
+                        let left = self.clock_left(clock, warp).unwrap_or(0.0);
+                        by = ((clock.until - self.place) / left.max(1.0)).clamp(0.0, pitch.abs());
+                    }
                     let place = match warp {
                         Some(warp) => self.warped_on(warp, clock.place, rate),
                         None => clock.place + rate,
@@ -914,6 +968,110 @@ impl Reader {
             .unwrap_or(self.last)
     }
 
+    /// What `Beats` fills a gap with, as its span asks.
+    #[inline]
+    fn fill(&self) -> Fill {
+        self.span.map_or(Fill::Gap, |span| span.fill)
+    }
+
+    /// How many frames until the `Beats` clock reaches the next sound, at the tempo, through the
+    /// time map if it has one.
+    fn clock_left(&self, clock: Clock, warp: Option<&WarpMap>) -> Option<f64> {
+        let rate = self.tempo?.rate?;
+        let evens = match warp {
+            Some(warp) => self.even_of(warp, clock.until) - self.even_of(warp, clock.place),
+            None => clock.until - clock.place,
+        };
+        Some((evens / rate.max(f64::MIN_POSITIVE)).max(0.0))
+    }
+
+    /// `Tail`: start stretching the sound `Beats` plays, past its attack, if played on at its own
+    /// speed it would end before the next is due, so it ends as that one starts, as ReCycle's
+    /// Stretch lengthens a slice's decay. The live stretcher reads it at its pitch from here,
+    /// faded in from the last frame read.
+    fn start_tail(&mut self, clock: Clock, pitch: f64, warp: Option<&WarpMap>) {
+        if self.fill() != Fill::Tail || self.stretch.is_some() || self.place >= clock.until {
+            return;
+        }
+        if self.place < self.tail_from(clock) {
+            return;
+        }
+        let Some(left) = self.clock_left(clock, warp) else {
+            return;
+        };
+        if (clock.until - self.place) / pitch.abs().max(f64::MIN_POSITIVE) + 1.0 >= left {
+            return;
+        }
+        self.seed = vt_model::random::splitmix64_nth(self.seed, 1);
+        self.stretch = Some(Stretcher::new(
+            self.place,
+            self.backwards,
+            self.seed,
+            self.rate,
+        ));
+        self.hold_last();
+    }
+
+    /// Where in the sound `Beats` plays the `Tail` fill starts stretching it: past its attack.
+    fn tail_from(&self, clock: Clock) -> f64 {
+        let sound = clock.until - clock.from;
+        clock.from + (sound * TAIL_SHARE).max(TAIL_ATTACK_SECONDS * f64::from(self.rate))
+    }
+
+    /// The stretched tail's frame here: the live stretcher's, its grains kept within the tail, so
+    /// they neither read its attack again nor on into the next sound.
+    fn tail(&mut self, data: Frames<'_>, perc: Option<&PercMap>, clock: Clock) -> [f32; 2] {
+        let region = Region {
+            start: self.tail_from(clock).min(clock.until),
+            end: clock.until.min(self.region.end),
+            looping: None,
+            ..self.region
+        };
+        let Some(stretch) = &mut self.stretch else {
+            return [0.0; 2];
+        };
+        if stretch.wants_hop() {
+            let ground = Ground {
+                data,
+                region: &region,
+                perc,
+                looping: None,
+                rate: self.rate,
+            };
+            stretch.hop(&ground, self.place, self.backwards);
+            stretch.keep_before(region.end);
+        }
+        stretch.read(data, &region)
+    }
+
+    /// `Bounce`: the gap after a sound `Beats` plays filled with its last few milliseconds read
+    /// back and forth at its pitch, from its end, fading to nothing as the next is due, as Live's
+    /// Loop Back-and-Forth with a Transient Envelope.
+    fn bounce(
+        &self,
+        data: Frames<'_>,
+        clock: Clock,
+        pitch: f64,
+        warp: Option<&WarpMap>,
+    ) -> [f32; 2] {
+        let length = ((clock.until - clock.from) / 2.0)
+            .min(BOUNCE_SECONDS * f64::from(self.rate))
+            .max(1.0);
+        let over = self.place - clock.until;
+        let round = over.rem_euclid(2.0 * length);
+        let back = if round < length {
+            round
+        } else {
+            2.0 * length - round
+        };
+        let place = (clock.until - back).max(clock.from);
+        let frame = at(data, &self.region, place).unwrap_or([0.0; 2]);
+        let left = self.clock_left(clock, warp).unwrap_or(0.0);
+        let gone = over / pitch.abs().max(f64::MIN_POSITIVE);
+        let gain = (left / (left + gone).max(1.0)) as f32;
+        [frame[0] * gain, frame[1] * gain]
+    }
+
     /// The stretcher's frame here, starting a grain first if one is due.
     fn stretched(&mut self, data: Frames<'_>, perc: Option<&PercMap>) -> [f32; 2] {
         let Some(stretch) = &mut self.stretch else {
@@ -1030,8 +1188,13 @@ impl Reader {
                 edge *= left / fade_out;
             }
         }
-        // A sound `Beats` started fades out as it reaches the next one's start.
-        if let Some(clock) = self.tempo.and_then(|tempo| tempo.clock) {
+        // A sound `Beats` started fades out as it reaches the next one's start, or with `Bounce`,
+        // goes on into the gap, which fades itself.
+        if let Some(clock) = self
+            .tempo
+            .and_then(|tempo| tempo.clock)
+            .filter(|_| self.fill() != Fill::Bounce)
+        {
             let left = clock.until - self.place;
             if left <= 0.0 {
                 edge = 0.0;

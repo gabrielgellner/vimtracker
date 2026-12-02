@@ -167,7 +167,47 @@ pub struct PlayParams {
     /// unless it asks for another. Nothing at the other warps.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub quality: LiveQuality,
+    /// What the `Beats` warp plays where one of its sounds ends before the next is due, as a
+    /// tempo slower than the sound's leaves it: the gap, unless it asks for a fill (#1200).
+    /// Nothing at the other warps.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fill: Fill,
 }
+
+/// What `Beats` plays in the gap a sound leaves ending before the next is due, as Live's Beats
+/// has its Transient Loop Mode and ReCycle its Stretch (#1200). The candidates wait on a listening
+/// round; the gap stays the default until it's rated.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Fill {
+    /// Nothing: the sound fades over a declick at its end, and the gap is silent until the next.
+    #[default]
+    Gap,
+    /// The sound's last few milliseconds read back and forth, dying away over the gap, as Live's
+    /// Beats' Loop Back-and-Forth with its Transient Envelope.
+    Bounce,
+    /// The sound's last part stretched at its pitch so it ends as the next is due, by the live
+    /// stretcher, its start untouched, as ReCycle's Stretch adds a stretched decay to each slice.
+    Tail,
+}
+
+impl Fill {
+    pub const ALL: [Self; 3] = [Self::Gap, Self::Bounce, Self::Tail];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gap => "Gap",
+            Self::Bounce => "Bounce",
+            Self::Tail => "Tail",
+        }
+    }
+
+    /// Its place in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+crate::listed::listed!(Fill);
 
 /// How carefully the `Spectral` warp's stretcher works for an entry, by the windows it analyses
 /// the sound in, as a render's [`Quality`](crate::recipe::Quality) does: the same three presets,
@@ -970,6 +1010,13 @@ pub struct BankEntry {
 }
 
 impl BankEntry {
+    /// Whether any of it plays by a warp under `Play`'s `Tempo`: the entry's own, or a warp
+    /// marker's for the stretch from it, where it says how many steps it lasts.
+    pub fn plays_by(&self, warp: Warp) -> bool {
+        self.edit.play.warp == warp
+            || self.edit.hints.length_steps().is_some() && self.edit.points.warps_play(warp)
+    }
+
     /// An entry playing a whole file as it is, named after the file.
     pub fn of_file(path: impl Into<String>, hash: ContentHash) -> Self {
         let path = path.into();

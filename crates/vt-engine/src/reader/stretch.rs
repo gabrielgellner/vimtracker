@@ -495,6 +495,18 @@ impl Stretcher {
         };
     }
 
+    /// Keep the grain just started from reading past `end`, the way it reads, by starting the next
+    /// sooner: what `Beats`' `Tail` fill asks, as its grains must end before the next sound.
+    pub(super) fn keep_before(&mut self, end: f64) {
+        if self.newer.back || !self.newer.active {
+            return;
+        }
+        let room = (end - self.newer.place) / self.pitch.abs().max(SLOWEST);
+        self.until_hop = self.until_hop.min((room * 0.75).max(1.0));
+        // The crossfade is over by then, so the next grain never cuts one still fading.
+        self.fade_step = self.fade_step.max(1.0 / self.until_hop);
+    }
+
     fn start_fade(&mut self, crossfade: f64) {
         self.fade = 0.0;
         self.fade_step = 1.0 / crossfade.max(1.0);

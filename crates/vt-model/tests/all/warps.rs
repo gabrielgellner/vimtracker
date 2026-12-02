@@ -29,10 +29,7 @@ fn points(song: &Song) -> &Points {
 fn marked(song: &Song) -> BankEntry {
     let mut entry = song.bank.get(1).unwrap().clone();
     for (frame, step) in [(3200, 1), (5800, 2)] {
-        let marker = WarpMarker {
-            frame,
-            tick: step * STEP_TICKS,
-        };
+        let marker = WarpMarker::new(frame, step * STEP_TICKS);
         assert!(entry.edit.points.put_warp(marker, LENGTH, 16).is_some());
     }
     entry
