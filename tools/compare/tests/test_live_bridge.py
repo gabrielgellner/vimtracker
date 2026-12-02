@@ -315,6 +315,33 @@ class Running:
         self.bridge.stop()
 
 
+class Sample:
+    """A `Live.Sample.Sample` as Simpler loads one: Beats at Transients, Loop Forward, Envelope 100."""
+
+    def __init__(self):
+        self.beats_granulation_resolution = 6
+        self.beats_transient_loop_mode = 1
+        self.beats_transient_envelope = 100.0
+
+
+class BeatsOptions(unittest.TestCase):
+    def test_what_isnt_given_stays_as_live_loads_it(self):
+        sample = Sample()
+        shown = bridge.beats_options(sample, {"loop": "Off"})
+        self.assertEqual(shown, {"preserve": "Transients", "loop": "Off", "envelope": 100.0})
+        self.assertEqual(sample.beats_transient_loop_mode, 0)
+
+    def test_each_is_set_by_its_name(self):
+        sample = Sample()
+        shown = bridge.beats_options(sample, {"preserve": "1/16", "loop": "Back-and-Forth", "envelope": 40})
+        self.assertEqual(shown, {"preserve": "1/16", "loop": "Back-and-Forth", "envelope": 40.0})
+        self.assertEqual((sample.beats_granulation_resolution, sample.beats_transient_loop_mode), (4, 2))
+
+    def test_an_unknown_name_says_what_there_is(self):
+        with self.assertRaisesRegex(bridge.Refused, "no Transient Loop Mode called Ping-Pong; there are Off, Forward"):
+            bridge.beats_options(Sample(), {"loop": "Ping-Pong"})
+
+
 class Values(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(values.parse("-20.0 dB")[:2], (-20.0, "db"))

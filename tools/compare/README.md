@@ -551,6 +551,13 @@ uv run live_bridge.py warp in.wav out.wav --mode "Complex Pro" --speed 0.5 --tra
 ```
 
 This needs bridge 3; `uv run live_bridge.py reload` loads it into a running Live, no restart.
+With `--bpm`, the file's own tempo, it plays through Simpler instead, which takes Beats'
+`--preserve`, `--loop` and `--envelope` (bridge 4, [Beats against Live's
+Beats](#beats-against-lives-beats)):
+
+```sh
+uv run live_bridge.py warp in.wav out.wav --mode Beats --speed 0.8 --bpm 125 --preserve Transients --loop Off
+```
 
 ### If Live won't do it this way
 
@@ -639,6 +646,44 @@ synth line, two bars each with a marker on every sound, at 0.8x and 0.6x their t
 with `Gap`, `Bounce` and `Tail` and by `Stretch` as an anchor, rendered by `vt-engine`'s
 `beats_fill_listening` example into `~/Music/vimtracker/listening/beats-fill/`, on the same blind
 page.
+
+### Beats against Live's Beats
+
+```sh
+uv run beats_live_compare.py            # 6 cases of 6 takes, about 20 minutes to rate; Live open
+uv run beats_live_measure.py            # where each slice starts and how it ends, after
+```
+
+Whether our `Beats` is worse than Live's or Beats just sounds like this slowed down (#1207): the
+same loops and speeds as the fill round, each by Live's Beats at Preserve Transients with Loop Off
+and with Back-and-Forth, by Live's Complex Pro, and by ours, `Beats` with `Gap` and a marker on
+every sound (`g W`), `Beats` with `Gap` cut and marked at the main hits only (`Sens` 20, onsets a
+quarter as strong as the strongest), and `Spectral`, rendered by `vt-engine`'s
+`beats_live_listening` example, into `~/Music/vimtracker/listening/beats-live/`, on the same blind
+page. `beats_live_measure.py` follows each Loop Off and `Gap` render slice by slice against the
+source, as Beats plays each slice at its own speed: how much lead-in a slice keeps before its
+sound, how much of that sound's first 1.5 ms comes through, where the sound lands against an even
+stretch and against our markers, how long its end fades and how loud what's cut is, and whether
+the slice is read between frames (interpolated) or as recorded. It writes `measured.txt` beside
+the set when asked to (`> measured.txt`), and `--json` everything.
+
+Live's Beats settings, Preserve, Transient Loop Mode and Transient Envelope, are on a
+`Live.Sample.Sample`, which Live 12.4 gives Simpler (`SimplerDevice.sample`) but not a clip, so
+these takes play through Simpler: bridge 4's `render simpler` keeps a MIDI track, `vt bridge
+simpler`, loads the file into Simpler in Classic mode with its filter off, warps it as the whole
+beats it lasts at its own tempo (`SimplerDevice.warp_as`, so no marker sits inside it), sets the
+warp mode and Beats' settings, plays one note at C3 as long as the file at the set's tempo times
+the speed, and records the track after its devices as `take`'s renders do. `remove` deletes it
+with the other two. `live_bridge.py warp ... --bpm 125 --loop Off` does one by hand.
+
+Simpler plays Beats as a clip does: a clip at Live's defaults and Simpler at Back-and-Forth, the
+loop starting on the same beat of each file, agree window for window (50 ms windows correlating
+at 0.99 to 1.00 on Jazz Break and Reptile at 0.8x, Simpler 2 to 4 dB quieter), where Simpler at
+Forward or Off doesn't; so a clip's default Transient Loop Mode in this Live is Back-and-Forth,
+which the stretch rounds' Live Beats played. A clip given `bpm` in its warp request has a marker
+added at its end so its tempo is the file's, as Live's guess for a file with silence around it
+can be far off (89.9 BPM for Jazz Break 125); the stretch is the same either way, as the set's
+tempo follows the clip's.
 
 ## Performance takes
 
