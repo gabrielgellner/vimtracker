@@ -13,13 +13,18 @@
 //! `rubato`'s sinc resampler, so its pitch moves by exactly that and the stretcher never transposes,
 //! as varispeed does it. Signalsmith's own transpose, which moves spectral peaks within each window,
 //! measured a cent or two sharp and further from varispeed, and with its formant compensation,
-//! which round 1 rated, it was heard flanging.
+//! which round 1 rated, it was heard flanging. A shift that keeps the formants puts them back
+//! after the resample, in a stage of its own (`formants`, decision 517), rather than inside the
+//! stretch, where the library's peak hold, sized by its own guess at the pitch, lifted what lay
+//! between the harmonics wherever the guess was off.
 //!
 //! [`Live`] runs the same stretcher as the audio plays, one per voice under the `Spectral` warp
 //! (#290, decision 511): made off the audio thread, then started, fed and read on it with nothing
 //! allocated.
 
 #![warn(unreachable_pub)]
+
+mod formants;
 
 use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,7 +41,6 @@ unsafe extern "C" {
     fn vt_stretch_new(channels: c_int, block: c_int, interval: c_int, seed: u64) -> *mut Raw;
     fn vt_stretch_free(stretch: *mut Raw);
     fn vt_stretch_output_seek_length(stretch: *const Raw, playback_rate: f32) -> c_int;
-    fn vt_stretch_set_formant_factor(stretch: *mut Raw, factor: f32);
     fn vt_stretch_output_seek(stretch: *mut Raw, inputs: *const *const f32, length: c_int)
     -> c_int;
     fn vt_stretch_process(
@@ -66,6 +70,8 @@ pub struct Options {
     /// What its random numbers are drawn from, which it uses only when stretching to more than
     /// twice as long.
     pub seed: u64,
+    /// The sound's rate, in frames a second, which sizes the windows that keep a shift's formants.
+    pub rate: u32,
 }
 
 /// One stretcher, freed when it's dropped.
@@ -92,14 +98,15 @@ pub fn stretch(
     options: &Options,
     cancel: &AtomicBool,
 ) -> Option<Vec<[f32; 2]>> {
-    stretch_with_formants(input, length, 1.0, options, cancel)
+    stretch_at_pitch(input, length, options, cancel)
 }
 
 /// A stereo sound's pitch multiplied by `transpose`, 2 being an octave up, at the same length, its
 /// formants, a voice's character, kept where they were if `keep_formants` or moved with the pitch
 /// if not, or none if it was cancelled on the way or the library failed. It's stretched to
-/// `transpose` times as long at its own pitch, its formants moved the other way if they're kept,
-/// then resampled back to its length, which moves every frequency, formants too, by `transpose`.
+/// `transpose` times as long at its own pitch, then resampled back to its length, which moves
+/// every frequency, formants too, by `transpose`; to keep the formants, a stage of its own then
+/// puts the original's spectral envelope back over it, window by window (decision 517).
 pub fn shift(
     input: &[[f32; 2]],
     transpose: f64,
@@ -111,16 +118,15 @@ pub fn shift(
         return Some(Vec::new());
     }
     let long = ((input.len() as f64 * transpose).round() as usize).max(1);
-    let formants = if keep_formants {
-        (1.0 / transpose) as f32
-    } else {
-        1.0
-    };
-    let stretched = stretch_with_formants(input, long, formants, options, cancel)?;
+    let stretched = stretch_at_pitch(input, long, options, cancel)?;
     if cancel.load(Ordering::Relaxed) {
         return None;
     }
-    resample(&stretched, input.len())
+    let mut shifted = resample(&stretched, input.len())?;
+    if keep_formants && !formants::keep(input, &mut shifted, transpose, options.rate, cancel) {
+        return None;
+    }
+    Some(shifted)
 }
 
 /// The frames resampled to `length` frames, as though played back that much faster or slower, by
@@ -156,11 +162,10 @@ fn resample(input: &[[f32; 2]], length: usize) -> Option<Vec<[f32; 2]>> {
     Some(out)
 }
 
-/// A stretch with the formants moved by `formants`, 1 leaving them where they were.
-fn stretch_with_formants(
+/// A stretch at the sound's own pitch, its formants where they were.
+fn stretch_at_pitch(
     input: &[[f32; 2]],
     length: usize,
-    formants: f32,
     options: &Options,
     cancel: &AtomicBool,
 ) -> Option<Vec<[f32; 2]>> {
@@ -183,10 +188,6 @@ fn stretch_with_formants(
         return None;
     }
     let stretcher = Stretcher(raw);
-    // SAFETY: as above.
-    unsafe {
-        vt_stretch_set_formant_factor(stretcher.0, formants);
-    }
     // How much faster than it was the sound plays.
     let rate = input.len() as f64 / length as f64;
     // SAFETY: as above.
@@ -483,6 +484,7 @@ mod tests {
             block: 5760,
             interval: 1440,
             seed: 7,
+            rate: 48_000,
         }
     }
 

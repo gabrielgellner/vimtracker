@@ -1,5 +1,5 @@
 //! A listening set for the recipes' stretch and shift (#284): each file given, as it is, then
-//! stretched to 0.5x, 0.8x, 1.25x and 2x speed and shifted -12, -5 and +7 semitones with and
+//! stretched to 0.5x, 0.8x, 1.25x and 2x speed and shifted -12, -5, +7 and +12 semitones with and
 //! without its formants kept, at each quality, rendered through `render_recipe` as the program
 //! renders them, at the file's own rate, as 32-bit float WAVs in a folder of its own per file.
 //!
@@ -16,7 +16,7 @@ use vt_model::samples::Rates;
 
 /// The speeds, in thousandths, and the shifts, in semitones.
 const SPEEDS: [u16; 4] = [500, 800, 1250, 2000];
-const SHIFTS: [i8; 3] = [-12, -5, 7];
+const SHIFTS: [i8; 4] = [-12, -5, 7, 12];
 
 fn main() {
     let mut args = std::env::args().skip(1);
