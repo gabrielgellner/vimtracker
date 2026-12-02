@@ -52,6 +52,19 @@ const BOUNCE_SECONDS: f64 = 0.05;
 const TAIL_SHARE: f64 = 0.5;
 const TAIL_ATTACK_SECONDS: f64 = 0.02;
 
+/// How long before its sound's onset `Beats` starts reading a slice, at most, in seconds, so its
+/// attack plays whole and at its own level: on the loops measured for #1207 a hit starts rising
+/// up to 2.1 ms before the onset found (0.4 to 0.7 ms at the 90th percentile), and Live's Beats
+/// starts its slices 6 to 9 ms early. The slice fades in over the first half of it only, so the
+/// last 2.5 ms before the onset, and the attack, play at unity (decision 525).
+const PRE_ROLL_SECONDS: f64 = 0.005;
+/// The most of the stretch from one onset to the next a pre-roll takes, so a short sound keeps
+/// most of itself.
+const PRE_ROLL_SHARE: f64 = 0.25;
+/// How long a slice `Beats` plays fades out, at most, ending where the next one's pre-roll
+/// starts, so it never plays into the next attack: Live's fades over 4 to 9 ms (decision 525).
+const BEAT_FADE_SECONDS: f64 = 0.004;
+
 /// What a track's settings make of a span as a note starts: how far into it the note starts and
 /// how much of it plays, as shares of the whole, how it plays, and whether `SREV` turned it round
 /// from the way its sample plays, so the span is already turned and the shares are counted the
@@ -268,6 +281,31 @@ struct Clock {
     until: f64,
 }
 
+/// The slice `Beats` reads now, in play order: where it started reading, which is its pre-roll's
+/// start when it has one, how far it fades in from there, and whether it started ahead of the
+/// clock, in the pre-roll before the clock's next sound, whose onset it is.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Beat {
+    start: f64,
+    fade_in: f64,
+    ahead: bool,
+    onset: f64,
+}
+
+/// The sound a `Beats` slice plays while the clock is in it: where it starts, where its reading
+/// ends, the next sound's pre-roll's start, how long it fades out to there, how many frames until
+/// the next slice starts, and whether it reaches its end before then, at the speed it's read. One
+/// that doesn't neither fades nor stops: the next slice crosses from it as it starts, or, at the
+/// loop's own tempo, its place moving with the clock, reads on from it as it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sound {
+    from: f64,
+    until: f64,
+    fade_out: f64,
+    left: f64,
+    ends: bool,
+}
+
 impl Tempo {
     /// How a note keeps time under a cut, if it does: under `Tempo`, round a loop, for an entry
     /// that says how long it is.
@@ -323,6 +361,8 @@ pub(crate) struct Reader {
     /// changes.
     last: [f32; 2],
     hold: Option<Hold>,
+    /// The slice `Beats` reads now.
+    beat: Beat,
 }
 
 impl Default for Reader {
@@ -354,6 +394,11 @@ impl Reader {
             spectral: None,
             last: [0.0; 2],
             hold: None,
+            beat: Beat {
+                start: region.start,
+                onset: region.start,
+                ..Beat::default()
+            },
         };
         reader.edge = reader.edge_target();
         reader
@@ -475,6 +520,15 @@ impl Reader {
             }
             self.place = clock.place;
         }
+        // A slice `Beats` started ahead of its clock is only the sound's own once the clock is in
+        // it; starting to keep a clock, or stopping, the sound reads on from here as it is.
+        if !span.beats || self.tempo.and_then(|tempo| tempo.clock).is_none() {
+            self.beat = Beat {
+                start: self.place,
+                onset: self.place,
+                ..Beat::default()
+            };
+        }
         self.span = Some(span);
         self.region = region;
         // Stretched spectrally, it carries on as it is, through the pool's stretcher or the live
@@ -580,36 +634,171 @@ impl Reader {
         }
     }
 
-    /// Start the sound the clock has reached, from where the clock is: whatever's still sounding
-    /// fades into it, as a loop's turn does.
+    /// Start the sound the clock has reached: carry on with it if its slice started ahead of the
+    /// clock, in its pre-roll, or otherwise start it from its onset, or as far into it as the clock
+    /// has gone, a whole frame, as a slice plays at its own speed; whatever's still sounding fades
+    /// into it, as a loop's turn does.
     fn start_beat(&mut self, from: f64, until: f64) {
         let Some(clock) = self.tempo.as_mut().and_then(|tempo| tempo.clock.as_mut()) else {
             return;
         };
-        let old = clock.until;
+        let old = *clock;
         clock.from = from;
         clock.until = until;
-        let place = clock.place;
+        let ahead = std::mem::take(&mut self.beat.ahead);
+        if ahead && (self.beat.onset - from).abs() < 0.5 {
+            return;
+        }
+        let place = from + (old.place.max(from) - from).floor();
+        let end = (old.until - self.pre_roll(old)).max(old.from);
+        let mut fade_in = 0.0;
         // A fill sounding in the gap, or a stretched tail, fades into the new sound from the
         // last frame it gave.
-        let bouncing = self.fill() == Fill::Bounce && self.place >= old;
+        let bouncing = self.fill() == Fill::Bounce && self.place >= end;
         if bouncing || self.stretch.is_some() {
             self.stretch = None;
             self.crossing = None;
             self.hold_last();
-        } else if self.place < old && self.edge > 0.0 {
+        } else if self.place < old.until && self.edge > 0.0 {
+            if (self.place - place).abs() < 0.5 {
+                // Read on into it as it is.
+                self.beat = Beat {
+                    start: self.place,
+                    onset: from,
+                    ..Beat::default()
+                };
+                return;
+            }
             let length = DECLICK.min((until - from) / 2.0).max(1.0);
             self.crossing = Some(Crossing {
                 place: self.place,
                 left: length,
                 length,
             });
+        } else if place <= self.region.start + 0.5 && self.region.fade_in <= 0.0 {
+            // From where the note itself starts, it comes in as the note did.
+            self.edge = 1.0;
+        } else {
+            fade_in = DECLICK;
         }
         self.place = place;
+        self.beat = Beat {
+            start: place,
+            fade_in,
+            onset: from,
+            ahead: false,
+        };
     }
 
-    /// Move the clock `Beats` keeps on to its next sound, round its loop.
-    fn follow_beats(&mut self, looping: Looping, warp: Option<&WarpMap>) {
+    /// Start the clock's next sound ahead of it, in its pre-roll, so its onset is heard as the clock
+    /// reaches it: from silence it fades in over the first half of the pre-roll, and over a sound
+    /// still playing, as one does where the tempo is faster than the loop's, the two crossfade
+    /// over it; one reading on into it as it is, at the loop's own tempo, carries on.
+    fn lead_in(&mut self, clock: Clock, pre: f64) {
+        let onset = clock.until;
+        let start = onset - pre;
+        let end = (onset - pre).max(clock.from);
+        let mut fade_in = (pre / 2.0).max(1.0);
+        let bouncing = self.fill() == Fill::Bounce && self.place >= end;
+        if bouncing || self.stretch.is_some() {
+            self.stretch = None;
+            self.crossing = None;
+            self.hold_last();
+            fade_in = 0.0;
+        } else if self.place < end + 0.5 && self.edge > 0.0 {
+            if (self.place - start).abs() < 0.5 {
+                self.beat = Beat {
+                    start: self.place,
+                    fade_in: 0.0,
+                    ahead: true,
+                    onset,
+                };
+                return;
+            }
+            let length = (pre / 2.0).max(1.0);
+            self.crossing = Some(Crossing {
+                place: self.place,
+                left: length,
+                length,
+            });
+            fade_in = 0.0;
+        }
+        self.place = start;
+        self.beat = Beat {
+            start,
+            fade_in,
+            ahead: true,
+            onset,
+        };
+    }
+
+    /// How far before the clock's next sound its slice starts: `PRE_ROLL_SECONDS`, or a share of
+    /// the sound before it if that's short, a whole number of frames; none for the loop's start,
+    /// which has nothing of the loop before it.
+    fn pre_roll(&self, clock: Clock) -> f64 {
+        let Some(looping) = self.region.looping else {
+            return 0.0;
+        };
+        if clock.until >= looping.end || clock.until <= clock.from {
+            return 0.0;
+        }
+        (PRE_ROLL_SECONDS * f64::from(self.rate))
+            .min((clock.until - clock.from) * PRE_ROLL_SHARE)
+            .floor()
+            .max(0.0)
+    }
+
+    /// The sound the clock is in, as the slice playing it ends, if the slice is that sound's and
+    /// not the next one's started ahead.
+    fn sound(&self, warp: Option<&WarpMap>, pitch: f64) -> Option<Sound> {
+        let clock = self.tempo?.clock?;
+        if self.beat.ahead {
+            return None;
+        }
+        let pre = self.pre_roll(clock);
+        let until = (clock.until - pre).max(clock.from);
+        let pitch = pitch.abs().max(f64::MIN_POSITIVE);
+        let to_clock = self.clock_left(clock, warp);
+        let left = to_clock.map_or(0.0, |left| (left - pre / pitch).max(0.0));
+        let ends = (until - self.place) / pitch < left - 0.5;
+        let fade_out = (BEAT_FADE_SECONDS * f64::from(self.rate))
+            .min((until - clock.from) / 2.0)
+            .max(1.0);
+        Some(Sound {
+            from: clock.from,
+            until,
+            fade_out,
+            left,
+            ends,
+        })
+    }
+
+    /// What the slice `Beats` plays wants its sound multiplied by here: in over the first half of
+    /// its pre-roll, and out to the next one's if it gets there first, unless `Bounce` fills on from
+    /// there, which fades itself.
+    fn beat_target(&self, sound: Option<Sound>) -> f32 {
+        if self.tempo.and_then(|tempo| tempo.clock).is_none() {
+            return 1.0;
+        }
+        let mut gain = 1.0;
+        let into = self.place - self.beat.start;
+        if self.beat.fade_in > 0.0 && into < self.beat.fade_in {
+            gain = (into / self.beat.fade_in).clamp(0.0, 1.0);
+        }
+        if let Some(sound) = sound.filter(|sound| sound.ends && self.fill() != Fill::Bounce) {
+            let left = sound.until - self.place;
+            if left <= 0.0 {
+                gain = 0.0;
+            } else if left < sound.fade_out {
+                gain *= left / sound.fade_out;
+            }
+        }
+        gain as f32
+    }
+
+    /// Move the clock `Beats` keeps on to its next sound, round its loop, starting the next sound's
+    /// slice ahead of it as the clock nears it, by its pre-roll at the pitch it's read at.
+    fn follow_beats(&mut self, looping: Looping, warp: Option<&WarpMap>, pitch: f64) {
         let Some(clock) = self.tempo.and_then(|tempo| tempo.clock) else {
             return;
         };
@@ -625,6 +814,14 @@ impl Reader {
             self.start_beat(looping.start, looping.end);
         } else if clock.place >= clock.until {
             self.start_beat(clock.until, looping.end);
+        } else if !self.beat.ahead {
+            let pre = self.pre_roll(clock);
+            let due = self
+                .clock_left(clock, warp)
+                .is_some_and(|left| left * pitch.abs() <= pre);
+            if pre >= 1.0 && due {
+                self.lead_in(clock, pre);
+            }
         }
     }
 
@@ -668,25 +865,28 @@ impl Reader {
         let clock = self.tempo.and_then(|tempo| tempo.clock);
         if let Some(looping) = self.region.looping {
             match clock {
-                Some(_) => self.follow_beats(looping, warp),
+                Some(_) => self.follow_beats(looping, warp, pitch),
                 None if self.stretches() => self.follow_stretched(looping, warp),
                 None => self.follow(looping, warp),
             }
         }
         // Between sounds, in the gap one leaves ending before the next is due, it's silent.
         let clock = self.tempo.and_then(|tempo| tempo.clock);
+        let sound = self.sound(warp, pitch);
         let decoding = data.decoding();
-        if let Some(clock) = clock {
-            self.start_tail(clock, pitch, warp);
+        if let Some(sound) = sound {
+            self.start_tail(sound, pitch);
         }
-        let mut frame = match clock {
-            Some(clock) if self.place >= clock.until => match self.fill() {
-                Fill::Bounce => self.bounce(data, clock, pitch, warp),
-                Fill::Gap | Fill::Tail => [0.0; 2],
-            },
-            Some(clock) if self.stretch.is_some() => self.tail(data, perc, clock),
-            Some(_) => self.at(data, self.place).unwrap_or([0.0; 2]),
-            None => match self.at(data, self.place) {
+        let mut frame = match (clock, sound) {
+            (Some(_), Some(sound)) if self.place >= sound.until && sound.ends => {
+                match self.fill() {
+                    Fill::Bounce => self.bounce(data, sound, pitch),
+                    Fill::Gap | Fill::Tail => [0.0; 2],
+                }
+            }
+            (Some(_), Some(sound)) if self.stretch.is_some() => self.tail(data, perc, sound),
+            (Some(_), _) => self.at(data, self.place).unwrap_or([0.0; 2]),
+            (None, _) => match self.at(data, self.place) {
                 Some(_) if self.spectral.is_some() => self.spectral(data, perc, pool, pitch, warp),
                 Some(_) if self.stretch.is_some() => self.stretched(data, perc),
                 Some(frame) => frame,
@@ -726,7 +926,7 @@ impl Reader {
         if !self.caught && matches!(data, Frames::Growing(_)) {
             self.caught = self.catching_up(data);
         }
-        let target = self.edge_target();
+        let target = self.edge_target() * self.beat_target(sound);
         if target != self.edge || self.edge != 1.0 {
             let most = (1.0 / DECLICK) as f32;
             self.edge = target.clamp(self.edge - most, self.edge + most);
@@ -758,10 +958,12 @@ impl Reader {
         if let Some(rate) = self.tempo.and_then(|tempo| tempo.rate) {
             match self.tempo.and_then(|tempo| tempo.clock) {
                 Some(clock) => {
-                    // A stretched tail moves on so it ends as the clock reaches the next sound.
-                    if self.stretch.is_some() {
-                        let left = self.clock_left(clock, warp).unwrap_or(0.0);
-                        by = ((clock.until - self.place) / left.max(1.0)).clamp(0.0, pitch.abs());
+                    // A stretched tail moves on so it ends as the next sound's slice starts.
+                    if self.stretch.is_some()
+                        && let Some(sound) = self.sound(warp, pitch)
+                    {
+                        by = ((sound.until - self.place) / sound.left.max(1.0))
+                            .clamp(0.0, pitch.abs());
                     }
                     let place = match warp {
                         Some(warp) => self.warped_on(warp, clock.place, rate),
@@ -989,17 +1191,14 @@ impl Reader {
     /// speed it would end before the next is due, so it ends as that one starts, as ReCycle's
     /// Stretch lengthens a slice's decay. The live stretcher reads it at its pitch from here,
     /// faded in from the last frame read.
-    fn start_tail(&mut self, clock: Clock, pitch: f64, warp: Option<&WarpMap>) {
-        if self.fill() != Fill::Tail || self.stretch.is_some() || self.place >= clock.until {
+    fn start_tail(&mut self, sound: Sound, pitch: f64) {
+        if self.fill() != Fill::Tail || self.stretch.is_some() || self.place >= sound.until {
             return;
         }
-        if self.place < self.tail_from(clock) {
+        if self.place < self.tail_from(sound) {
             return;
         }
-        let Some(left) = self.clock_left(clock, warp) else {
-            return;
-        };
-        if (clock.until - self.place) / pitch.abs().max(f64::MIN_POSITIVE) + 1.0 >= left {
+        if (sound.until - self.place) / pitch.abs().max(f64::MIN_POSITIVE) + 1.0 >= sound.left {
             return;
         }
         self.seed = vt_model::random::splitmix64_nth(self.seed, 1);
@@ -1013,17 +1212,17 @@ impl Reader {
     }
 
     /// Where in the sound `Beats` plays the `Tail` fill starts stretching it: past its attack.
-    fn tail_from(&self, clock: Clock) -> f64 {
-        let sound = clock.until - clock.from;
-        clock.from + (sound * TAIL_SHARE).max(TAIL_ATTACK_SECONDS * f64::from(self.rate))
+    fn tail_from(&self, sound: Sound) -> f64 {
+        let length = sound.until - sound.from;
+        sound.from + (length * TAIL_SHARE).max(TAIL_ATTACK_SECONDS * f64::from(self.rate))
     }
 
     /// The stretched tail's frame here: the live stretcher's, its grains kept within the tail, so
     /// they neither read its attack again nor on into the next sound.
-    fn tail(&mut self, data: Frames<'_>, perc: Option<&PercMap>, clock: Clock) -> [f32; 2] {
+    fn tail(&mut self, data: Frames<'_>, perc: Option<&PercMap>, sound: Sound) -> [f32; 2] {
         let region = Region {
-            start: self.tail_from(clock).min(clock.until),
-            end: clock.until.min(self.region.end),
+            start: self.tail_from(sound).min(sound.until),
+            end: sound.until.min(self.region.end),
             looping: None,
             ..self.region
         };
@@ -1047,26 +1246,20 @@ impl Reader {
     /// `Bounce`: the gap after a sound `Beats` plays filled with its last few milliseconds read
     /// back and forth at its pitch, from its end, fading to nothing as the next is due, as Live's
     /// Loop Back-and-Forth with a Transient Envelope.
-    fn bounce(
-        &self,
-        data: Frames<'_>,
-        clock: Clock,
-        pitch: f64,
-        warp: Option<&WarpMap>,
-    ) -> [f32; 2] {
-        let length = ((clock.until - clock.from) / 2.0)
+    fn bounce(&self, data: Frames<'_>, sound: Sound, pitch: f64) -> [f32; 2] {
+        let length = ((sound.until - sound.from) / 2.0)
             .min(BOUNCE_SECONDS * f64::from(self.rate))
             .max(1.0);
-        let over = self.place - clock.until;
+        let over = self.place - sound.until;
         let round = over.rem_euclid(2.0 * length);
         let back = if round < length {
             round
         } else {
             2.0 * length - round
         };
-        let place = (clock.until - back).max(clock.from);
+        let place = (sound.until - back).max(sound.from);
         let frame = at(data, &self.region, place).unwrap_or([0.0; 2]);
-        let left = self.clock_left(clock, warp).unwrap_or(0.0);
+        let left = sound.left;
         let gone = over / pitch.abs().max(f64::MIN_POSITIVE);
         let gain = (left / (left + gone).max(1.0)) as f32;
         [frame[0] * gain, frame[1] * gain]
@@ -1188,20 +1381,7 @@ impl Reader {
                 edge *= left / fade_out;
             }
         }
-        // A sound `Beats` started fades out as it reaches the next one's start, or with `Bounce`,
-        // goes on into the gap, which fades itself.
-        if let Some(clock) = self
-            .tempo
-            .and_then(|tempo| tempo.clock)
-            .filter(|_| self.fill() != Fill::Bounce)
-        {
-            let left = clock.until - self.place;
-            if left <= 0.0 {
-                edge = 0.0;
-            } else if left < DECLICK {
-                edge *= left / DECLICK;
-            }
-        }
+        // A sound `Beats` started fades by its slice, `beat_target`.
         edge as f32
     }
 }

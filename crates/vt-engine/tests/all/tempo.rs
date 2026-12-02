@@ -13,6 +13,7 @@ use vt_model::sample::SampleData;
 use vt_model::samples::SamplePool;
 use vt_model::settings::{PlayMode, SettingId};
 use vt_model::song::Song;
+use vt_model::warp::WarpMarker;
 
 const RATE: u32 = 48_000;
 /// The loop's length: a second.
@@ -37,6 +38,20 @@ fn pool() -> Arc<SamplePool> {
         })
         .collect();
     pool.insert("hits", SampleData { frames: hits });
+    // A quiet level of its own from each hit's start to the next's, rising, so a frame says which
+    // stretch it was read from, each but the first starting with a loud attack below nothing,
+    // which starts a millisecond before the onset marked, as a drum hit rises before it's found.
+    let stairs = (0..LENGTH)
+        .map(|at| {
+            let attack = HITS[1..]
+                .iter()
+                .any(|start| (start - 50..start + 100).contains(&at));
+            let level = HITS.iter().filter(|start| **start <= at).count() as f32 * 0.05;
+            let level = if attack { -1.0 } else { level };
+            [level, level]
+        })
+        .collect();
+    pool.insert("stairs", SampleData { frames: stairs });
     Arc::new(pool)
 }
 
@@ -295,4 +310,93 @@ fn a_reversed_loop_keeps_to_the_tempo_too() {
     run(&mut engine, 48_000);
     let found = playhead(&engine);
     assert!(found.abs_diff(23_999) <= 1, "half way back: {found}");
+}
+
+/// A file under `Beats`, cut at `HITS` by warp markers where they are in it, so the time map
+/// runs straight and each marked sound starts a slice, its bar lasting so many steps at a tempo,
+/// and where each slice is due in what's played.
+fn sliced(file: &str, steps: u32, millibpm: u32) -> (Engine, Vec<usize>) {
+    let song = song(file, steps, millibpm, |entry| {
+        entry.edit.play.warp = Warp::Beats;
+        for at in &HITS[1..] {
+            let tick = (*at * steps as usize * TICKS_PER_STEP as usize / LENGTH) as u64;
+            let marker = WarpMarker::new(*at as u64, tick);
+            assert!(
+                entry
+                    .edit
+                    .points
+                    .put_warp(marker, LENGTH as u64, steps)
+                    .is_some()
+            );
+        }
+    });
+    let lasts = step_frames(millibpm) * f64::from(steps);
+    let due = HITS
+        .iter()
+        .map(|at| (*at as f64 / LENGTH as f64 * lasts).round() as usize)
+        .collect();
+    (engine(song), due)
+}
+
+#[test]
+fn beats_play_each_attack_at_unity_on_time_after_a_pre_roll() {
+    // At 150 BPM the bar lasts 1.6 s, 0.625 of the loop's speed, a clock moving between frames.
+    let (mut engine, due) = sliced("ramp", 16, 150_000);
+    let out = run(&mut engine, 76_800);
+    let level = |frame: usize| frame as f32 / LENGTH as f32;
+    for (hit, due) in HITS.iter().zip(&due).skip(1) {
+        // The last half of the 5 ms pre-roll and the sound from its onset on are the file's own
+        // frames, unfaded, the onset heard as it's due.
+        for into in 0..2000 {
+            let (played, read) = (due - 120 + into, hit - 120 + into);
+            assert!(
+                (out[played] - level(read)).abs() < 1e-6,
+                "slice at {hit}, {into} in: {} not {}",
+                out[played],
+                level(read)
+            );
+        }
+        // Its first half fades in from nothing.
+        assert!(out[due - 240].abs() < level(*hit) * 0.02);
+        assert!(out[due - 180] < out[due - 130] && out[due - 130] < level(*hit));
+    }
+}
+
+#[test]
+fn beats_read_whole_frames_of_each_slice() {
+    // At speeds whose clock moves between frames, every slice is read on whole frames: each
+    // frame played at unity is a frame of the ramp, not a mix of two.
+    for millibpm in [150_000, 133_000, 97_000] {
+        let (mut engine, due) = sliced("ramp", 16, millibpm);
+        let out = run(&mut engine, *due.last().unwrap() + 4000);
+        for due in due {
+            for (played, level) in out.iter().enumerate().skip(due).take(2000) {
+                let frame = f64::from(*level) * LENGTH as f64;
+                assert!(
+                    (frame - frame.round()).abs() < 0.01,
+                    "{millibpm}: at {played}, frame {frame}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn no_beats_slice_plays_into_the_next_onset() {
+    // Slower and faster than the loop: from past its own attack to where the next slice's
+    // pre-roll starts, nothing of the next stretch of the file is heard, its attack least of all.
+    for millibpm in [150_000, 60_000, 300_000] {
+        let (mut engine, due) = sliced("stairs", 16, millibpm);
+        let out = run(&mut engine, *due.last().unwrap() + 100);
+        for (slice, pair) in due.windows(2).enumerate() {
+            let own = (slice + 1) as f32 * 0.05;
+            let heard = &out[pair[0] + 200..pair[1] - 240];
+            let most = heard.iter().fold(0.0_f32, |most, level| most.max(*level));
+            let least = heard.iter().fold(0.0_f32, |least, level| least.min(*level));
+            assert!(
+                most <= own + 1e-6 && least >= -1e-6,
+                "{millibpm}: slice {slice} reaches {least} to {most}, past its {own}"
+            );
+        }
+    }
 }
