@@ -73,6 +73,11 @@ pub(crate) trait SynthEngine: Copy {
     /// Let go of the note, for a synth with envelopes of its own.
     fn release(&mut self) {}
 
+    /// Take the settings its next block is given at once, for a voice cut to make way for a new
+    /// note. The new row's locks reach it just before it's cut, and land at once on it, as they do
+    /// on the new note, rather than glide as a turn of a knob while it rings does (decision 520).
+    fn snap(&mut self) {}
+
     /// Whether nothing it carries from note to note is left, so a voice let go can stop. `Acid`'s
     /// accent sweep drains between notes, as a 303's does, and the next note carries on from it.
     fn settled(&self) -> bool {

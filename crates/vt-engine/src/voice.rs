@@ -162,6 +162,12 @@ macro_rules! synths {
                 }
             }
 
+            fn snap(&mut self) {
+                match self {
+                    $(Self::$voice(synth) => SynthEngine::snap(synth),)+
+                }
+            }
+
             fn settled(&self) -> bool {
                 match self {
                     $(Self::$voice(synth) => SynthEngine::settled(synth),)+
@@ -853,6 +859,9 @@ impl Voice {
                 from: self.amp[1] * rise,
                 at: 0,
             };
+        }
+        if let Some(synth) = &mut self.synth {
+            synth.snap();
         }
     }
 

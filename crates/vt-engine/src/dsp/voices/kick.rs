@@ -52,6 +52,14 @@ pub(crate) struct Kick {
     retrig_pulse: f32,
     lp_out: f32,
     tone_lp: f32,
+    /// The tone's low-pass coefficient the last block ended on, which each block moves from to its
+    /// own in a straight line, so `Tone` turned while the drum rings doesn't step its sound.
+    tone_f: f32,
+    /// The `Tone` it was worked out from.
+    tone: f32,
+    /// Whether the next block takes its `Tone` at once: a new note's, with its row's lock, and a
+    /// cut voice's (decision 520).
+    take: bool,
     /// The resonator: a state variable filter's two states.
     state_1: f32,
     state_2: f32,
@@ -81,6 +89,9 @@ impl SynthEngine for Kick {
             retrig_pulse: 0.0,
             lp_out: 0.0,
             tone_lp: 0.0,
+            tone_f: 0.0,
+            tone: 0.0,
+            take: true,
             state_1: 0.0,
             state_2: 0.0,
             pre_gain: 0.0,
@@ -100,6 +111,10 @@ impl SynthEngine for Kick {
         let sample = self.output[self.at];
         self.at += 1;
         sample
+    }
+
+    fn snap(&mut self) {
+        self.take = true;
     }
 }
 
@@ -129,6 +144,13 @@ impl Kick {
             self.lp_out = 0.0;
             self.trigger = false;
         }
+        // Only a turn of `Tone` while the drum rings moves it in a line: a new note's, and a pitch
+        // moving it, are taken at once, as before.
+        let turned = !self.take && tone.to_bits() != self.tone.to_bits();
+        let mut tone_moving = Moving::towards(if turned { self.tone_f } else { tone_f }, tone_f);
+        self.tone_f = tone_f;
+        self.tone = tone;
+        self.take = false;
 
         for out in &mut self.output {
             let mut pulse = if self.pulse_remaining > 0 {
@@ -178,7 +200,7 @@ impl Kick {
             self.state_2 = g * bp + lp;
             self.lp_out = lp;
 
-            self.tone_lp += (pulse * exciter_leak + bp - self.tone_lp) * tone_f;
+            self.tone_lp += (pulse * exciter_leak + bp - self.tone_lp) * tone_moving.next();
             *out = self.tone_lp;
         }
 
