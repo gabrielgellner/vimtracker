@@ -290,7 +290,7 @@ fn the_sound_rack_moves_on_its_own_without_an_app() {
         devices[0].grid,
         [
             [Some(Control::Trim), Some(Control::Limiter), None, None],
-            [Some(Control::Level), None, None, None],
+            [Some(Control::Level), Some(Control::Sum), None, None],
             [None; 4],
         ]
     );

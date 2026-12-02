@@ -102,9 +102,13 @@ const GROUP_OUTPUT: [&[Control]; 2] = [
 /// goes only to the master.
 const RETURN_OUTPUT: [&[Control]; 1] = [&[Control::Trim, Control::Level, base(TrackControl::Pan)]];
 
-/// The master's: its gain and fader, with a hole where `Pan` is, then the song's limiter. Down the
-/// columns it reads as the master plays: `Trim`, its slots, `Level`, then the limiter.
-const MASTER_OUTPUT: [&[Control]; 2] = [&[Control::Trim, Control::Level], &[Control::Limiter]];
+/// The master's: its gain and fader, with a hole where `Pan` is, then the song's limiter and how
+/// it sums what reaches it. Down the first column it reads as the master plays: `Trim`, its slots,
+/// `Level`, then the limiter; `Sum` is how what comes in was added up before all of them.
+const MASTER_OUTPUT: [&[Control]; 2] = [
+    &[Control::Trim, Control::Level],
+    &[Control::Limiter, Control::Sum],
+];
 
 /// The Play device's title: how often its steps jump to any row of their phrase, which is how
 /// the rows are walked, as the phrase's order is (decision 391), then how far every row's chance

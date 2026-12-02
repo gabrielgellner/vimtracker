@@ -468,7 +468,7 @@ the engine says no voice is reading it.
 
 ```text
 Song                               song.ron, refused unless format_version is FORMAT_VERSION
- |- name, millibpm, seed, scale, limiter, launch, auto_jump, skip, read_only
+ |- name, millibpm, seed, scale, limiter, summing, launch, auto_jump, skip, read_only
  |- groove, grooves[]              the project's groove, and up to 8 of its own
  |- bank                           01..FF -> BankEntry: label, name, edit
  |   '- SampleEdit                 timeline (one whole file for now), points, play, hints
@@ -765,7 +765,11 @@ bit the same, and gained under ten percent (decision 354).
 *   **Groups, returns and the master.** A grouped track's frame goes to its group, which plays the
     sum through its own trim, slots, level and pan and sends from there (`process_group`); each
     return plays what's sent to it (`process_return`); and the master plays the sum through its
-    trim, slots and level (`process_master`). Last, `mixer::master` turns anything that isn't a
+    trim, slots and level (`process_master`). With the song's `summing` on `Console`, each frame
+    reaching the master's sum, a track's in no group, a group's, a return's and the monitored
+    input's, goes through `mixer::into_sum`, Console9's encode, and the sum through
+    `mixer::out_of_sum`, its decode, before `process_master`; plain, both pass the frame as it is
+    (decision 522). Last, `mixer::master` turns anything that isn't a
     number into silence and, with the song's `limiter` on, clips at full level; the callback
     clamps what it gives the device at full level either way.
 *   **Sidechains.** Each track's frame after its slots, before its level and mute, is kept in

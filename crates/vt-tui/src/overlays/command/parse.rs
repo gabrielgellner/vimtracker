@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use vt_model::scale::{ScaleKind, parse_root};
+use vt_model::summing::Summing;
 
 use thiserror::Error;
 use vt_engine::recorder::{DEFAULT_THRESHOLD, RecordQuantise};
@@ -284,6 +285,8 @@ pub enum Line {
     GenApply,
     SetSkip(u32),
     SetLimiter(bool),
+    /// How the master sums what reaches it.
+    SetSumming(Summing),
     /// Make the song read-only, so `:w` to its own folder refuses, or let it be written again.
     ReadOnly(bool),
     SetScale(ScaleKind),
@@ -759,7 +762,7 @@ pub enum LineError {
     #[error(":group name takes 1 to {GROUP_NAME_CHARS} letters or digits, or nothing to clear it")]
     GroupName,
     #[error(
-        ":set takes skip=n, limiter=on or off, scale=dorian, on or off, root=d, or readonly or readwrite"
+        ":set takes skip=n, limiter=on or off, sum=plain or console, scale=dorian, on or off, root=d, or readonly or readwrite"
     )]
     Set,
     #[error(":scale takes fit, or nothing to choose from a list")]
@@ -1271,8 +1274,11 @@ pub struct Setting {
 /// `on` and `off`, for settings that turn something on.
 const ON_OFF: &[&str] = &["on", "off"];
 
+/// How the master can sum, for `:set sum`.
+const SUMS: &[&str] = &["plain", "console"];
+
 /// Every `:set` key, which the parser reads and completion finishes.
-pub const SETTINGS: [Setting; 4] = [
+pub const SETTINGS: [Setting; 5] = [
     Setting {
         key: "skip",
         meaning: "Steps the arrows jump in Insert",
@@ -1286,6 +1292,16 @@ pub const SETTINGS: [Setting; 4] = [
         parse: |value| match value {
             "on" => Some(Line::SetLimiter(true)),
             "off" => Some(Line::SetLimiter(false)),
+            _ => None,
+        },
+    },
+    Setting {
+        key: "sum",
+        meaning: "How the master sums: plain or console",
+        takes: Takes::Words(SUMS),
+        parse: |value| match value {
+            "plain" => Some(Line::SetSumming(Summing::Plain)),
+            "console" => Some(Line::SetSumming(Summing::Console)),
             _ => None,
         },
     },
@@ -1651,7 +1667,7 @@ pub(crate) const COMMANDS: [Command; 64] = [
     },
     Command {
         name: "set",
-        meaning: "Set skip, limiter, scale, root or readonly",
+        meaning: "Set skip, limiter, sum, scale, root or readonly",
         takes: Takes::Setting,
         parse: |argument| {
             if let Some(line) = SWITCHES.iter().find_map(|switch| switch.read(argument)) {
@@ -2160,6 +2176,9 @@ mod tests {
             ("set limiter=off", Ok(Line::SetLimiter(false))),
             ("set limiter=on", Ok(Line::SetLimiter(true))),
             ("set limiter=2", Err(LineError::Set)),
+            ("set sum=console", Ok(Line::SetSumming(Summing::Console))),
+            ("set sum=plain", Ok(Line::SetSumming(Summing::Plain))),
+            ("set sum=loud", Err(LineError::Set)),
             ("set other=1", Err(LineError::Set)),
             // Read-only is switched by name, as Vim's `readonly` is.
             ("set readonly", Ok(Line::ReadOnly(true))),

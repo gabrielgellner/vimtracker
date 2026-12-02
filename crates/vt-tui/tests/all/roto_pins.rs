@@ -140,7 +140,7 @@ const PINS: &[(&str, &str, Option<u64>)] = &[
     ("macros", "22481c0b344f6c54", None),
     ("output", "206258332816370c", None),
     ("output/group", "310c05455e575b00", None),
-    ("output/master", "14077a623b5d3e47", Some(0xc6747ad58c0eaa2f)),
+    ("output/master", "14077a623b5d3e47", Some(0xe63680517335a3fd)),
     ("output/return", "490e4451674a0c1a", None),
     ("play", "77663f6163017b2e", None),
     ("synthplay", "7a28735f7b2a4e31", None),

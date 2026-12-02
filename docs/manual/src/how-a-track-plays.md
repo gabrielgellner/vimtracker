@@ -835,7 +835,7 @@ sound track:  voice → Trim → Filter → slots 1 to 4 → Level, Pan ─┬�
                                                                  └─ Send B → return B
 group:        its tracks → Trim → slots 1 to 4 → Level, Pan → the master, and its own sends
 return:       its sends in → Trim → slots 1 to 4 → Level, Pan → the master
-master:       everything → Trim → slots 1 to 4 → Level → Limiter → what you hear
+master:       everything, summed by Sum → Trim → slots 1 to 4 → Level → Limiter → what you hear
 ```
 
 `Trim` is the gain at the input, so it sets how hard the filter's `Drive` and the slots
@@ -844,7 +844,9 @@ and `Pan`, so turning a track down turns down what it sends too. A track in a gr
 still sends from itself, so a snare can go to the reverb on its own while the kit is
 glued together in the group. An empty slot passes the sound on and costs nothing, and a
 bypassed one crossfades out over 5 ms and keeps running underneath, so a reverb's tail
-carries on.
+carries on. The master's `Sum` is how what reaches it is added up: plainly, or on `Console`
+through Airwindows' Console9, each track, group and return encoded after its `Level` and
+`Pan` and the sum decoded, so a sound alone is unchanged and only overlaps sum differently.
 
 ## The keys, by column
 

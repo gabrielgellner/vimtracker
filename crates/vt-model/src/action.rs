@@ -33,6 +33,7 @@ use crate::song::{
 };
 use crate::speed::Speed;
 use crate::step::{FxSlot, Gate, Mark, Note, Step};
+use crate::summing::Summing;
 
 mod bank;
 mod chains;
@@ -220,6 +221,8 @@ pub enum Action {
     },
     SetSkipSize(u32),
     SetLimiter(bool),
+    /// How the master sums what reaches it.
+    SetSumming(Summing),
     /// Name the project.
     SetSongName(String),
     /// Set the project's random seed.
@@ -897,6 +900,7 @@ pub fn edit(song: &Arc<Song>, action: &Action) -> Result<Arc<Song>, EditError> {
         | Action::RotateLoop { .. } => phrases::edit(&mut next, action)?,
         Action::SetSkipSize(_)
         | Action::SetLimiter(_)
+        | Action::SetSumming(_)
         | Action::SetSongName(_)
         | Action::SetSeed(_)
         | Action::SetLaunch(_)

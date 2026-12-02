@@ -773,12 +773,13 @@ const RETURN_OUTPUT: DeviceLayout = live(
         [s("level"), s("pan"), GAP, GAP, s("trim"), __, __, __],
     )],
 );
-/// The master's, with the song's limiter on the button under `Level`, as it comes after it.
+/// The master's, with the song's limiter on the button under `Level`, as it comes after it, and
+/// how it sums on the knob after `Trim`.
 const MASTER_OUTPUT: DeviceLayout = stored(
     "output/master",
     &[page(
         "Output",
-        [s("level"), GAP, GAP, GAP, s("trim"), __, __, __],
+        [s("level"), GAP, GAP, GAP, s("trim"), s("sum"), __, __],
         button(0, "limiter"),
     )],
 );

@@ -62,6 +62,7 @@ pub mod speed;
 pub mod step;
 pub mod steps;
 pub mod steptext;
+pub mod summing;
 pub mod tag;
 pub mod target;
 pub mod timeline;
