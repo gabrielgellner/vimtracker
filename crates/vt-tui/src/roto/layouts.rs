@@ -1312,6 +1312,77 @@ const GLUE: DeviceLayout = stored(
         [GAP, GAP, GAP, GAP, s("auto"), GAP, s("peakclip"), __],
     )],
 );
+/// The analog types' as Clean's, each with its own ratio, attack and release where they have one:
+/// the Diode's attack is Clean's knob in ms, and the Tube has no ratio or attack, only its
+/// recovery switch and time.
+const VCA: DeviceLayout = stored(
+    "fx/comp-vca",
+    &[page(
+        "VCA",
+        [
+            s("threshold"),
+            s("ratio"),
+            s("vcaattack"),
+            s("vcarelease"),
+            s("makeup"),
+            GAP,
+            s("mix"),
+            s("source"),
+        ],
+        button(4, "auto"),
+    )],
+);
+const FET: DeviceLayout = stored(
+    "fx/comp-fet",
+    &[page(
+        "FET",
+        [
+            s("threshold"),
+            s("fetratio"),
+            s("fetattack"),
+            s("fetrelease"),
+            s("makeup"),
+            GAP,
+            s("mix"),
+            s("source"),
+        ],
+        button(4, "auto"),
+    )],
+);
+const DIODE: DeviceLayout = stored(
+    "fx/comp-diode",
+    &[page(
+        "Diode",
+        [
+            s("threshold"),
+            s("dioderatio"),
+            s("attack"),
+            s("dioderelease"),
+            s("makeup"),
+            GAP,
+            s("mix"),
+            s("source"),
+        ],
+        button(4, "auto"),
+    )],
+);
+const TUBE: DeviceLayout = stored(
+    "fx/comp-tube",
+    &[page(
+        "Tube",
+        [
+            s("threshold"),
+            s("tuberecovery"),
+            s("tubetime"),
+            GAP,
+            s("makeup"),
+            GAP,
+            s("mix"),
+            s("source"),
+        ],
+        button(4, "auto"),
+    )],
+);
 const LIMIT: DeviceLayout = live(
     "fx/limit",
     &[knobs(
@@ -2471,6 +2542,10 @@ const BY_COMPRESSOR_TYPE: [&DeviceLayout; CompressorType::ALL.len()] = by_kind([
     (CompressorType::Clean as usize, &CLEAN),
     (CompressorType::Console as usize, &CONSOLE),
     (CompressorType::Glue as usize, &GLUE),
+    (CompressorType::Vca as usize, &VCA),
+    (CompressorType::Fet as usize, &FET),
+    (CompressorType::Diode as usize, &DIODE),
+    (CompressorType::Tube as usize, &TUBE),
 ]);
 
 /// Each effect's layouts, by [`EffectKind`], one for each value of its type where its settings

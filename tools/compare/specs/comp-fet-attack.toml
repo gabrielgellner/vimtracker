@@ -1,0 +1,77 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "burst"
+frequency = 1000.0
+rest = -40.0
+level = -10.0
+before = 0.5
+on = 0.5
+after = 2.0
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "FET"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x99
+1.comp.fetratio = "4:1"
+1.comp.fetrelease = 0x03
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp FET-76.vst3"
+buffer_size = 512
+
+[reference.parameters]
+mix = 100.0
+input_output_link = false
+ratio = "4"
+release = 4.0
+input_gain_db = -24.0
+output_gain_db = -24.0
+
+[report]
+kind = "timing"
+title = "FET compressor attack against Comp FET-76"
+about = """
+Comp's FET type against Comp FET-76 by a 1 kHz burst from -40 to -10 dBFS, 14 dB over a -24 dB threshold at 4:1, at each of the attack knob's seven numbers, ours at the place named by how long Comp FET-76 takes there. The release at 4.
+"""
+
+[[cases]]
+name = "attack-7"
+ours = { 1.comp.fetattack = 0x00 }
+reference = { attack = 7.0 }
+
+[[cases]]
+name = "attack-6"
+ours = { 1.comp.fetattack = 0x01 }
+reference = { attack = 6.0 }
+
+[[cases]]
+name = "attack-5"
+ours = { 1.comp.fetattack = 0x02 }
+reference = { attack = 5.0 }
+
+[[cases]]
+name = "attack-4"
+ours = { 1.comp.fetattack = 0x03 }
+reference = { attack = 4.0 }
+
+[[cases]]
+name = "attack-3"
+ours = { 1.comp.fetattack = 0x04 }
+reference = { attack = 3.0 }
+
+[[cases]]
+name = "attack-2"
+ours = { 1.comp.fetattack = 0x05 }
+reference = { attack = 2.0 }
+
+[[cases]]
+name = "attack-1"
+ours = { 1.comp.fetattack = 0x06 }
+reference = { attack = 1.0 }

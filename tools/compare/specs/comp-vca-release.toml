@@ -1,0 +1,101 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "burst"
+frequency = 1000.0
+rest = -40.0
+level = 0.0
+before = 0.5
+on = 0.5
+after = 3.0
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "VCA"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x80
+1.comp.ratio = 0x99
+1.comp.vcaattack = 0x56
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp VCA-65.vst3"
+buffer_size = 512
+
+[reference.parameters]
+auto_att_rel = false
+output_gain_db = 0.0
+mix = 100.0
+limit_level_db = 12.0
+threshold = -29.88
+compression = 0.75
+attack_time = 0.5
+
+[report]
+kind = "timing"
+title = "VCA compressor release against Comp VCA-65"
+about = """
+Comp's VCA type against Comp VCA-65 by a 1 kHz burst from -40 dBFS to 0 dBFS, half a second and 50 ms, at eight places on Comp VCA-65's release knob, ours at the rate fitted there: a straight line in dB, so 63% and 90% are as far apart as the dB between them.
+"""
+
+[[cases]]
+name = "release-0.0"
+ours = { 1.comp.vcarelease = 0x1F }
+reference = { release_time = 0.0 }
+
+[[cases]]
+name = "release-0.2"
+ours = { 1.comp.vcarelease = 0x39 }
+reference = { release_time = 0.2 }
+
+[[cases]]
+name = "release-0.4"
+ours = { 1.comp.vcarelease = 0x50 }
+reference = { release_time = 0.4 }
+
+[[cases]]
+name = "release-0.5"
+ours = { 1.comp.vcarelease = 0x5B }
+reference = { release_time = 0.5 }
+
+[[cases]]
+name = "release-0.6"
+ours = { 1.comp.vcarelease = 0x67 }
+reference = { release_time = 0.6 }
+
+[[cases]]
+name = "release-0.8"
+ours = { 1.comp.vcarelease = 0x88 }
+reference = { release_time = 0.8 }
+
+[[cases]]
+name = "release-0.9"
+ours = { 1.comp.vcarelease = 0xA6 }
+reference = { release_time = 0.9 }
+
+[[cases]]
+name = "release-1.0"
+ours = { 1.comp.vcarelease = 0xFA }
+reference = { release_time = 1.0 }
+
+[[cases]]
+name = "release-0.0-short"
+ours = { 1.comp.vcarelease = 0x1F }
+reference = { release_time = 0.0 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-0.5-short"
+ours = { 1.comp.vcarelease = 0x5B }
+reference = { release_time = 0.5 }
+input = { on = 0.05 }
+
+[[cases]]
+name = "release-0.9-short"
+ours = { 1.comp.vcarelease = 0xA6 }
+reference = { release_time = 0.9 }
+input = { on = 0.05 }

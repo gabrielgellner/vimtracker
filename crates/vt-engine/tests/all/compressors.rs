@@ -120,6 +120,140 @@ fn each_types_static_curve_is_the_one_it_draws() {
     }
 }
 
+/// An analog type at a threshold, with its own settings as they start.
+fn analog(kind: CompressorType, threshold: u8) -> Settings {
+    Settings {
+        kind,
+        threshold,
+        ..Settings::DEFAULT
+    }
+}
+
+#[test]
+fn each_analog_types_static_curve_is_near_the_one_it_draws() {
+    // The drawn curve is the reference's, where a sine settles; the detector hears a wave's peaks
+    // and lets go between them, so a held sine settles near it, within the ripple.
+    let settings = [
+        Settings {
+            ratio: 0x65,
+            ..analog(CompressorType::Vca, 0x80)
+        },
+        Settings {
+            ratio: 0xFF,
+            ..analog(CompressorType::Vca, 0x80)
+        },
+        analog(CompressorType::Fet, 0x99),
+        Settings {
+            fet_ratio: 3,
+            ..analog(CompressorType::Fet, 0x99)
+        },
+        Settings {
+            fet_ratio: 4,
+            ..analog(CompressorType::Fet, 0x99)
+        },
+        analog(CompressorType::Diode, 0x80),
+        Settings {
+            diode_ratio: 6,
+            ..analog(CompressorType::Diode, 0x80)
+        },
+        analog(CompressorType::Tube, 0x80),
+    ];
+    for settings in settings {
+        for level in [-40.0, -25.0, -18.0, -12.0, -6.0, 0.0] {
+            let got = settled_out(settings, level);
+            let drawn = curve_db(level, settings);
+            assert!(
+                (got - drawn).abs() < 0.75,
+                "{:?} {level}: {got} {drawn}",
+                settings.kind
+            );
+        }
+    }
+}
+
+#[test]
+fn the_vca_lets_go_in_a_straight_line_at_its_rate_as_comp_vca_65_does() {
+    // Comp VCA-65 at -30 dB and about 7.8:1, a 0 dBFS burst over -40 dBFS, its release knob at
+    // 0.5 and 0.9, which `comp-vca-release` measures letting go 63% in 26.2 and 134.5 ms and 90%
+    // in 38.3 and 194.5; its attack at 0.5, 63% in 0.9 ms (`comp-vca-attack`).
+    for (release, r63, r90) in [(0x5B, 26.2, 38.3), (0xA6, 134.5, 194.5)] {
+        let settings = Settings {
+            ratio: 0x99,
+            vca_release: release,
+            ..analog(CompressorType::Vca, 0x80)
+        };
+        let [_, _, let_go, gone] = burst_over(settings, 0.0, 0.5);
+        assert!(within(let_go, r63, 0.1), "{release:x}: {let_go} {r63}");
+        assert!(within(gone, r90, 0.1), "{release:x}: {gone} {r90}");
+    }
+}
+
+#[test]
+fn the_fet_and_diode_release_as_their_references_do_and_a_short_peak_goes_sooner() {
+    // Comp FET-76 at 4:1, its release on 4, after half a second at -10 dBFS over -40, 14 dB over
+    // its threshold, lets go 63% in 464 ms (`comp-fet-release`); Comp DIODE-609 at 4:1 on its
+    // 400 ms recovery, 20 dB over, in 428 ms (`comp-diode-release`).
+    let fet = analog(CompressorType::Fet, 0x99);
+    let diode = Settings {
+        diode_ratio: 5,
+        diode_release: 1,
+        ..analog(CompressorType::Diode, 0x80)
+    };
+    for (settings, r63) in [(fet, 464.0), (diode, 428.0)] {
+        let [.., let_go, _] = burst_over(settings, -10.0, 0.5);
+        assert!(
+            within(let_go, r63, 0.15),
+            "{:?}: {let_go} {r63}",
+            settings.kind
+        );
+    }
+    // The FET's and the diode's A1 let go of a 50 ms burst sooner than of half a second's.
+    let a1 = Settings {
+        diode_release: 4,
+        ..diode
+    };
+    for settings in [fet, a1] {
+        let short = burst_over(settings, -10.0, 0.05)[2];
+        let long = burst_over(settings, -10.0, 0.5)[2];
+        assert!(short < long * 0.8, "{:?}: {short} {long}", settings.kind);
+    }
+}
+
+/// A burst from -40 dBFS to `level` for `on` seconds and back, as the `comp-*-release` specs play
+/// them, with its times as `burst_times` reads them.
+fn burst_over(settings: Settings, level: f32, on: f32) -> [f32; 4] {
+    let (before, on, after) = (
+        RATE as usize / 2,
+        (on * RATE as f32) as usize,
+        RATE as usize * 3,
+    );
+    let signal: Vec<f32> = sine(-40.0, before, 0)
+        .chain(sine(level, on, before))
+        .chain(sine(-40.0, after, before + on))
+        .collect();
+    let out = through(settings, &signal);
+    let cycle = (RATE as f32 / TONE_HZ) as usize;
+    let gain = |at: usize| level_db(&out[at..at + cycle]) - level_db(&signal[at..at + cycle]);
+    let reach = |from: usize, to: usize, start: f32, end: f32, share: f32| {
+        let target = start + share * (end - start);
+        (from..to - cycle)
+            .find(|&at| (gain(at) - target) * (end - start).signum() >= 0.0)
+            .map_or(f32::NAN, |at| (at - from) as f32 / RATE as f32 * 1000.0)
+    };
+    let (resting, held, end) = (
+        gain(before - cycle),
+        gain(before + on - cycle),
+        signal.len() - cycle,
+    );
+    let half = cycle as f32 / 2.0 / RATE as f32 * 1000.0;
+    [
+        reach(before, before + on, resting, held, 0.63) + half,
+        reach(before, before + on, resting, held, 0.9) + half,
+        reach(before + on, end, held, gain(end), 0.63) + half,
+        reach(before + on, end, held, gain(end), 0.9) + half,
+    ]
+}
+
 #[test]
 fn the_console_curve_follows_bus_forces_within_half_a_db() {
     // Bus FORCE's comp path at -20 dB, its Force set where its top 10 dB has our ratio (2.7, 4.3
@@ -299,6 +433,22 @@ fn golden_compressor_types_stay_the_same() {
     golden(
         "comp-glue",
         &hits_through(glue(0x99, 1, 3, GLUE_AUTO_RELEASE)),
+    );
+    golden("comp-vca", &hits_through(analog(CompressorType::Vca, 0x99)));
+    golden("comp-fet", &hits_through(analog(CompressorType::Fet, 0x99)));
+    golden(
+        "comp-diode",
+        &hits_through(Settings {
+            diode_release: 4,
+            ..analog(CompressorType::Diode, 0x99)
+        }),
+    );
+    golden(
+        "comp-tube",
+        &hits_through(Settings {
+            tube_recovery: 1,
+            ..analog(CompressorType::Tube, 0x99)
+        }),
     );
 }
 

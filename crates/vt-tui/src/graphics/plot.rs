@@ -1255,11 +1255,7 @@ mod tests {
     #[test]
     fn every_compressor_type_is_drawn_by_its_own_curve() {
         use vt_model::insert::CompressorType;
-        for kind in [
-            CompressorType::Clean,
-            CompressorType::Console,
-            CompressorType::Glue,
-        ] {
+        for kind in CompressorType::ALL {
             let settings = Compressor {
                 kind,
                 threshold: 0x60,

@@ -1,0 +1,55 @@
+# Written by comp_types_specs.py; change it there.
+
+rate = 48000
+
+[input]
+signal = "steps"
+frequency = 100.0
+from = -36.0
+to = 0.0
+step = 6.0
+hold = 0.5
+
+[ours]
+effects = ["comp"]
+
+[ours.settings]
+1.comp.type = "FET"
+1.comp.mix = 0xFF
+1.comp.auto = "Off"
+1.comp.threshold = 0x99
+1.comp.fetratio = "4:1"
+1.comp.fetattack = 0x03
+1.comp.fetrelease = 0x03
+
+[reference]
+plugin = "/Library/Audio/Plug-Ins/VST3/Comp FET-76.vst3"
+buffer_size = 512
+
+[reference.parameters]
+mix = 100.0
+input_output_link = false
+ratio = "4"
+attack = 4.0
+release = 4.0
+input_gain_db = -24.0
+output_gain_db = -24.0
+
+[report]
+kind = "distortion"
+title = "FET compressor harmonics against Comp FET-76"
+about = """
+Comp's FET type against Comp FET-76 by the harmonics on a sine stepped from -36 to 0 dBFS, 6 dB a step, at 50 Hz, 100 Hz and 1 kHz, at a -24 dB threshold and 4:1, both knobs at 4. Under its threshold Comp FET-76 adds nothing; turning down, its full-wave detector's ripple puts odd harmonics on the bass.
+"""
+
+[[cases]]
+name = "50Hz"
+input = { frequency = 50.0 }
+
+[[cases]]
+name = "100Hz"
+input = { frequency = 100.0 }
+
+[[cases]]
+name = "1kHz"
+input = { frequency = 1000.0 }

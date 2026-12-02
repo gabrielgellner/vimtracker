@@ -332,12 +332,32 @@ with `K`, and an `Auto` release that lets go of a short peak quickly and a long 
 slowly. `Glue`'s knee is softer the lower its ratio, its release names are the SSL's
 rather than the times they take, and it settles lower the slower its attack is.
 
+Four more are classic hardware, each fitted to an Arturia model of it:
+
+- `VCA` is a dbx 165A. It hears the sound's power rather than its peaks, bends into its
+  ratio over a very soft knee 31 dB wide, and its attack and release are rates, in dB a
+  millisecond and dB a second, so it lets go in a straight line. Quick and even on bass
+  and drums; set fast, it puts a little grit on low notes.
+- `FET` is a UREI 1176. Its ratio buttons are 4, 8, 12 and 20 to 1, and `All`, every
+  button in, the 1176's crushed, aggressive sound. Its attack and release are its
+  knobs' numbers named by how long each takes, and it lets go of a short peak sooner
+  than a long squeeze. Hard and steep: steeper than its buttons say.
+- `Diode` is a Neve 33609. It grabs a couple of dB as soon as a sound crosses the
+  threshold, then follows its ratio, from 1.1 to 6 to 1. Its attack is soft, and its
+  `Recovery` has four set times and `A1` and `A2`, which let go of a short peak fast and
+  a long one slowly. On bass its gain follows the wave and adds a warm 2nd harmonic.
+- `Tube` is a Gates Sta-Level. It has no ratio and no attack: its ratio grows the
+  harder it's pushed, and its `Recovery` is `Single`, slow and smooth, or `Double` and
+  `Triple`, which let go sooner. Its `Release` names how long `Single` takes. Pushed hard,
+  its transformer saturates loud bass.
+
 | Setting | Does |
 |---|---|
-| `Type` | `Clean`, `Console` or `Glue` |
+| `Type` | `Clean`, `Console`, `Glue`, `VCA`, `FET`, `Diode` or `Tube` |
 | `Threshold` | Where it starts turning down, from -60 dB to 0 dB |
-| `Ratio` | How much: 2, 4 or 10 to 1, on `Clean` 1:1 to a limiter |
-| `Attack`, `Release` | How fast it turns down and lets go |
+| `Ratio` | How much; `Clean`'s and `VCA`'s from 1:1 to a limiter |
+| `Attack`, `Release` | How fast it turns down and lets go; `VCA`'s are rates |
+| `Recovery` | `Diode` and `Tube` only: their release switches |
 | `Source` | `Self`, a track by its number, `A`, `B`, or `G1` to `G4` |
 | `Auto` | Switched on, it comes out as loud as it went in |
 | `Mix` | Below `FF`, the dry sound blends in, for parallel compression |
