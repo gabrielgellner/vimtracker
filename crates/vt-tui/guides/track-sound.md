@@ -127,7 +127,7 @@ doesn't stop in:
 |---|---|---|
 | Group | `Trim` `Level` `Pan`; `Send A` `Send B` | Tracks, those in it |
 | Return | `Trim` `Level` `Pan` | Sends in, with each send |
-| Master | `Trim` `Level`; `Limiter` | |
+| Master | `Trim` `Level`; `Limiter` `Sum` | |
 
 Both lists follow the song as it changes, three down each column, and past 12 the
 last says how many more there are. A group's and a return's meter reads after `Trim`,
@@ -608,7 +608,7 @@ limiter.
 
 They make no sound of their own, so they have no machine or filter, and their Sound
 page is an Output with just `Trim`, `Level` and `Pan`, and the master's only `Trim`,
-`Level` and `Limiter`. `Trim` is at the input, before the slots, so it sets how hard
+`Level`, `Limiter` and `Sum`. `Trim` is at the input, before the slots, so it sets how hard
 what's sent, or the whole mix, hits them, and `Level` after them sets what goes on.
 Under a return's Output, Sends in lists every track and group sending to it, with its
 `Send A` or `Send B` and its bar, which saves finding them strip by strip on the mixer.
@@ -616,7 +616,20 @@ Under a return's Output, Sends in lists every track and group sending to it, wit
 The master's `Limiter` is the song's limiter, after its `Level`, so the master reads
 `Trim`, its slots, `Level`, then the limiter. It's a toggle: `K` or `i`
 switch it, `=` puts it on, `-` takes it off and `x` puts it back on, each one `u`, as
-`:set limiter` does. See the meter's guide for what it does. The rest works as on any
+`:set limiter` does. See the meter's guide for what it does.
+
+The master's `Sum` is how everything reaching it is added up, before its `Trim`: `Plain`,
+as a new song does, or `Console`, after Airwindows' Console9. On `Console` each track,
+group and return, and the input you monitor, is bent a little as it reaches the master,
+after its `Level` and `Pan`, and the sum is bent back by the opposite curve. A sound
+alone comes out exactly as it went in; where sounds play together their peaks add up a
+little louder than plainly, more the harder they hit, and the mix sits differently,
+which is what a console's summing is for. It's subtle: on the tutorial songs the
+difference is 38 to 48 dB under the mix. A group adds its own tracks up plainly and
+reaches the master as one sound, as a return does, and what a track sends is plain too,
+so only the master's sum changes. Pick it with `K` or `i`, step it with `=` and `-`,
+or type `:set sum=console` and `:set sum=plain`; it's the song's, saved with it, and
+switches at once. Stems render plain, as Console is how sounds meet. The rest works as on any
 track: 4 slots on the FX page, the Mod page, a strip on the mixer, and phrases. To give
 one a phrase, type a chain number in its column on the Song view. A note on one plays
 nothing, but it does start the track's envelopes. Steps on a return only reach that

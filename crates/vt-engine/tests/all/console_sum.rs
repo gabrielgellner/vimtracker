@@ -183,3 +183,47 @@ fn report() {
         }
     }
 }
+
+/// The listening set's renders (decision 522): with `VT_CONSOLE_LISTEN` set to a folder, each song
+/// named in `VT_CONSOLE_SONGS` (comma separated) played for 10 s, summed plainly and through
+/// Console, as written and pushed, every track's, group's and return's `Level` 6 dB higher, as raw
+/// `f32` stereo.
+#[test]
+#[ignore = "renders for listening, run by hand"]
+fn listening() {
+    let Some(folder) = std::env::var_os("VT_CONSOLE_LISTEN").map(PathBuf::from) else {
+        return;
+    };
+    let names = std::env::var("VT_CONSOLE_SONGS").unwrap_or_default();
+    for name in names.split(',').filter(|name| !name.is_empty()) {
+        for pushed in [false, true] {
+            let mut song = load_song(&songs_folder().join(name)).unwrap();
+            // Off, so a pushed mix isn't clipped: the set turns both down together instead.
+            song.limiter = false;
+            if pushed {
+                let master = song.fixed_track(vt_model::song::TrackKind::Master);
+                for (at, track) in song.tracks.iter_mut().enumerate() {
+                    if Some(at) != master {
+                        track.level = track
+                            .level
+                            .saturating_add(24)
+                            .min(vt_model::constants::MAX_LEVEL);
+                    }
+                }
+            }
+            for summing in Summing::ALL {
+                let mut song = song.clone();
+                song.summing = summing;
+                let version = Arc::new(Published::new(Arc::new(song), Arc::default()));
+                let out = render_frames(version, RATE, RATE as usize * 10);
+                let bytes: Vec<u8> = out.iter().flat_map(|s| s.to_le_bytes()).collect();
+                let which = format!(
+                    "{name}-{}-{}.f32",
+                    if pushed { "pushed" } else { "written" },
+                    summing.name().to_lowercase()
+                );
+                std::fs::write(folder.join(which), bytes).unwrap();
+            }
+        }
+    }
+}

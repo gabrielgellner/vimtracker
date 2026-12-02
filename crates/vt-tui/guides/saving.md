@@ -209,8 +209,8 @@ gets a number, as `dusty-breakdown-2.wav`, so an earlier render isn't written ov
 `:render out --stems` writes `01-BD.wav`, `02.wav` and so on, one for each track
 that would be heard, and `G1.wav` for a group, with all its tracks through its
 slots, in place of a file for each of them. Each keeps its own delay and reverb,
-with the limiter off, so together they add up to the loop, and they all end
-together. `--split` writes each track in a group on its own instead, still
+with the limiter off and the master's `Sum` plain, so together they add up to the
+loop summed plainly, and they all end together. `--split` writes each track in a group on its own instead, still
 through its group's slots.
 
 The file starts with every track at its start, and is as long as the `:reset`

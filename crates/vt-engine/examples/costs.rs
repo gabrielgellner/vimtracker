@@ -8,7 +8,8 @@
 //! `just costs save folder large` the large song an edit is timed on. `just costs blocks`
 //! times the slowest block of the effects that do their work a part at a time, against a block's
 //! budget at 192 kHz. `just costs edits` times one edit of a large song on the edit thread, and the
-//! engine taking its version (#871).
+//! engine taking its version (#871). `just costs sum` times summing the master through Console
+//! against a plain sum (decision 522).
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -29,6 +30,7 @@ use vt_model::samples::SamplePool;
 use vt_model::settings::SettingId;
 use vt_model::song::{Chain, ChainEntry, FilterType, Machine, Phrase, Song, SynthVoice, Track};
 use vt_model::step::Note;
+use vt_model::summing::Summing;
 
 const RATE: u32 = 48_000;
 const BLOCK: usize = 512;
@@ -583,6 +585,29 @@ fn worst(pool: &Arc<SamplePool>) {
     );
 }
 
+/// What summing the master through Console costs (decision 522): sixteen samplers, then the worst
+/// case, each summed plainly and through Console.
+fn summing(pool: &Arc<SamplePool>) {
+    println!();
+    let mut samplers = Song::new(16);
+    samplers.limiter = false;
+    for index in 0..16 {
+        set_up(&mut samplers, index, Machine::Sampler, true);
+    }
+    for (name, song) in [("16 samplers", samplers), ("The worst case", worst_song())] {
+        let plain = cost(&song, pool);
+        let mut console = song;
+        console.summing = Summing::Console;
+        let console = cost(&console, pool);
+        println!(
+            "{name}, summed plainly: {plain:.0} ns a frame; through Console: {console:.0} ns a \
+             frame, {:+.0} ns, {:+.2}% of a core",
+            console - plain,
+            (console - plain) / ONE_PERCENT_NS
+        );
+    }
+}
+
 /// The slowest block of a song at a rate, in microseconds, each block at its fastest over the runs,
 /// and its average in nanoseconds a frame.
 fn slowest_block(song: &Song, pool: &Arc<SamplePool>, rate: u32, block: usize) -> (f64, f64) {
@@ -826,6 +851,9 @@ fn main() {
     }
     if wanted("worst") {
         worst(&pool);
+    }
+    if wanted("sum") {
+        summing(&pool);
     }
     if wanted("blocks") {
         blocks(&pool);
