@@ -148,7 +148,10 @@ next is due, as it does at a tempo slower than the loop's. Its fills are still
 being compared by ear, so `Gap` stays the default until they're rated. Each
 sound starts 5 ms before its onset, fading in over the first half of that, so
 its attack plays whole and as loud as recorded, and ends with a 4 ms fade before
-the next sound's 5 ms, so it never plays into the next hit.
+the next sound's 5 ms, so it never plays into the next hit. A sound starts at
+each slice, marker and sound `Sens` finds, except a sound found off the grid
+inside one still as loud, such as a snare's second burst: that plays on as part
+of the sound before, so the snare isn't cut in two and heard twice.
 
 | Fill | Plays in the gap |
 |---|---|

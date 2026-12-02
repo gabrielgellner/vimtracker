@@ -706,6 +706,22 @@ regression set beside them: Jazz Break, Wingman and Reptile at 0.8x and Wingman 
 (read from `beats-live`'s renders) and after, each with a marker on every sound and at main hits
 only, and Live's Beats at Loop Off, on the same page.
 
+#### After decision 526
+
+```sh
+uv run beats_markers_compare.py         # 4 cases of 4 takes, about 8 minutes to rate
+uv run beats_live_measure.py --ours ~/Music/vimtracker/listening/beats-markers/renders/after
+```
+
+Decision 526 stops `Beats` cutting a sound in two at an onset found inside it, off the grid, where
+nothing rises (Wingman's snare, cut 63 ms in at `Sens` 50, played its second half late after a
+gap). `beats_markers_compare.py` renders ours after it into
+`~/Music/vimtracker/listening/beats-markers/renders/after/` and writes a blind regression set:
+Jazz Break and Wingman at 0.8x, Wingman at 0.6x and Reptile at 0.8x, ours with a marker on every
+sound before (read from `beats-fixed`'s renders) and after, ours at main hits only after decision
+525, and Live's Beats at Loop Off. The example's `sounds.json` now lists `beats`, the sounds
+`Beats` cuts at, beside `onsets`, and `beats_live_measure.py` measures `next` against those.
+
 ## Performance takes
 
 A knob swept on its own never meets the others, and a riff played with the knobs moving does

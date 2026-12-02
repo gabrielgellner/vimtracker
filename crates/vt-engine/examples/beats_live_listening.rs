@@ -4,8 +4,8 @@
 //! its `Sens` lowered to the one given so only the strongest onsets count, both as cuts and as
 //! markers; and by the `Spectral` warp, with `g W`'s markers, for comparison. Each is played by
 //! the engine as a song plays it, on one track, at 48 kHz, as 32-bit float WAVs in a folder of its
-//! own per loop, with `sounds.json` beside them: the frames of the sounds each cuts at and where
-//! its markers are.
+//! own per loop, with `sounds.json` beside them: the frames of the sounds its `Sens` finds, the
+//! ones `Beats` cuts at (decision 526) and where its markers are.
 //!
 //! `cargo run --release -p vt-engine --example beats_live_listening -- <folder> <main sens> <name>=<file>@<bpm> ...`,
 //! where a file can be `live:Samples/...` in Ableton Live's Core Library and lasts a whole number
@@ -19,6 +19,7 @@ use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
 use vt_model::bank::{BankEntry, ContentHash, Fill, Warp};
 use vt_model::onsets::DEFAULT_SENS;
+use vt_model::playable::beat_onsets;
 use vt_model::sample::decode_sample;
 use vt_model::samples::SamplePool;
 use vt_model::settings::{PlayMode, SettingId};
@@ -80,15 +81,17 @@ fn listen(path: &Path, into: &Path, bpm: f64, main_sens: u8) {
             .edit
             .points
             .warps_from_sounds(&onsets, file_frames, steps, |_| 0);
+        entry.edit.play.warp = Warp::Beats;
+        let cuts = beat_onsets(&entry, &analysis);
         println!(
             "{}: Sens {sens}, {steps} steps, {made} markers over {} sounds",
             path.display(),
             onsets.len()
         );
-        (entry, onsets)
+        (entry, onsets, cuts)
     };
-    let (every, every_onsets) = cut(DEFAULT_SENS);
-    let (main, main_onsets) = cut(main_sens);
+    let (every, every_onsets, every_cuts) = cut(DEFAULT_SENS);
+    let (main, main_onsets, main_cuts) = cut(main_sens);
     let markers = |entry: &BankEntry| {
         entry
             .edit
@@ -110,12 +113,14 @@ fn listen(path: &Path, into: &Path, bpm: f64, main_sens: u8) {
         into.join("sounds.json"),
         format!(
             "{{\"rate\": {}, \"frames\": {file_frames}, \"steps\": {steps}, \
-             \"every\": {{\"sens\": {DEFAULT_SENS}, \"onsets\": [{}], \"markers\": [{}]}}, \
-             \"main\": {{\"sens\": {main_sens}, \"onsets\": [{}], \"markers\": [{}]}}}}\n",
+             \"every\": {{\"sens\": {DEFAULT_SENS}, \"onsets\": [{}], \"beats\": [{}], \"markers\": [{}]}}, \
+             \"main\": {{\"sens\": {main_sens}, \"onsets\": [{}], \"beats\": [{}], \"markers\": [{}]}}}}\n",
             decoded.rate,
             list(&every_onsets),
+            list(&every_cuts),
             markers(&every),
             list(&main_onsets),
+            list(&main_cuts),
             markers(&main),
         ),
     )

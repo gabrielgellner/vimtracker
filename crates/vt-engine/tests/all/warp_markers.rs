@@ -10,6 +10,7 @@ use vt_engine::engine::Engine;
 use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
 use vt_model::bank::{BankEntry, ContentHash, Fill, Warp};
+use vt_model::onsets::Onset;
 use vt_model::sample::{Decoded, SampleData};
 use vt_model::samples::SamplePool;
 use vt_model::settings::{PlayMode, SettingId};
@@ -569,5 +570,75 @@ fn a_fill_changes_nothing_where_each_sound_lasts_to_the_next() {
                 .all(|(a, b)| a.to_bits() == b.to_bits()),
             "{fill:?}"
         );
+    }
+}
+
+/// A snare on steps 0, 4, 8 and 12 of a second, each a noise held at 0.4 for 2600 frames then
+/// gone, with an onset found half a step into each, 1500 frames, off the grid: inside the sound,
+/// a change of its colour, where nothing rises; or, `burst`, a second hit at 0.9 there. Played
+/// under `Beats` at 120 BPM, half its speed, with a marker on each hit after the first, as `g W`
+/// puts them (#1207).
+fn snare(burst: bool) -> Vec<f32> {
+    let mut seed = 11_u64;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 40) as f32 / (1 << 24) as f32 * 2.0 - 1.0
+    };
+    let mut frames = vec![[0.0_f32; 2]; LENGTH];
+    for hit in [0, 4, 8, 12] {
+        for into in 0..2600 {
+            let level = if burst && into >= 1500 { 0.9 } else { 0.4 };
+            let value = noise() * level;
+            frames[hit * STEP + into] = [value, value];
+        }
+    }
+    let decoded = Decoded {
+        samples: frames.iter().flatten().copied().collect(),
+        channels: 2,
+        rate: RATE,
+    };
+    let mut analysis = Analysis::of(hash(9), &decoded);
+    // Strong enough that the entry's `Sens` keeps them all.
+    analysis.onsets = [0, 4, 8, 12]
+        .into_iter()
+        .flat_map(|hit| [hit * STEP, hit * STEP + 1500])
+        .map(|frame| Onset {
+            frame: frame as u64,
+            strength: 1.0,
+        })
+        .collect();
+    let mut pool = SamplePool::default();
+    pool.insert_analysis(Arc::new(analysis));
+    pool.insert("snare", SampleData { frames });
+    let mut song = song("hits", Warp::Beats, 120_000, &[]);
+    let mut entry = BankEntry::of_file("snare", hash(9));
+    entry.edit.play.warp = Warp::Beats;
+    entry.edit.hints.set_length_steps(Some(STEPS));
+    for hit in [4, 8, 12] {
+        let marker = WarpMarker::new((hit * STEP) as u64, hit as u64 * STEP_TICKS);
+        let put = entry.edit.points.put_warp(marker, LENGTH as u64, STEPS);
+        assert!(put.is_some());
+    }
+    song.bank.set(1, Some(entry));
+    run(&mut engine(song, Arc::new(pool)), LENGTH * 2)
+}
+
+#[test]
+fn beats_plays_a_sound_whole_through_an_onset_inside_it_and_cuts_at_a_second_hit() {
+    let held = snare(false);
+    let burst = snare(true);
+    for hit in [4, 8, 12] {
+        let due = hit * OUT_STEP;
+        // Inside the sound it plays on at its own speed, with no gap and no second attack: its
+        // 2600 frames of noise, each 5 ms of it at the noise's level, then nothing.
+        for window in held[due + 100..due + 2500].chunks(240) {
+            assert!(rms(window) > 0.15, "step {hit}: {}", rms(window));
+        }
+        assert!(peak(&held[due + 2700..due + 5700]) < 1e-6, "step {hit}");
+        // A second hit still starts a sound, on its place between the steps: silent before its
+        // pre-roll, heard as the clock reaches it, half a step on, 3000 frames.
+        assert!(rms(&burst[due + 1500..due + 2700]) < 1e-6, "step {hit}");
+        let heard = rises_at(&burst, due + 2700, 0.6).expect("the second hit is heard");
+        assert!(heard.abs_diff(due + 3000) < 30, "step {hit}: {heard}");
     }
 }

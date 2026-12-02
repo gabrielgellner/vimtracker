@@ -232,6 +232,31 @@ fn attack(samples: &[f32], channels: usize, hop: usize) -> u64 {
         .unwrap_or(start) as u64
 }
 
+/// How far an onset's attack must rise over what's sounding, by [`rise_db`], for `Beats` to cut
+/// at it where it falls off the grid: the hits measured rise 7.8 to 25 dB, and the onsets found
+/// inside a still-sounding sound -1.4 to 1.3 dB.
+pub const ATTACK_RISE_DB: f32 = 3.0;
+
+/// How long after an onset its attack is looked for, and how long before it what was already
+/// sounding, for [`rise_db`].
+const RISE_SECONDS: f64 = 0.005;
+const SOUNDING_SECONDS: f64 = 0.02;
+
+/// How far a sound's first 5 ms rise over the loudest of the 20 ms before it, in dB, as the
+/// analysis's peaks read them: a hit's attack rises 6 dB or more over what's sounding, where an
+/// onset found inside a sound that's still as loud, a change of its colour, doesn't rise at all.
+/// The stretch before ends at the finest bucket's edge at or before the onset, so it never holds
+/// the attack; one with nothing before it, at the file's start, rises from silence.
+pub fn rise_db(pyramid: &Pyramid, frame: u64, rate: u32) -> f32 {
+    let frames = |seconds: f64| (seconds * f64::from(rate)).round() as u64;
+    let size = Pyramid::bucket_frames(0);
+    let edge = frame / size * size;
+    let before = pyramid.peak(edge.saturating_sub(frames(SOUNDING_SECONDS))..edge);
+    let after = pyramid.peak(frame..frame + frames(RISE_SECONDS).max(1));
+    let floor = 10_f32.powf(SILENCE_DB / 20.0);
+    20.0 * (after.max(floor) / before.max(floor)).log10()
+}
+
 /// The onsets at least as strong as a `Sens` keeps, as frames.
 pub(crate) fn kept(onsets: &[Onset], sens: u8) -> impl Iterator<Item = u64> + '_ {
     let threshold = sens_threshold(sens);
@@ -412,6 +437,31 @@ mod tests {
             [5000, 11_776, 19_968]
         );
         assert!(after_silence(&pyramid, 7000..11_000, quiet, gap).is_empty());
+    }
+
+    #[test]
+    fn a_hit_rises_over_what_was_sounding_and_a_change_inside_a_sound_doesnt() {
+        // A quiet hum, a hit out of it at 10 000, held at its level, a louder hit at 30 000.
+        let mut samples = vec![0.0_f32; 48_000];
+        for (frame, sample) in samples.iter_mut().enumerate() {
+            let level = match frame {
+                ..10_000 => 0.05,
+                10_000..30_000 => 0.4,
+                _ => 0.9,
+            };
+            *sample = if frame % 2 == 0 { level } else { -level };
+        }
+        let pyramid = Pyramid::build(&samples, 1);
+        let rise = |frame| rise_db(&pyramid, frame, 48_000);
+        assert!((rise(10_000) - 18.1).abs() < 0.1, "{}", rise(10_000));
+        assert!((rise(30_000) - 7.0).abs() < 0.1, "{}", rise(30_000));
+        // Inside the held sound, anywhere in a bucket, nothing rises.
+        for frame in [13_000, 13_100, 20_480, 25_555] {
+            assert!(rise(frame).abs() < 1e-3, "{frame}: {}", rise(frame));
+        }
+        // The file's first frame rises from silence.
+        assert!(rise(0) > 30.0);
+        assert!(rise(100) > 30.0);
     }
 
     #[test]
