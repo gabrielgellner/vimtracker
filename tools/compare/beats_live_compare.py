@@ -156,19 +156,21 @@ def build(out: Path, show: bool) -> None:
     print(f"wrote {len(cases)} cases to {out}")
 
 
-def write_html(out: Path, cases: list[Case]) -> None:
+def write_html(out: Path, cases: list[Case], takes: dict | None = None,
+               heading: str = "Beats against Live's Beats, blind", title: str = "Beats against Live") -> None:
+    takes = takes or TAKES
     data = [
         {"id": c.id, "folder": c.folder, "title": c.title, "source": SOURCES[c.source][0],
          "group": "moderate" if c.speed >= 0.8 else "extreme", "kind": "speed", "letters": sorted(c.letters)}
         for c in cases
     ]
-    key = {c.id: {letter: TAKES[k] for letter, k in c.letters.items()} for c in cases}
+    key = {c.id: {letter: takes[k] for letter, k in c.letters.items()} for c in cases}
     hidden = base64.b64encode(json.dumps(key).encode()).decode()
     set_id = hashlib.sha256(json.dumps([data, key], sort_keys=True).encode()).hexdigest()[:12]
     page = (HERE / "stretch_blind.html").read_text()
     page = page.replace("__CASES__", json.dumps(data)).replace("__KEY__", hidden).replace("__SET__", set_id)
-    page = page.replace("__HEADING__", "Beats against Live's Beats, blind")
-    page = page.replace("<title>Stretch blind test</title>", "<title>Beats against Live</title>")
+    page = page.replace("__HEADING__", heading)
+    page = page.replace("<title>Stretch blind test</title>", f"<title>{title}</title>")
     (out / "blind.html").write_text(page)
 
 

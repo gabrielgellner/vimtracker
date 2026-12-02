@@ -145,11 +145,14 @@ for twice the work, so half as many voices stretch it at once.
 
 At `Beats`, `Fill` follows `Warp`: what plays where a sound ends before the
 next is due, as it does at a tempo slower than the loop's. Its fills are still
-being compared by ear, so `Gap` stays the default until they're rated.
+being compared by ear, so `Gap` stays the default until they're rated. Each
+sound starts 5 ms before its onset, fading in over the first half of that, so
+its attack plays whole and as loud as recorded, and ends with a 4 ms fade before
+the next sound's 5 ms, so it never plays into the next hit.
 
 | Fill | Plays in the gap |
 |---|---|
-| `Gap` | Nothing: the sound fades over a declick, as before |
+| `Gap` | Nothing: the sound fades out over 4 ms |
 | `Bounce` | Its last 50 ms back and forth, dying away to the next |
 | `Tail` | Its second half stretched, so it ends as the next starts |
 

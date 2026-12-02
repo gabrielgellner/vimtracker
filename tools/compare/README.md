@@ -685,6 +685,27 @@ added at its end so its tempo is the file's, as Live's guess for a file with sil
 can be far off (89.9 BPM for Jazz Break 125); the stretch is the same either way, as the set's
 tempo follows the clip's.
 
+The measurement also gives `next`, how far before the next onset the take cuts at each slice
+stops playing its source (negative where it plays into the next attack), and counts a slice as
+read between frames unless the render is the source's own frames there, scaled (`exact`; the
+sub-frame offset `frac` alone was noisy by a tenth or two of a frame; Live's takes, played through
+Simpler and recorded, are never its exact frames, so for them `hf` says it). `--ours` measures our
+renders from another folder, such as a later build's.
+
+#### After decision 525
+
+```sh
+uv run beats_live_measure.py --ours ~/Music/vimtracker/listening/beats-fixed/renders/after
+uv run beats_fixed_compare.py           # 4 cases of 5 takes, about 10 minutes to rate
+```
+
+Decision 525 starts each slice 5 ms before its onset, reads it on whole frames and ends it before
+the next one's pre-roll. `beats_fixed_compare.py` renders ours after it with the same example and
+markers into `~/Music/vimtracker/listening/beats-fixed/renders/after/`, and writes a blind
+regression set beside them: Jazz Break, Wingman and Reptile at 0.8x and Wingman at 0.6x, ours before
+(read from `beats-live`'s renders) and after, each with a marker on every sound and at main hits
+only, and Live's Beats at Loop Off, on the same page.
+
 ## Performance takes
 
 A knob swept on its own never meets the others, and a riff played with the knobs moving does

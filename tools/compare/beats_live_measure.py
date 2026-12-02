@@ -2,6 +2,7 @@
 
     uv run beats_live_measure.py                  # reads ~/Music/vimtracker/listening/beats-live
     uv run beats_live_measure.py --rows --json measured.json
+    uv run beats_live_measure.py --ours ~/Music/vimtracker/listening/beats-fixed/renders/after
 
 Beats plays each slice of a loop at its own speed, so inside a slice the render is the source moved
 by a fixed number of frames. For every millisecond of a render this finds that offset by matching
@@ -20,9 +21,13 @@ slice:
 - `fade`: from where the render last plays the source at full level to where it's silent, in ms,
   and `cut`, the source's level where the fade starts, in dB under the loop's peak: how loud
   what's cut off is;
-- `frac`: the offset to a tenth of a frame, 5 to 35 ms into the slice, and `hf`, the render's level
-  above 8 kHz against the source's there, in dB: a slice read between frames is
-  interpolated, which dulls it.
+- `next`: from the last frame of the source the slice plays above silence to the next onset the
+  take cuts at (the main hits' for `gap-main`), in ms, negative where it plays into the next
+  attack;
+- `frac`: the offset to a tenth of a frame, 5 to 35 ms into the slice, `exact`, whether it's the
+  source's own frames there, scaled, to 1e-4 of its peak, and `hf`, the render's level above 8 kHz
+  against the source's there, in dB: a slice read between frames is interpolated, which dulls it.
+  The summary counts the slices that aren't exact as read between frames.
 
 It prints a summary per render (`--rows` every slice too) and writes everything with `--json`.
 """
@@ -103,9 +108,10 @@ def runs_of(found: np.ndarray, quality: np.ndarray) -> list[tuple[int, int, int]
     return runs
 
 
-def slices(render: np.ndarray, source: np.ndarray, speed: float, onsets: list[int], place) -> list[dict]:
+def slices(render: np.ndarray, source: np.ndarray, speed: float, onsets: list[int], place, cuts: list[int] | None = None) -> list[dict]:
     """Each slice of a render: where it starts, what it plays, where that lands and how it ends.
-    `place(frame)` is where the render should put a source frame, or None."""
+    `place(frame)` is where the render should put a source frame, or None, and `cuts` the onsets
+    the take starts its slices at, for `next` (all of them if not given)."""
     found, quality = offsets(render, source, speed)
     runs = runs_of(found, quality)
     # The render's level against the source's, the median over every window that matches, as
@@ -146,6 +152,8 @@ def slices(render: np.ndarray, source: np.ndarray, speed: float, onsets: list[in
         landed = start + (sound - (start + offset))
         expected = place(sound)
         head = render[landed : landed + ATTACK]
+        heard = silent + offset - 1
+        following = next((f for f in (cuts or onsets) if f > sound + 96), None)
         attack = 20 * np.log10(np.sqrt((head**2).mean()) / (np.sqrt((source[sound : sound + ATTACK] ** 2).mean()) + 1e-12) + 1e-12)
         row = {
             "from": start + offset,
@@ -156,6 +164,7 @@ def slices(render: np.ndarray, source: np.ndarray, speed: float, onsets: list[in
             "map": ms(landed - expected) if expected is not None else None,
             "fade": ms(silent - full),
             "cut": float(cut),
+            "next": ms(following - heard) if following is not None else None,
             "length": ms(silent - start),
         }
         row.update(fraction(render, source, render_hf, source_hf, start, offset, silent))
@@ -168,13 +177,20 @@ def fraction(render, source, render_hf, source_hf, start, offset, end) -> dict:
     5 to 35 ms in, or nothing for a slice shorter than that."""
     a, n, up = start + 240, 1440, 10
     if a + n > end or a + offset - 20 < 0 or a + offset + n + 20 > len(source):
-        return {"frac": None, "hf": None}
+        return {"frac": None, "hf": None, "exact": None}
     r = render[a : a + n]
     s = source[a + offset - 20 : a + offset + n + 20]
     corr = signal.correlate(signal.resample_poly(s, up, 1), signal.resample_poly(r, up, 1), mode="valid")
     frac = int(np.argmax(corr)) / up - 20
     level = np.sqrt((render_hf[a : a + n] ** 2).mean()) / (np.sqrt((source_hf[a + offset : a + offset + n] ** 2).mean()) + 1e-12)
-    return {"frac": float(frac), "hf": float(20 * np.log10(level + 1e-12))}
+    # Whether it's the source's frames themselves, scaled: the best whole-frame offset near the
+    # run's leaves next to nothing (interpolation leaves a percent or more).
+    exact = False
+    for shift in range(-3, 4):
+        s = source[a + offset + shift : a + offset + shift + n]
+        gain = np.dot(r, s) / (np.dot(s, s) + 1e-12)
+        exact |= bool(np.abs(r - gain * s).max() <= 1e-4 * (np.abs(r).max() + 1e-12))
+    return {"frac": float(frac), "hf": float(20 * np.log10(level + 1e-12)), "exact": exact}
 
 
 def marker_map(sounds: dict, which: str, speed: float, bpm: float):
@@ -186,21 +202,24 @@ def marker_map(sounds: dict, which: str, speed: float, bpm: float):
     return lambda frame: float(np.interp(frame, frames, ticks) / 240 * step)
 
 
-def measure(out: Path) -> dict:
+def measure(out: Path, ours: Path | None = None) -> dict:
     results = {}
     for speed in SPEEDS:
         for key in SOURCES:
             bpm = SOURCES[key][3]
             source = read(out / "sources" / f"{key}.wav")[0].mean(axis=0)
-            sounds = json.loads((out / "renders" / "ours" / key / "sounds.json").read_text())
+            ours_dir = ours or out / "renders" / "ours"
+            sounds = json.loads((ours_dir / key / "sounds.json").read_text())
             onsets = sounds["every"]["onsets"]
             case = f"{key}-{int(speed * 100)}"
             results[case] = {}
             for take in TAKES:
                 folder = "live" if take.startswith("live") else "ours"
-                render = read(out / "renders" / folder / key / f"{speed:.2f}x-{take}.wav")[0].mean(axis=0)
+                where = out / "renders" / "live" if folder == "live" else ours_dir
+                render = read(where / key / f"{speed:.2f}x-{take}.wav")[0].mean(axis=0)
                 place = None if folder == "live" else marker_map(sounds, "main" if take == "gap-main" else "every", speed, bpm)
-                results[case][take] = slices(render, source, speed, onsets, place or (lambda frame: None))
+                cuts = sounds["main"]["onsets"] if take == "gap-main" else onsets
+                results[case][take] = slices(render, source, speed, onsets, place or (lambda frame: None), cuts)
     return results
 
 
@@ -223,8 +242,10 @@ def summary(rows: list[dict]) -> dict:
         "map": stat("map"),
         "fade": stat("fade"),
         "cut": stat("cut"),
+        "next": stat("next"),
+        "into next": sum(1 for r in inner if r["next"] is not None and r["next"] < 0),
         "attack": stat("attack"),
-        "read between frames": sum(1 for r in fractional if abs(r["frac"]) >= 0.05),
+        "read between frames": sum(1 for r in fractional if not r["exact"]),
         "measured": len(fractional),
         "hf": stat("hf", fractional),
     }
@@ -238,16 +259,17 @@ def show(value) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--ours", type=Path, help="our renders' folder (default <out>/renders/ours)")
     parser.add_argument("--json", type=Path)
     parser.add_argument("--rows", action="store_true", help="print every slice")
     args = parser.parse_args()
-    results = measure(args.out)
+    results = measure(args.out, args.ours)
     for case, takes in results.items():
         print(f"\n{case}")
         for take, rows in takes.items():
             s = summary(rows)
             print(f"  {take:9} {s['slices']:3d} slices  pre {show(s['pre'])} ms  |even| {show(s['abs even'])} ms"
-                  f"  map {show(s['map'])} ms  fade {show(s['fade'])} ms  cut {show(s['cut'])} dB  attack {show(s['attack'])} dB"
+                  f"  map {show(s['map'])} ms  next {show(s['next'])} ms (into it {s['into next']})  fade {show(s['fade'])} ms  cut {show(s['cut'])} dB  attack {show(s['attack'])} dB"
                   f"  between frames {s['read between frames']}/{s['measured']}, over 8 kHz {show(s['hf'])} dB")
             if args.rows:
                 for r in rows:

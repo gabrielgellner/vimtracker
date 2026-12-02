@@ -498,14 +498,14 @@ fn beats_leaves_a_gap_where_a_sound_ends_early_unless_it_fills_it() {
             assert!((out[due + 200] - at(step * STEP + 200)).abs() < 0.002);
             assert!((climb(out, due + 300, due + 900) - 1.0).abs() < 0.02);
         }
-        // The gap is silent.
+        // The gap is silent, up to the next sound's pre-roll, 5 ms before it.
         assert!(
-            gap[due + 3100..due + 5900]
+            gap[due + 3100..due + 5700]
                 .iter()
                 .all(|level| level.abs() < 1e-6)
         );
         // `Bounce` reads back and forth over the sound's last 50 ms, dying away.
-        let gone = &bounce[due + 3100..due + 5900];
+        let gone = &bounce[due + 3100..due + 5700];
         assert!(gone.iter().all(|level| *level <= end + 1e-4));
         let early: f32 = gone[..400].iter().map(|level| level.abs()).sum();
         let late: f32 = gone[gone.len() - 400..]
@@ -532,7 +532,7 @@ fn a_tail_holds_a_tone_through_the_gap_and_a_bounce_lets_it_die_away() {
     let sounding = rms(&gap[2 * OUT_STEP + 500..2 * OUT_STEP + 2500]);
     for step in 2..15 {
         let due = step * OUT_STEP;
-        let late = due + 4000..due + 5800;
+        let late = due + 4000..due + 5700;
         assert!(rms(&gap[late.clone()]) < 1e-6);
         let held = rms(&tail[late.clone()]);
         assert!(
