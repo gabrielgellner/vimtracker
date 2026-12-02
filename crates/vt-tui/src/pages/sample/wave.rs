@@ -695,10 +695,10 @@ mod tests {
     fn the_overview_draws_each_warp_marker_dashed_under_the_points() {
         let (analysis, data) = sine();
         let mut points = Points::default();
-        points.warps.push(vt_model::warp::WarpMarker {
-            frame: 24_000,
-            tick: 8 * vt_model::warp::STEP_TICKS,
-        });
+        points.warps.push(vt_model::warp::WarpMarker::new(
+            24_000,
+            8 * vt_model::warp::STEP_TICKS,
+        ));
         points.reslice(&[0, 36_000]);
         // The overview: the whole second in one merged row, 1000 frames a column of 4 pixels.
         let drawing = Drawing {

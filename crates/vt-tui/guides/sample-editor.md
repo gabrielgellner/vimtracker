@@ -118,8 +118,8 @@ it.
 
 ## The settings rows
 
-`K` lists the settings: `Snap`, `Sens`, `Steps`, `Warp` and, at `Spectral`, `Quality`, for the whole
-sample, and the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and `Fade out`. Choosing
+`K` lists the settings: `Snap`, `Sens`, `Steps`, `Warp` and, at `Spectral`, `Quality`, or at
+`Beats`, `Fill`, for the whole sample, and the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and `Fade out`. Choosing
 one puts the focus on it. There `h` and `l` go along the settings, `0` and `$` to their ends, `=`
 `-` change it a small step and `+` `_` a large one, Cmd with `l` `h` `k` `j` as
 those four, `K` lists its values, and
@@ -142,6 +142,16 @@ stretched live:
 At `Spectral`, `Quality` follows `Warp` on the row: `Normal` unless moved,
 `Fast` for about two thirds of the work, and `High`, the render's finest hop,
 for twice the work, so half as many voices stretch it at once.
+
+At `Beats`, `Fill` follows `Warp`: what plays where a sound ends before the
+next is due, as it does at a tempo slower than the loop's. Its fills are still
+being compared by ear, so `Gap` stays the default until they're rated.
+
+| Fill | Plays in the gap |
+|---|---|
+| `Gap` | Nothing: the sound fades over a declick, as before |
+| `Bounce` | Its last 50 ms back and forth, dying away to the next |
+| `Tail` | Its second half stretched, so it ends as the next starts |
 
 A sound that stays at one speed and pitch can be rendered instead, with the
 `STRETCH` strip, `:stretch` and `:shift`, at its finest. See **Loop to tempo**
@@ -179,9 +189,17 @@ cursor pins: `K` on it, then `=` `-` move it a 24th of a step, `+` `_` a step,
 and `x` puts it back on its nearest step. Where a slice starts on the same
 sound, `x` and the nudges act on the slice, and `g w` takes the marker away.
 
+After `Pin` come the marker's `warp` and `tune`, as `Pin warp` and `Pin tune`
+in `K`'s list: how the stretch from that marker to the next plays. Each plays
+as the sound does, dim, until it's moved: `=` `-` or `K` give the stretch a
+warp of its own, or a tune in semitones in place of the sound's, and `x` plays
+it as the sound again. So a loop can play its drums by `Beats` and a held chord
+after them by `Spectral`, or one fill an octave up.
+
 Every warp follows the markers: `Re-pitch` changes speed, and so pitch, from
 one stretch to the next, `Beats` starts each marked sound on its step, and
-`Stretch` and `Spectral` keep the pitch. Outside `Tempo` they change nothing.
+`Stretch` and `Spectral` keep the pitch. A marker's own warp or tune counts from
+the moment its stretch starts. Outside `Tempo` they change nothing.
 
 | Command | Does |
 |---|---|

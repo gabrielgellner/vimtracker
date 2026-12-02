@@ -937,6 +937,11 @@ fn settings(state: &SamplePage, shown: &Shown) -> Line<'static> {
         spans.push(Span::raw("   Quality "));
         spans.extend(setting_value(state, shown, SampleSetting::Quality));
     }
+    // What `Beats` fills a sound that ends early with, while it or a marker's warp is `Beats`.
+    if SampleSetting::Fill.exists_on(shown) {
+        spans.push(Span::raw("   Fill "));
+        spans.extend(setting_value(state, shown, SampleSetting::Fill));
+    }
     // The stretch and shift, where the sample has them, as `K` lists them.
     let strip = StretchStrip {
         number: shown.number,
@@ -1000,6 +1005,15 @@ fn slice_settings(state: &SamplePage, shown: &Shown) -> Line<'static> {
         spans.push(Span::raw("   "));
         spans.push(Span::styled("Pin ", Style::new().fg(WARP_COLOR)));
         spans.extend(setting_value(state, shown, SampleSetting::Pin));
+        // How the stretch from that marker plays: its own warp and tune, or the sound's, dimmer.
+        for setting in [SampleSetting::PinWarp, SampleSetting::PinTune] {
+            let name = match setting {
+                SampleSetting::PinWarp => "  warp ",
+                _ => "  tune ",
+            };
+            spans.push(Span::styled(name, Style::new().fg(WARP_COLOR)));
+            spans.extend(setting_value(state, shown, setting));
+        }
     }
     Line::from(spans)
 }

@@ -601,6 +601,18 @@ the anchor, read from `<out>/renders/round3-live/` as the example rendered them 
 (the script says how to make them if they're missing), and its own live renders kept beside them
 in `<out>/renders/live/`.
 
+### Beats fill
+
+```sh
+uv run beats_fill_compare.py            # 6 cases, about 15 minutes to rate
+```
+
+`Beats`' fills (decision 524) for a sound that ends before the next is due: two drum loops and a
+synth line, two bars each with a marker on every sound, at 0.8x and 0.6x their tempo, by `Beats`
+with `Gap`, `Bounce` and `Tail` and by `Stretch` as an anchor, rendered by `vt-engine`'s
+`beats_fill_listening` example into `~/Music/vimtracker/listening/beats-fill/`, on the same blind
+page.
+
 ## Performance takes
 
 A knob swept on its own never meets the others, and a riff played with the knobs moving does

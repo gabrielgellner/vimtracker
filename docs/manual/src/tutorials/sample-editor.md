@@ -153,6 +153,12 @@ tempo, `Spectral` keeps it. The other way round, `:warp take 1` makes the break'
 it was played, the project's groove `Custom 1`: with `:warp clear` the break plays loose again,
 and a track whose `Groove` is `Custom 1` plays with it.
 
+**Then give one stretch a warp of its own.** With the markers in and `Warp` `Beats`, the song at
+100 BPM: the marker on step 24, `Pin warp` `Spectral` and `Pin tune` `+12`, so the last bar's
+second half plays an octave up, stretched, and the rest by `Beats`. Back on the start, `Fill`
+`Gap`, `Bounce` or `Tail` says what plays where a hit ends before the next is due at the slower
+tempo ([The settings rows](../guides/sample-editor.md#the-settings-rows)).
+
 ## Edit by frames, not slices
 
 **How the song does it.** Edits that start and end on hits rather than on slices, so they don't

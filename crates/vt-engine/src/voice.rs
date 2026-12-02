@@ -36,7 +36,7 @@ use vt_model::envelope::Envelope;
 use vt_model::playable::{PercMap, Span};
 use vt_model::samples::{Frames, SampleId};
 use vt_model::song::SynthVoice;
-use vt_model::warp::WarpMap;
+use vt_model::warp::{StretchPlay, WarpMap};
 
 use crate::dsp::blocks::coefficient::of_time;
 use crate::dsp::blocks::smoother::fast_coefficient;
@@ -329,6 +329,10 @@ pub(crate) struct Voice {
     slice: u8,
     /// Where it is in its sample, and how it reads on.
     reader: Reader,
+    /// The span its entry gives it, before a warp marker's own warp or tune, and how the stretch
+    /// it's in plays, which the reader's span is that span played by (#1200).
+    given: Option<Span>,
+    own: StretchPlay,
     increment: f64,
     /// What of `increment` is its sample's own tune rather than its note, `1` for a synth.
     tune: f64,
@@ -387,6 +391,8 @@ impl Default for Voice {
             entry: None,
             slice: 0,
             reader: Reader::default(),
+            given: None,
+            own: StretchPlay::default(),
             increment: 1.0,
             tune: 1.0,
             gliding: None,
@@ -497,6 +503,8 @@ impl Voice {
             entry: note.entry,
             slice: note.slice,
             reader,
+            given: note.span,
+            own: StretchPlay::default(),
             increment: note.increment(),
             tune: note.tune(),
             gliding: None,
@@ -877,12 +885,39 @@ impl Voice {
 
     /// Carry on with its entry's span changed, as moving a point or changing its gain or tune does,
     /// heard at once and without a click: it reads on from where it is, a new gain fades in, and a
-    /// new tune moves its pitch.
+    /// new tune moves its pitch. A warp marker's own warp or tune stays on top of it.
+    pub(crate) fn respan(&mut self, span: Span) {
+        if self.reader.span().is_none() {
+            return;
+        }
+        self.given = Some(span);
+        self.play_span(span.played(self.own));
+    }
+
+    /// Play the stretch of its entry it's reached by its own warp and tune, if its marker has
+    /// them, or as the sound plays if not: under `Tempo`, through a time map with a marker of its
+    /// own, the stretch the place it keeps time by is in.
+    #[inline]
+    fn follow_stretch(&mut self, warp: Option<&WarpMap>) {
+        let Some(warp) = warp.filter(|warp| warp.has_own()) else {
+            return;
+        };
+        let (_, own) = warp.stretch_at(self.reader.timing_frame());
+        if own == self.own {
+            return;
+        }
+        self.own = own;
+        if let Some(given) = self.given {
+            self.play_span(given.played(own));
+        }
+    }
+
+    /// Carry on with the span it reads changed.
     #[allow(
         clippy::float_cmp,
         reason = "only a gain that moves at all rescales the target"
     )]
-    pub(crate) fn respan(&mut self, span: Span) {
+    fn play_span(&mut self, span: Span) {
         let Some(old) = self.reader.span() else {
             return;
         };
@@ -966,6 +1001,7 @@ impl Voice {
             let frequency = MIDDLE_C * self.increment * self.pitch / f64::from(self.rate);
             synth.next_sides(frequency as f32, self.settings)
         } else {
+            self.follow_stretch(warp);
             let pitch = self.increment * self.pitch;
             let Some(frame) =
                 data.and_then(|data| self.reader.next_warped(data, perc, pool, pitch, warp))

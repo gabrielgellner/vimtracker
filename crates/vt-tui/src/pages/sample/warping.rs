@@ -229,10 +229,7 @@ impl SamplePage {
         }
         let tick = points.tick_of(self.cursor as f64, length, steps);
         let step = (tick / STEP_TICKS as f64).round().max(0.0) as u64;
-        let marker = WarpMarker {
-            frame: self.cursor,
-            tick: step * STEP_TICKS,
-        };
+        let marker = WarpMarker::new(self.cursor, step * STEP_TICKS);
         if points.put_warp(marker, length, steps).is_none() {
             services.status = if step == 0 || step >= u64::from(steps) {
                 "The start and the end pin the first and last steps: a marker goes between".into()

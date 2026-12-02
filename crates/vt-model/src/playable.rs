@@ -14,11 +14,12 @@
 use std::sync::Arc;
 
 use crate::bank::{
-    BankEntry, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp, mark_index,
+    BankEntry, Fill, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp,
+    mark_index,
 };
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
-use crate::warp::WarpMap;
+use crate::warp::{StretchPlay, WarpMap};
 
 /// One entry, ready to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +127,11 @@ pub struct Span {
     pub spectral: bool,
     /// How carefully it's stretched spectrally, by its stretcher's windows.
     pub quality: LiveQuality,
+    /// The semitones of its tune, the slice's or the entry's, which its speed takes in with the
+    /// cents, so a warp marker's own tune can take their place (#1200).
+    pub tune: i8,
+    /// What `Beats` plays where one of its sounds ends before the next is due.
+    pub fill: Fill,
 }
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
@@ -156,7 +162,25 @@ impl Span {
             stretch: false,
             spectral: false,
             quality: LiveQuality::Normal,
+            tune: 0,
+            fill: Fill::Gap,
         }
+    }
+
+    /// It played by a stretch's own warp and tune, where a warp marker has them (#1200): the warp
+    /// in place of its own, and the tune in place of its semitones, its cents kept.
+    pub fn played(self, own: StretchPlay) -> Self {
+        let mut span = self;
+        if let Some(warp) = own.warp {
+            span.beats = warp == Warp::Beats;
+            span.spectral = warp == Warp::Spectral;
+            span.stretch = warp == Warp::Stretch || span.spectral;
+        }
+        if let Some(tune) = own.tune {
+            span.speed *= 2_f64.powf(f64::from(i16::from(tune) - i16::from(span.tune)) / 12.0);
+            span.tune = tune;
+        }
+        span
     }
 
     /// Whether `Play`'s `Tempo` can keep it to the tempo: it says how long it is, or its tempo.
@@ -273,6 +297,8 @@ impl Playable {
                 stretch,
                 spectral,
                 quality: play.quality,
+                tune: play.tune,
+                fill: play.fill,
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {
@@ -297,17 +323,27 @@ impl Playable {
             let pins = points.warp_pins(u64::MAX, steps);
             let last = pins.last().map_or(0, |(_, tick)| *tick);
             let mut pool: Vec<(f64, u64)> = Vec::with_capacity(pins.len());
-            for (frame, tick) in pins {
-                let frame = at(frame).clamp(start, end) as f64;
+            // How the stretch from each pin plays: the start's as the sound does, and a marker's
+            // by its own warp and tune, where it has them.
+            let mut plays: Vec<StretchPlay> = Vec::with_capacity(pins.len());
+            for (file_frame, tick) in pins {
+                let frame = at(file_frame).clamp(start, end) as f64;
                 if pool.last().is_none_or(|(before, _)| frame > *before) {
                     pool.push((frame, tick));
+                    plays.push(
+                        points
+                            .warp_at(file_frame)
+                            .map_or_else(StretchPlay::default, |marker| points.warps[marker].own()),
+                    );
                 }
             }
             if let Some(last_pin) = pool.last_mut() {
                 *last_pin = (end as f64, last);
             }
-            WarpMap::new(&pool, start as f64, end as f64, last)
+            WarpMap::new(&pool, start as f64, end as f64, last).map(|map| map.with_plays(&plays))
         });
+        // A marker's own warp can ask for `Beats` where the sound's isn't.
+        let beats = beats || warp.is_some() && points.warps_play(Warp::Beats);
         let beats: Box<[u64]> = match beats {
             false => Box::new([]),
             true => {
@@ -417,20 +453,22 @@ pub fn onset_analysis<'a>(
     entry: &BankEntry,
     samples: &'a SamplePool,
 ) -> Option<&'a Arc<crate::analysis::Analysis>> {
-    if entry.edit.play.warp != Warp::Beats || !entry.edit.points.slices.is_empty() {
+    if !entry.plays_by(Warp::Beats) || !entry.edit.points.slices.is_empty() {
         return None;
     }
     samples.analysis(entry.played()?.hash)
 }
 
 /// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, or under
-/// `Spectral`, which falls back on it, if it's in. A [`Playable`] worked out before it came in is
+/// `Spectral`, which falls back on it, the entry's own or a marker's, or under `Beats` filling
+/// with a stretched `Tail`, if it's in. A [`Playable`] worked out before it came in is
 /// out of date once it has.
 pub fn stretch_analysis<'a>(
     entry: &BankEntry,
     samples: &'a SamplePool,
 ) -> Option<&'a Arc<crate::analysis::Analysis>> {
-    if !matches!(entry.edit.play.warp, Warp::Stretch | Warp::Spectral) {
+    let fills = entry.plays_by(Warp::Beats) && entry.edit.play.fill == Fill::Tail;
+    if !entry.plays_by(Warp::Stretch) && !entry.plays_by(Warp::Spectral) && !fills {
         return None;
     }
     samples.analysis(entry.played()?.hash)

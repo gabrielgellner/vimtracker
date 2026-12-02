@@ -9,7 +9,7 @@ use std::sync::Arc;
 use vt_engine::engine::Engine;
 use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
-use vt_model::bank::{BankEntry, ContentHash, Warp};
+use vt_model::bank::{BankEntry, ContentHash, Fill, Warp};
 use vt_model::sample::{Decoded, SampleData};
 use vt_model::samples::SamplePool;
 use vt_model::settings::{PlayMode, SettingId};
@@ -60,7 +60,13 @@ fn pool() -> Arc<SamplePool> {
         .map(|at| at as f32 / LENGTH as f32)
         .map(|value| [value, value])
         .collect();
-    for (number, (name, frames)) in [("hits", hits), ("ramp", ramp)].into_iter().enumerate() {
+    // A held tone, 480 Hz, a hundred frames a cycle, so a stretch of it is heard as one.
+    let tone: Vec<[f32; 2]> = (0..LENGTH)
+        .map(|at| (at as f32 * std::f32::consts::TAU / 100.0).sin() * 0.5)
+        .map(|value| [value, value])
+        .collect();
+    let files = [("hits", hits), ("ramp", ramp), ("tone", tone)];
+    for (number, (name, frames)) in files.into_iter().enumerate() {
         let decoded = Decoded {
             samples: frames.iter().flatten().copied().collect(),
             channels: 2,
@@ -80,19 +86,29 @@ fn hash(number: usize) -> ContentHash {
 /// tempo, a note on its first step of a phrase long enough that it isn't played again, with these
 /// markers, each a frame and a tick.
 fn song(file: &str, warp: Warp, millibpm: u32, markers: &[(u64, u64)]) -> Song {
+    let markers: Vec<WarpMarker> = markers
+        .iter()
+        .map(|&(frame, tick)| WarpMarker::new(frame, tick))
+        .collect();
+    song_of(file, warp, Fill::Gap, millibpm, &markers)
+}
+
+/// The same with markers that may play by their own warp or tune, and a fill for `Beats`.
+fn song_of(file: &str, warp: Warp, fill: Fill, millibpm: u32, markers: &[WarpMarker]) -> Song {
     let mut song = Song::new(1);
     song.limiter = false;
     song.millibpm = millibpm;
-    let number = usize::from(file == "ramp");
+    let number = ["hits", "ramp", "tone"]
+        .iter()
+        .position(|name| *name == file)
+        .unwrap();
     let mut entry = BankEntry::of_file(file, hash(number));
     entry.edit.play.warp = warp;
+    entry.edit.play.fill = fill;
     entry.edit.hints.set_length_steps(Some(STEPS));
-    for &(frame, tick) in markers {
-        let put = entry
-            .edit
-            .points
-            .put_warp(WarpMarker { frame, tick }, LENGTH as u64, STEPS);
-        assert!(put.is_some(), "{frame} on {tick}");
+    for marker in markers {
+        let put = entry.edit.points.put_warp(*marker, LENGTH as u64, STEPS);
+        assert!(put.is_some(), "{marker:?}");
     }
     song.bank.set(1, Some(entry));
     let track = &mut song.tracks[0];
@@ -364,5 +380,194 @@ fn a_real_breaks_hits_land_on_their_steps() {
                 "{warp:?}: step {step} at {at}, its hit at {expected}"
             );
         }
+    }
+}
+
+/// A marker on a step playing the stretch from it by a warp of its own, and perhaps a tune.
+fn own(step: usize, warp: Option<Warp>, tune: Option<i8>) -> WarpMarker {
+    WarpMarker {
+        warp,
+        tune,
+        ..WarpMarker::new((step * STEP) as u64, step as u64 * STEP_TICKS)
+    }
+}
+
+/// How fast the ramp climbs between two frames of what's played, against as recorded.
+fn climb(out: &[f32], from: usize, to: usize) -> f32 {
+    (out[to] - out[from]) / (to - from) as f32 * LENGTH as f32
+}
+
+#[test]
+fn a_markers_own_warp_plays_the_stretch_from_it_and_the_sounds_warp_takes_over_after() {
+    // The ramp at half speed, `Re-pitch`, but for steps 8 to 12, which play by `Beats`: the sound
+    // marked on step 8 starts on its step at its own speed, then leaves a gap until step 12.
+    let markers = [
+        own(4, None, None),
+        own(8, Some(Warp::Beats), None),
+        own(12, None, None),
+    ];
+    let song = song_of("ramp", Warp::Repitch, Fill::Gap, 120_000, &markers);
+    let out = run(&mut engine(song, pool()), LENGTH * 2);
+    let at = |frame: usize| frame as f32 / LENGTH as f32;
+    // Re-pitch before: half as fast as recorded.
+    assert!((climb(&out, 13_000, 23_000) - 0.5).abs() < 0.01);
+    assert!((out[20_000] - at(10_000)).abs() < 0.002, "{}", out[20_000]);
+    // Beats from step 8: at its own speed from its marker, then silent.
+    assert!((out[50_000] - at(26_000)).abs() < 0.002, "{}", out[50_000]);
+    assert!((climb(&out, 50_000, 58_000) - 1.0).abs() < 0.01);
+    assert!(out[62_000..70_000].iter().all(|level| level.abs() < 1e-4));
+    // Re-pitch again from step 12, from where the time is.
+    assert!((out[80_000] - at(40_000)).abs() < 0.002, "{}", out[80_000]);
+    assert!((climb(&out, 76_000, 92_000) - 0.5).abs() < 0.01);
+}
+
+#[test]
+fn a_markers_own_tune_moves_the_pitch_of_its_stretch_alone() {
+    // Steps 8 to 12 by `Beats` an octave up, so their sound plays twice as fast; the rest by
+    // `Beats` at the sound's own tune.
+    let markers = [own(8, None, Some(12)), own(12, None, None)];
+    let song = song_of("ramp", Warp::Beats, Fill::Gap, 120_000, &markers);
+    let out = run(&mut engine(song, pool()), LENGTH * 2);
+    assert!((climb(&out, 5000, 13_000) - 1.0).abs() < 0.01);
+    assert!((climb(&out, 49_000, 53_000) - 2.0).abs() < 0.02);
+    assert!((climb(&out, 73_000, 81_000) - 1.0).abs() < 0.01);
+}
+
+#[test]
+fn a_markers_own_warp_and_tune_the_same_as_the_sounds_play_the_same_bits() {
+    let pool = pool();
+    for warp in Warp::ALL {
+        let render = |song: Song| {
+            let mut out = vec![0.0; LENGTH * 4];
+            engine(song, Arc::clone(&pool)).process(&mut out);
+            out
+        };
+        let plain = render(song("hits", warp, 132_000, &markers()));
+        let marked: Vec<WarpMarker> = markers()
+            .into_iter()
+            .map(|(frame, tick)| WarpMarker {
+                warp: Some(warp),
+                tune: Some(0),
+                ..WarpMarker::new(frame, tick)
+            })
+            .collect();
+        let own = render(song_of("hits", warp, Fill::Gap, 132_000, &marked));
+        assert!(
+            plain
+                .iter()
+                .zip(&own)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{warp:?}"
+        );
+    }
+}
+
+/// A file under `Beats` with a marker on every step: at 120 BPM each sound lasts half its step,
+/// played at its own speed, and the rest is filled as `fill` says.
+fn filled(file: &str, fill: Fill, millibpm: u32) -> Vec<f32> {
+    let markers: Vec<WarpMarker> = (1..STEPS as usize)
+        .map(|step| own(step, None, None))
+        .collect();
+    let song = song_of(file, Warp::Beats, fill, millibpm, &markers);
+    run(&mut engine(song, pool()), LENGTH * 2)
+}
+
+/// The root of the mean square of some frames.
+fn rms(out: &[f32]) -> f32 {
+    (out.iter().map(|level| level * level).sum::<f32>() / out.len() as f32).sqrt()
+}
+
+/// The most a frame moves from the one before.
+fn jump(out: &[f32]) -> f32 {
+    out.windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn beats_leaves_a_gap_where_a_sound_ends_early_unless_it_fills_it() {
+    let at = |frame: usize| frame as f32 / LENGTH as f32;
+    let gap = filled("ramp", Fill::Gap, 120_000);
+    let bounce = filled("ramp", Fill::Bounce, 120_000);
+    let tail = filled("ramp", Fill::Tail, 120_000);
+    for step in 2..15 {
+        let due = step * OUT_STEP;
+        let end = at((step + 1) * STEP);
+        // Every fill starts each sound on its step, as recorded.
+        for out in [&gap, &bounce, &tail] {
+            assert!((out[due + 200] - at(step * STEP + 200)).abs() < 0.002);
+            assert!((climb(out, due + 300, due + 900) - 1.0).abs() < 0.02);
+        }
+        // The gap is silent.
+        assert!(
+            gap[due + 3100..due + 5900]
+                .iter()
+                .all(|level| level.abs() < 1e-6)
+        );
+        // `Bounce` reads back and forth over the sound's last 50 ms, dying away.
+        let gone = &bounce[due + 3100..due + 5900];
+        assert!(gone.iter().all(|level| *level <= end + 1e-4));
+        let early: f32 = gone[..400].iter().map(|level| level.abs()).sum();
+        let late: f32 = gone[gone.len() - 400..]
+            .iter()
+            .map(|level| level.abs())
+            .sum();
+        assert!(early > 4.0 * late && late > 0.0, "{early} {late}");
+        // `Tail` plays the sound's first half as it is, then stretches the rest over the step,
+        // never reading past the sound's end.
+        assert!((climb(&tail, due + 300, due + 1400) - 1.0).abs() < 0.02);
+        assert!(
+            tail[due..due + 5900]
+                .iter()
+                .all(|level| *level <= end + 1e-4)
+        );
+    }
+}
+
+#[test]
+fn a_tail_holds_a_tone_through_the_gap_and_a_bounce_lets_it_die_away() {
+    let gap = filled("tone", Fill::Gap, 120_000);
+    let bounce = filled("tone", Fill::Bounce, 120_000);
+    let tail = filled("tone", Fill::Tail, 120_000);
+    let sounding = rms(&gap[2 * OUT_STEP + 500..2 * OUT_STEP + 2500]);
+    for step in 2..15 {
+        let due = step * OUT_STEP;
+        let late = due + 4000..due + 5800;
+        assert!(rms(&gap[late.clone()]) < 1e-6);
+        let held = rms(&tail[late.clone()]);
+        assert!(
+            held > 0.6 * sounding,
+            "step {step}: {held} against {sounding}"
+        );
+        let dying = rms(&bounce[late]);
+        assert!(
+            dying > 0.02 && dying < 0.6 * sounding,
+            "step {step}: {dying}"
+        );
+        // Neither clicks: no frame moves much further than the tone's own steepest.
+        for out in [&tail, &bounce] {
+            let most = jump(&out[due + 100..due + OUT_STEP - 100]);
+            assert!(most < 0.06, "step {step}: {most}");
+            assert!(
+                out[due..due + OUT_STEP]
+                    .iter()
+                    .all(|level| level.abs() <= 0.52)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_fill_changes_nothing_where_each_sound_lasts_to_the_next() {
+    // At 300 BPM a step is 2400 frames, shorter than each sound's 3000.
+    let gap = filled("ramp", Fill::Gap, 300_000);
+    for fill in [Fill::Bounce, Fill::Tail] {
+        let out = filled("ramp", fill, 300_000);
+        assert!(
+            gap.iter()
+                .zip(&out)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{fill:?}"
+        );
     }
 }
