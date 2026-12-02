@@ -22,8 +22,9 @@ slice:
   and `cut`, the source's level where the fade starts, in dB under the loop's peak: how loud
   what's cut off is;
 - `next`: from the last frame of the source the slice plays above silence to the next onset the
-  take cuts at (the main hits' for `gap-main`), in ms, negative where it plays into the next
-  attack;
+  take cuts at (the main hits' for `gap-main`; `sounds.json`'s `beats` where it lists them, as
+  `Beats` passes over an onset inside a sound since decision 526), in ms, negative where it plays
+  into the next attack;
 - `frac`: the offset to a tenth of a frame, 5 to 35 ms into the slice, `exact`, whether it's the
   source's own frames there, scaled, to 1e-4 of its peak, and `hf`, the render's level above 8 kHz
   against the source's there, in dB: a slice read between frames is interpolated, which dulls it.
@@ -218,7 +219,9 @@ def measure(out: Path, ours: Path | None = None) -> dict:
                 where = out / "renders" / "live" if folder == "live" else ours_dir
                 render = read(where / key / f"{speed:.2f}x-{take}.wav")[0].mean(axis=0)
                 place = None if folder == "live" else marker_map(sounds, "main" if take == "gap-main" else "every", speed, bpm)
-                cuts = sounds["main"]["onsets"] if take == "gap-main" else onsets
+                # What `Beats` cuts at, where the example says (decision 526), else every onset.
+                which = sounds["main"] if take == "gap-main" else sounds["every"]
+                cuts = which.get("beats", which["onsets"])
                 results[case][take] = slices(render, source, speed, onsets, place or (lambda frame: None), cuts)
     return results
 

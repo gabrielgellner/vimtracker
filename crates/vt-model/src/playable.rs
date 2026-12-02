@@ -13,13 +13,15 @@
 
 use std::sync::Arc;
 
+use crate::analysis::Analysis;
 use crate::bank::{
     BankEntry, Fill, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp,
     mark_index,
 };
+use crate::onsets::{ATTACK_RISE_DB, rise_db};
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
-use crate::warp::{StretchPlay, WarpMap};
+use crate::warp::{SNAP_REACH, STEP_TICKS, StretchPlay, WarpMap};
 
 /// One entry, ready to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -350,7 +352,7 @@ impl Playable {
                 let mut starts: Vec<u64> = match points.slices.is_empty() {
                     false => points.slices.iter().map(|slice| slice.start).collect(),
                     true => onset_analysis(entry, samples)
-                        .map(|analysis| analysis.onsets(entry.edit.hints.sens))
+                        .map(|analysis| beat_onsets(entry, analysis))
                         .unwrap_or_default(),
                 };
                 // Each marker starts a sound too, so the sound it pins starts on its step.
@@ -457,6 +459,32 @@ pub fn onset_analysis<'a>(
         return None;
     }
     samples.analysis(entry.played()?.hash)
+}
+
+/// The onsets `Beats` starts a sound at, in the file's frames, where the entry has no slices: the
+/// ones its `Sens` keeps, less any found inside a sound that's still sounding, a change of its
+/// colour rather than a hit, which would cut the sound in two and, played slower than its tempo,
+/// start its second half late after a gap, a double (#1207). Such an onset lands off the grid,
+/// further than [`SNAP_REACH`] from every step where the markers put it, as `g W` leaves it
+/// unmarked, and its attack rises less than [`ATTACK_RISE_DB`] over what's sounding. An onset on
+/// the grid always cuts, a ghost note under a ride as much as a hit, and every one does while the
+/// entry doesn't say its `Steps`, there being no grid to be off. A marker cuts whatever it's on.
+pub fn beat_onsets(entry: &BankEntry, analysis: &Analysis) -> Vec<u64> {
+    let onsets = analysis.onsets(entry.edit.hints.sens);
+    let Some(steps) = entry.edit.hints.length_steps() else {
+        return onsets;
+    };
+    let points = &entry.edit.points;
+    let length = analysis.frames();
+    onsets
+        .into_iter()
+        .filter(|frame| {
+            let tick = points.tick_of(*frame as f64, length, steps);
+            let off = (tick - (tick / STEP_TICKS as f64).round() * STEP_TICKS as f64).abs();
+            off <= SNAP_REACH as f64
+                || rise_db(&analysis.pyramid, *frame, analysis.rate) >= ATTACK_RISE_DB
+        })
+        .collect()
 }
 
 /// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, or under
@@ -725,6 +753,54 @@ mod tests {
         // Within a slice's span, only its own.
         let slice = playable.span(1, false, false);
         assert_eq!(playable.beat_around(&slice, 20_000.0), (14_400.0, 24_000.0));
+    }
+
+    #[test]
+    fn beats_passes_over_an_onset_inside_a_sound_off_the_grid_and_keeps_every_other() {
+        use crate::onsets::Onset;
+        use crate::sample::Decoded;
+        use crate::warp::WarpMarker;
+        // 16 steps of 3000 frames: a hum, a hit at step 2 held at its level, a louder hit half a
+        // step past step 7.
+        let samples: Vec<f32> = (0..48_000)
+            .map(|frame| {
+                let level = match frame {
+                    ..6000 => 0.05,
+                    6000..22_500 => 0.4,
+                    _ => 0.9,
+                };
+                if frame % 2 == 0 { level } else { -level }
+            })
+            .collect();
+        let decoded = Decoded {
+            samples,
+            channels: 1,
+            rate: 48_000,
+        };
+        let mut analysis = Analysis::of(ContentHash(9), &decoded);
+        // The hit, a change of colour half a step into it, one on step 4 inside it, a ghost note
+        // under a ride as it were, and the louder hit.
+        analysis.onsets = [6000, 7500, 12_000, 22_500]
+            .map(|frame| Onset {
+                frame,
+                strength: 1.0,
+            })
+            .to_vec();
+        let mut entry = BankEntry::of_file("file", ContentHash(9));
+        entry.edit.play.warp = Warp::Beats;
+        assert_eq!(
+            beat_onsets(&entry, &analysis),
+            [6000, 7500, 12_000, 22_500],
+            "with no steps there's no grid to be off"
+        );
+        entry.edit.hints.set_length_steps(Some(16));
+        assert_eq!(beat_onsets(&entry, &analysis), [6000, 12_000, 22_500]);
+        // Where markers put it on a step, it's on the grid.
+        for (frame, step) in [(7500, 3), (12_000, 4)] {
+            let marker = WarpMarker::new(frame, step * STEP_TICKS);
+            assert!(entry.edit.points.put_warp(marker, 48_000, 16).is_some());
+        }
+        assert_eq!(beat_onsets(&entry, &analysis), [6000, 7500, 12_000, 22_500]);
     }
 
     #[test]
