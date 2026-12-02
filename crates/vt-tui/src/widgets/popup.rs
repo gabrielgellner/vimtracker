@@ -248,7 +248,7 @@ mod tests {
         );
         assert_eq!(
             window(&screen(&mut app, Instant::now()), &title),
-            Rect::new(2, 33, 66, 8)
+            Rect::new(2, 32, 66, 9)
         );
     }
 

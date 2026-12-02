@@ -120,7 +120,7 @@ fn several_matches_list_above_the_command_line_and_ctrl_n_moves_through_them() {
     keys(&mut app, "^n");
     assert_eq!(
         menu(&app).0.len(),
-        6,
+        7,
         "the settings, and readonly and readwrite"
     );
     tap(&mut app, "r");
