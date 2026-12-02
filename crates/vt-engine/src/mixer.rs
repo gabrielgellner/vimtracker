@@ -49,8 +49,9 @@ const PAN_CENTRE: f64 = 0.707_106_782_319_722_7;
 const FADER_UNITY: f64 = 0.763_932_022_500_211;
 /// What Console9Channel scales a sample by before its curve, 1/φ.
 const INTO_CURVE: f64 = 0.618_033_988_749_895;
-/// The power of the encode's curve, φ, and of the decode's, 1/φ, as each plugin writes it.
-const ENCODE_POWER: f64 = 1.618_033_988_749_895;
+/// The power of the encode's curve, φ, whose `1.618033988749895` is the same `f64`, and of the
+/// decode's, 1/φ, as each plugin writes it.
+const ENCODE_POWER: f64 = std::f64::consts::GOLDEN_RATIO;
 const DECODE_POWER: f64 = 0.618_033_988_749_894_9;
 /// What the decode multiplies by after its curve, to put back the pan, fader and scale the encode
 /// took before its own, so a sound alone comes out at the level it went in.
