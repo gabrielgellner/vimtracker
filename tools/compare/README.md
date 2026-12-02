@@ -37,8 +37,9 @@ The pages are about 0.1 to 2 MB each, so they stay in `out/`, which git ignores.
 
 `run.py --suite NAME` runs every `specs/NAME-*.toml`, writes each one's report into `out/NAME/`,
 and writes an `index.html` beside them linking each page and ranking our gaps from the references'
-consensus. The suites in use are `nuance`, below, and `live`, Ableton Live's devices
-([below](#ableton-lives-devices)), but any prefix works, such as `filter-refs` or `pedal`.
+consensus. The suites in use are `nuance`, below, `live`, Ableton Live's devices
+([below](#ableton-lives-devices)), and `comp-vca`, `comp-fet`, `comp-diode` and `comp-tube`, but
+any prefix works, such as `filter-refs` or `pedal`.
 
 ### The nuance suite
 
@@ -180,10 +181,7 @@ a look-ahead, and over it behind. Comp TUBE-STA's output carries on for 10 to 30
 stops, from its coupling's lows, so its release times read in the first 30 ms are its tail's, not
 its gain's.
 
-`comp_blind.py` makes a blind listening set of the four against their references, a drum loop, a
-low synth line and a vocal from Live's Core Library through each at the same settings, matched in
-loudness, into `~/Music/vimtracker/listening/comp-types/`, on `stretch_blind.html`'s page
-(`comp_blind.html`): twelve cases each heard twice, about 20 minutes.
+Their blind listening round is under [Compressor types](#compressor-types).
 
 The `filter-taper-*` specs are written by `taper_specs.py`, which sets our Res against Cytomic's
 The Drop's: our knob's first 85%, `00` to `D9`, against its 0 to 100%, and the rest against its
@@ -550,7 +548,8 @@ the caller lines up by its content. Each render is cached in `out/live-cache/` a
 uv run live_bridge.py warp in.wav out.wav --mode "Complex Pro" --speed 0.5 --transpose -5
 ```
 
-This needs bridge 3; `uv run live_bridge.py reload` loads it into a running Live, no restart.
+This needs bridge 3 or later, and the bridge is now 4; `uv run live_bridge.py reload` loads a
+new one into a running Live, no restart.
 With `--bpm`, the file's own tempo, it plays through Simpler instead, which takes Beats'
 `--preserve`, `--loop` and `--envelope` (bridge 4, [Beats against Live's
 Beats](#beats-against-lives-beats)):
@@ -567,7 +566,28 @@ the device under test and a sink recording with `sfrecord~` after it, on one tra
 session recording. The `.amxd` files would have to be generated from a readable patcher in the
 repo, as Max can't be opened here, which is why Live's own clip and recording API came first.
 
-## Stretch and shift, blind
+## Blind listening rounds
+
+Where a measure can't settle it, a round is rated by ear. Each script below writes a set into
+`~/Music/vimtracker/listening/<round>/` (`--out` for another): `blind.html`, a `README.md` of
+indicators per case, not verdicts, and `cases/<case>/`, with the original and each candidate
+under shuffled letters. Every candidate is lined up with the original and matched to the same
+integrated loudness (BS.1770) per case, so louder doesn't win. The page, written from
+`stretch_blind.html`, plays each letter, keeping the position when switching, takes a 1 to 5
+rating and a note for each, keeps them in the browser's localStorage, and has **Reveal**, which
+names the letters and tables the mean ratings, and **Export**, which copies the answers as JSON.
+Most rounds hear each case twice, the second time later, in another order and under other
+letters. Renders are cached, so a round reruns without Live once Live's are in `out/live-cache/`.
+
+| Round | Script | Set | What it rates |
+|---|---|---|---|
+| Stretch and shift 1 to 6 | `stretch_compare.py --round N` | `stretch-compare`, `stretch-compare-shift`, `stretch-live-285`, `stretch-live-round4`, `stretch-live-round5`, `stretch-compare-formant` | the offline stretch and shift, the `Stretch` and `Spectral` warps and formants kept |
+| Beats fill | `beats_fill_compare.py` | `beats-fill` | `Beats`' `Fill` |
+| Beats against Live's | `beats_live_compare.py`, `beats_fixed_compare.py`, `beats_markers_compare.py` | `beats-live`, `beats-fixed`, `beats-markers` | our `Beats` and its fixes against Live's |
+| Compressor types | `comp_blind.py` | `comp-types` | `Comp`'s `VCA`, `FET`, `Diode` and `Tube` against Arturia's |
+| Console | `console_sum.rs`'s `listening` | `console` | the master's `Sum` |
+
+### Round 1: stretch and shift
 
 `stretch_compare.py` makes a blind listening test of the offline stretch and shift (#284) against
 Rubber Band 4 and Live's warp modes, as a baseline for how close ours is:
@@ -587,16 +607,13 @@ High (`stretch_listening`), Rubber Band R3 (`rubberband -3`, `--formant` for shi
 crispness 6 and its percussive detector for the drums, and Live's Complex Pro everywhere, Beats
 for the drums, Complex with Tones (synth line, vocal) or Texture (pad) for stretches.
 
-Each candidate is lined up with the original by its envelope, cut to the expected length with a
-10 ms fade, and matched to the same integrated loudness (BS.1770) per case, so louder doesn't
-win. The page plays each letter (keeping the position when switching), takes a 1 to 5 rating
-and a note for each, keeps them in the browser's localStorage, and has **Reveal**, which names
-the letters and tables the mean ratings per stretcher, moderate against extreme and by source,
-and **Export**, which copies the answers as JSON. The set's README has indicators per case, not
-verdicts: the length error from the best-fitting overall speed, the pitch error from the
-whitened long-term spectra, and for the drums the median rise time of the hits and how peaky the
-spectral flux is against the original's. Renders are cached in `out/stretch/` and
-`out/live-cache/`; the page is written from `stretch_blind.html`.
+Each candidate is lined up with the original by its envelope and cut to the expected length with
+a 10 ms fade. Reveal tables the means per stretcher, moderate against extreme and by source. The
+README's indicators are the length error from the best-fitting overall speed, the pitch error from
+the whitened long-term spectra, and for the drums the median rise time of the hits and how peaky
+the spectral flux is against the original's. Renders are cached in `out/stretch/` and
+`out/live-cache/`. Round 1, on 2026-12-01, rated ours at least as good as the best reference on
+15 of 16 speed cases, so `High` is the default (decision 507), and far behind on shifts.
 
 ### Round 2: shifts
 
@@ -604,8 +621,8 @@ spectral flux is against the original's. Renders are cached in `out/stretch/` an
 uv run stretch_compare.py --round 2     # about 5 minutes the first time, Live playing in real time
 ```
 
-Round 1 rated our shifts far behind (decision 507), so decision 508 made a shift a stretch and a
-resample, and round 2 checks it by ear. It writes `~/Music/vimtracker/listening/stretch-compare-shift/`,
+Round 1 rated our shifts far behind, so decision 508 made a shift a stretch and a resample, and
+round 2 checks it by ear. It writes `~/Music/vimtracker/listening/stretch-compare-shift/`,
 round 1's set left as it is: shifts only, the vocal, the synth line and the pad, 11 cases each
 heard twice, the second time later, in another order and under other letters, about 90 ratings
 in half an hour. Formants are moved in every case and kept too in the vocal's. The candidates are
@@ -634,6 +651,31 @@ shortening, into `~/Music/vimtracker/listening/stretch-live-round4/`, with round
 the anchor, read from `<out>/renders/round3-live/` as the example rendered them at commit 50f142ff
 (the script says how to make them if they're missing), and its own live renders kept beside them
 in `<out>/renders/live/`.
+
+### Round 5: the Spectral warp
+
+```sh
+uv run stretch_compare.py --round 5     # Spectral (decision 511), 8 cases each heard twice
+```
+
+The `Spectral` warp, rendered by the same example with `--spectral`, against the `Stretch` warp,
+`High`, Rubber Band R2 percussive for the drums and Live's Complex Pro for the synth line: the
+drums and the synth line at 0.8x, 0.5x, 1.25x and +7, into
+`~/Music/vimtracker/listening/stretch-live-round5/`, about 25 minutes.
+
+### Round 6: shifts keeping the formants
+
+```sh
+uv run stretch_compare.py --round 6     # formants kept (decision 517), 8 cases each heard twice
+```
+
+A shift keeping the formants through the true-envelope stage, against decision 508's way,
+Signalsmith's formant factor inside the stretch, as the anchor, Rubber Band R3 with `--formant`
+and Live's Complex Pro: the vocal and a second, lower voice (`Vocal Patience Main`, its first
+10 s) at -5, +7, -12 and +12, into `~/Music/vimtracker/listening/stretch-compare-formant/`, about
+15 minutes. The anchor is read from `<out>/renders/anchor-508/`, as `stretch_listening` rendered
+it at commit 089b9f52 with 12 added to its shifts (`--anchor-508` for another folder). Its README
+adds a formant distance and a flutter indicator.
 
 ### Beats fill
 
@@ -721,6 +763,33 @@ Jazz Break and Wingman at 0.8x, Wingman at 0.6x and Reptile at 0.8x, ours with a
 sound before (read from `beats-fixed`'s renders) and after, ours at main hits only after decision
 525, and Live's Beats at Loop Off. The example's `sounds.json` now lists `beats`, the sounds
 `Beats` cuts at, beside `onsets`, and `beats_live_measure.py` measures `next` against those.
+
+### Compressor types
+
+```sh
+uv run comp_blind.py                    # about 3 minutes to render; 12 cases, about 20 minutes to rate
+```
+
+The four analog types against the Arturia compressor each is fitted to, a drum loop, a low synth
+line and a vocal from Live's Core Library through each at the same settings, set as
+`comp_types_specs.py` sets them, into `~/Music/vimtracker/listening/comp-types/`, on the same page
+(`comp_blind.html`). Renders are kept in `out/comp-blind/`.
+
+### Console
+
+The master's `Sum` (decision 522) has no script here: `vt-engine`'s ignored `console_sum.rs`
+`listening` test renders tutorial songs summed plainly and through Console, as written and with
+every track 6 dB hotter, 10 s each as raw `f32` stereo, into the folder `VT_CONSOLE_LISTEN`
+names, which must be there, as an absolute path, for each song `VT_CONSOLE_SONGS` lists. From the
+repository's root:
+
+```sh
+mkdir -p tools/compare/out/console
+VT_CONSOLE_LISTEN="$PWD/tools/compare/out/console" VT_CONSOLE_SONGS=kit-line,cells \
+    cargo test --release -p vt-engine --test all console_sum::listening -- --ignored
+```
+
+The 2026-12-02 round, in `~/Music/vimtracker/listening/console/`, is recorded in decision 522.
 
 ## Performance takes
 

@@ -1,9 +1,9 @@
 # The sample editor
 
 The sample page shows the current track's sample as a big waveform, to hear it,
-slice it and set its points. Nothing here writes audio: every edit changes how
-the sample plays, and `u` takes it back. Recording, `Space R`, is the one thing that
-writes a new file.
+slice it and set its points. Editing writes no audio: every edit changes how
+the sample plays, and `u` takes it back. Recording, `Space R`, and `:bake`,
+`:resample` and `:export` are the only things that write a file, always a new one.
 
 ## Opening it
 
@@ -19,8 +19,8 @@ The start is marked in teal, the end in red, the loop in blue, and each slice's
 start in peach, with its number in the ruler above, and each warp marker in
 yellow, dashed, with its step. The rows under the waveform
 are the whole sample, its points, `Snap`, `Sens`, `Steps` and `Warp`, with `Quality`
-at `Spectral`, the slice
-under the cursor with its settings, and the cursor's time, frame and slice.
+at `Spectral` and `Fill` at `Beats`, the slice under the cursor with its settings and
+any warp marker's, and the cursor's time, frame and slice.
 
 ## Moving and zooming
 
@@ -37,7 +37,7 @@ a word, and a slice is a line. Every motion takes a count.
 | `gg` `G` | The start or end of the sample; with a count, a slice |
 | `j` `k` | The next or previous slice |
 | `}` `{` | The next or previous beat at the song's tempo |
-| `]]` `[[` | The next or previous point: a slice, the start, the end, the loop |
+| `]]` `[[` | The next or previous point: slice, start, end, loop, warp marker |
 | `H` `M` `L` | The left, middle or right of the view |
 
 | Keys | View |
@@ -119,7 +119,8 @@ it.
 ## The settings rows
 
 `K` lists the settings: `Snap`, `Sens`, `Steps`, `Warp` and, at `Spectral`, `Quality`, or at
-`Beats`, `Fill`, for the whole sample, and the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and `Fade out`. Choosing
+`Beats`, `Fill`, for the whole sample, the slice's `Gain`, `Pan`, `Tune`, `Reverse`, `Fade in` and
+`Fade out`, and with warp markers `Pin`, `Pin warp` and `Pin tune`. Choosing
 one puts the focus on it. There `h` and `l` go along the settings, `0` and `$` to their ends, `=`
 `-` change it a small step and `+` `_` a large one, Cmd with `l` `h` `k` `j` as
 those four, `K` lists its values, and

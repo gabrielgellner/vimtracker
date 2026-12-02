@@ -311,7 +311,10 @@ heard:     |     |   |     |
 
 Everything on a step moves with it: each pulse of a `MLT`, a lane's value, `DEL`
 counting from where the step lands, and a note's `Gate`, which is a share of its
-step as the groove makes it. A step's `GRV` chooses its groove before it lands.
+step as the groove makes it. A step's `GRV` chooses its groove before it lands. A
+groove's `Humanise` moves each step a little at random and its `Vel rand` each note's
+velocity, each from the project's seed and a stream of its own, so turning one up
+leaves the other's draws as they were.
 
 ## A nudge moves a row's note, not its lanes
 
@@ -433,7 +436,8 @@ lanes keep to theirs. So does a note that a failed `CHA` drops or the track's
 `Chance` thins, as an Elektron trig takes its locks with it; a row with no note
 has nothing to drop, so its events and locks still run. A step's `GRV` and `RATE` still time it, as they're chosen
 before it lands. `PRE` and `NEI` read what the last condition on this track, or on
-the track to the left, decided, as each row lands.
+the track to the left, decided, as each row lands, and `GAP` and `!GAP` whether the
+track to the left started a note on this grid step, after its chances and conditions.
 
 ## Accumulators remember what played
 

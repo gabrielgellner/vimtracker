@@ -29,8 +29,8 @@ shaker `Samples/Loops/Drums/Percussion/Shaker 102 bpm.aif`. They're Live's, not
 vimtracker's to ship, so the songs name them by their places in Live's library, as
 `live:Samples/Loops/Drums/Full/Break Funky 102 bpm.aif`, and find them in the newest Live in
 `/Applications`, whichever edition or version, the library `vimtracker kits import-ableton`
-reads. Without Live the songs open, and the status line says which file is missing; the loop
-and the sample stay silent and the bass plays alone.
+reads. Without Live the songs open, and the status line says how many files are missing and
+that `:sample missing` finds them; the loop and the sample stay silent and the bass plays alone.
 
 Both are in E minor at 102 BPM, the loops' own tempo, with an `Acid` bass, `BS`, on track 2.
 The rows below are the phrase grid's note, velocity and gate, then the FX.

@@ -586,6 +586,10 @@ and over.
 | `Tone` | The drum's overtones, with more of them near the top |
 | `Decay` | How long it rings |
 
+The Kick's `Tone` and the Snare's `Snappy`, turned or modulated while the drum rings,
+glide there rather than step, so a sweep doesn't click. A lock on a note's own row lands
+on that note at once.
+
 `Hat` is an 808-style hi-hat, of six square waves and noise. Try `C-4` for a closed
 hat, and raise `Decay` for an open one.
 
@@ -1387,8 +1391,9 @@ its own, and `S` on its notes changes it.
 
 ## Kit and sample folders
 
-Where kits, samples, presets and files' defaults are found is set for this machine in
-`~/.config/vimtracker/settings.ron`, made the first time the program runs:
+Where kits, samples, presets and files' defaults are found, and the few settings
+below, are set for this machine in `~/.config/vimtracker/settings.ron`, made the
+first time the program runs:
 
 ```
 (
@@ -1399,6 +1404,7 @@ Where kits, samples, presets and files' defaults are found is set for this machi
     memory_mb: 2048,
     render_disk_mb: 4096,
     describe: false,
+    auto_warp: true,
 )
 ```
 
@@ -1411,7 +1417,8 @@ file's default**). A file without either keeps its default. `memory_mb` is how m
 memory samples may take (see **Long samples and memory**), and `render_disk_mb` how
 much disk renders may (see **Freezing**). Changes are read the next time the program starts. `describe` is whether
 `Space d`'s line shows, which `Space d` and the Audio page's `Describe` row write back
-here, changing that one line and leaving the rest as you wrote it.
+here, changing that one line and leaving the rest as you wrote it. `auto_warp` is
+whether a loop joining the bank is auto-warped (see **Auto-warp**).
 
 `:kit` opens the kit folders as a tree, with the first one open, and opens on
 the kit in use. Beside the list are the sounds of the kit under the cursor, each
