@@ -848,7 +848,7 @@ them in `effects/` rather than under them in `blocks/`. `grain` (Plaits' formant
 compressor and limiter as a mixing tool, as a channel strip has them. Each of the compressor's types
 (#338) has a module of its own beside `compressor`, which matches the slot's type each frame:
 `Clean` in `compressor` itself, `Console`, `Glue`, `VCA`, `FET`, `Diode` and `Tube`, the last four sharing
-`analog`'s curve and capacitors (decision 518). `compressor` applies the `Auto` and `Makeup`
+`analog`'s curve and capacitors (decision 521). `compressor` applies the `Auto` and `Makeup`
 every type shares after the type's own module, so a new type has both with nothing of its own
 (decision 132). `plaits_parts` holds Plaits'
 and stmlib's shared filters and helpers, used by voices, `lpg`, `warps` and `resonator`, so it's a

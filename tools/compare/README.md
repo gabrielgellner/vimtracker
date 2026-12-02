@@ -172,7 +172,7 @@ edited.
 
 The `comp-vca-*`, `comp-fet-*`, `comp-diode-*` and `comp-tube-*` specs are written by
 `comp_types_specs.py`, which sets each analog type's settings against its Arturia reference's
-knobs by what was measured (decision 518): `uv run run.py --suite comp-fet`, and so on, runs a
+knobs by what was measured (decision 521): `uv run run.py --suite comp-fet`, and so on, runs a
 type's four. Comp FET-76 and Comp TUBE-STA have no threshold, so their input is set where their
 fixed threshold falls on ours and their output brings the level back by as much. Comp FET-76's and
 Comp VCA-65's `SC Time Warp` stays at the 0.5 they load at: under it the side-chain hears ahead,

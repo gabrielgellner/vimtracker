@@ -153,6 +153,6 @@ fn every_claim_comes_out_as_working_out_both_does() {
     // An empty slot, and Distort, EQ3, the gate, Vowel, the exciter and Colour as they start, then
     // Distort's eight types, EQ3, the three gates, Vowel, Colour's four types and the exciter as
     // set above. The compressor claims nothing since `Tube` keeps a colour state for each side
-    // (decision 518).
+    // (decision 521).
     assert_eq!(claims, 25);
 }

@@ -381,7 +381,7 @@ fn a_voice_stays_under_twenty_kilobytes() {
 
 /// A track's state is in the engine once for each track there can be. It's 164,224 bytes, each
 /// slot holding the one small effect it plays rather than room for all of them. It went over 160
-/// KB when the compressor's four analog types (decision 518) made its settings, and so every
+/// KB when the compressor's four analog types (decision 521) made its settings, and so every
 /// copy of a slot's effect, 9 bytes longer.
 #[test]
 fn a_tracks_state_stays_under_164_kilobytes() {
