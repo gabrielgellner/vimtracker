@@ -757,7 +757,8 @@ the tempo has, as Ableton's Re-Pitch takes no transpose. With `Beats`, each
 slice, or each sound its `Sens` finds if it has no slices, starts when its time
 comes at the tempo and plays as recorded, its note and tune moving its pitch: a
 slice the next one's start comes before is cut short with a fade, and one that
-ends first leaves a gap, as Ableton's Beats does. It's the cleanest for drums.
+ends first leaves a gap, as Ableton's Beats does, unless the sample page's
+`Fill` fills it. It's the cleanest for drums.
 With `Stretch` and `Spectral`, the tempo sets its speed and the note and tune its
 pitch, apart: see **Pitch and speed apart** below, which says which to use. To
 render the stretch once instead of working it out as it plays, stretch the
