@@ -195,7 +195,8 @@ snare, and it fades smoothly into the tail by a fifth of a second. Under a secon
 that first answer is quieter, so a short room stays short.
 
 `Mod` starts at `20`: the tail wanders in pitch a little, each part its own way, so no note
-rings on its own, a little less than a hall plug-in's does. Turned up, the tail turns to a
+rings on its own, a little less than a hall plug-in's does. Its loop moves quickly and only a
+little, so a snare's tail sounds the same from hit to hit. Turned up, the tail turns to a
 chorus. At `00` nothing in it moves, and every hit through it comes out the same.
 `Low damp` keeps a long tail from going muddy under a kick, where `Low cut` only takes the
 lows from what goes in. `Width` leaves the two sides added together
@@ -644,12 +645,13 @@ and `Width` work as `Reverb`'s do, and its tail is as long at every `Size`.
 | Setting | Does |
 |---|---|
 | `Size` | How big the plate is, from half to twice Dattorro's, his at `80` |
-| `Mod` | How much its tail shimmers, each line wandering its own way |
+| `Mod` | How much its tail shimmers, one line on each side wobbling its own way |
 
 `Mod` starts at `00`, where nothing in the plate moves and every hit through
-it sounds the same. Turn it up to keep a long tail from ringing metallic. Its
-lines wander apart rather than sweeping together, so a held chord shimmers
-without the flanging of one slow wobble. A change to `Size` bends the pitch of the tail a little as it glides,
+it sounds the same. Turn it up to keep a long tail from ringing metallic. One
+line on each side wobbles, quickly and only a little, at rates the two don't
+share, so a held chord shimmers without the flanging of one slow wobble and
+without its level swelling and dipping. A change to `Size` bends the pitch of the tail a little as it glides,
 taking about a second end to end.
 
 `Hall` is a big, smooth hall: eight delay lines feeding each other, after
@@ -667,9 +669,11 @@ long at every size.
 | `Early` | How loud its first reflections are, off at `00` |
 | `Mod` | How much its lines wobble, which keeps the tail from ringing |
 
-`Mod` starts at `40`, a slight wobble, so a snare's tail barely changes from
-hit to hit. Higher up the tail goes chorus-like; at `00` nothing moves, and the
-hall answers every hit exactly alike.
+`Mod` starts at `40`, a slight shimmer. Each line's delay wobbles quickly and
+only a little, each at its own rate, so the tail's pitch wanders while its
+level hardly swells or dips and a snare's tail barely changes from hit to hit.
+Higher up the tail goes chorus-like, then audibly wavers; at `00` nothing
+moves, and the hall answers every hit exactly alike.
 
 `Decay` is the middle's tail, from 500 Hz to 2 kHz; `Lows` and `Damp` set the
 lows' and highs' against it, so each band falls in its own time.

@@ -560,8 +560,8 @@ pub struct Plate {
     pub high_cut: u8,
     /// How big the plate is, from half to twice Dattorro's, evenly in ratio, with his at `80`.
     pub size: u8,
-    /// How far its tank's all-passes wobble, which keeps a long tail from ringing metallic. At `00`
-    /// it's still, as the plates it's tuned against are, and the same every time.
+    /// How far each half of its tank's first all-pass wobbles, which keeps a long tail from ringing
+    /// metallic. At `00` it's still, as the plates it's tuned against are, and the same every time.
     pub excursion: u8,
     /// From `00`, both sides together, to `FF`, as wide as they come out.
     #[serde(skip_serializing_if = "is_full")]

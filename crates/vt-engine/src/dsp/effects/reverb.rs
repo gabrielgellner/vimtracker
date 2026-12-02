@@ -5,10 +5,10 @@
 //! It has gone its own way from Clouds' tank, which Clouds keeps as the module has it in
 //! `clouds/reverb.rs` (decision 447). Its loops are 1.3 times as long, so more modes share the
 //! work, and spread less, so no frequency rings on far longer than its neighbours; each half's
-//! delay and first allpass wobble, slowly and each its own way, so no mode stands still; six
-//! diffusers spread what goes in rather than four; and each side of what comes out is five taps
-//! along both loops' delays, as Dattorro's plate takes its own, rather than where one side's
-//! allpasses end, so it differs side to side. The loops swell over a quarter of a second, so
+//! delay and first allpass wobble, quickly, shallowly and each its own way, so no mode stands
+//! still; six diffusers spread what goes in rather than four; and each side of what comes out is
+//! five taps along both loops' delays, as Dattorro's plate takes its own, rather than where one
+//! side's allpasses end, so it differs side to side. The loops swell over a quarter of a second, so
 //! twenty early taps a side, from short diffusers of their own, answer a hit at once and fade as
 //! the loops take over.
 //!
@@ -68,33 +68,35 @@ const HALVES: [[f32; 3]; 2] = [[2149.0, 2649.0, 4434.0], [2487.0, 2162.0, 6084.0
 /// back most ringing four times as long as those it holds back least, which stood out as modes.
 const LOOP_DIFFUSION: f32 = 0.5;
 /// How far each half's first allpass and its delay's read wobble either way, at the tuning rate,
-/// with `Mod` at `80`.
-const ALLPASS_WOBBLE: f32 = 30.0;
-const DELAY_WOBBLE: f32 = 20.0;
+/// with `Mod` at `80`: a tenth of what they did when their sines were ten times slower, for as
+/// much pitch wander (decision 528).
+const ALLPASS_WOBBLE: f32 = 3.0;
+const DELAY_WOBBLE: f32 = 2.0;
 /// How far the smear in the first diffuser moves either way, at the tuning rate, with `Mod` at
 /// `80`.
 const SMEAR: f32 = 22.5;
 /// How many times what it moves at `80` `Mod` moves everything at its top. At `00` nothing moves,
 /// so it answers every hit the same (decision 447).
 const MOST_MOD: f32 = 255.0 / 128.0;
-/// The slow wobbles, each a sine at its own rate in hertz and where in its turn it starts: the
-/// smear in the first diffuser's, then two for each of the four that move in the loop, the first
-/// half's allpass and delay and the second's. Each of those four is its two added, 0.6 and 0.4 of
-/// its depth, at rates no two share, so none moves in step with another and none repeats itself
-/// for minutes; one sine shared between lines swept their combs together, which flanged. They go
-/// round about once a second, twice as fast as they did, and `Mod` starts at a quarter of the
-/// depth: a held note wanders in pitch a little less than through VintageVerb, where slow, deep
-/// wobbles made it swell and dip, which a snare heard as a stutter (decision 447).
+/// The wobbles, each a sine at its own rate in hertz and where in its turn it starts: the smear
+/// in the first diffuser's, then two for each of the four that move in the loop, the first half's
+/// allpass and delay and the second's. Each of those four is its two added, 0.6 and 0.4 of its
+/// depth, at rates no two share, so none moves in step with another and none repeats itself for
+/// minutes; one sine shared between lines swept their combs together, which flanged. The loop's
+/// go round 6 to 13 times a second, quick and shallow: how far a read moves sets how much a hit's
+/// tail differs from the last and how much a held note swells and dips, and how fast, how far its
+/// pitch wanders. At about once a second and ten times as deep they wandered as far for half again
+/// the tremolo, and a snare's tail differed hit to hit three times as much (decisions 447 and 528).
 const WOBBLES: [(f64, f64); 9] = [
     (1.0, 0.0),
-    (0.62, 0.13),
-    (1.06, 0.71),
-    (0.74, 0.42),
-    (1.22, 0.05),
-    (0.58, 0.86),
-    (0.94, 0.33),
-    (0.82, 0.59),
-    (1.34, 0.21),
+    (6.2, 0.13),
+    (10.6, 0.71),
+    (7.4, 0.42),
+    (12.2, 0.05),
+    (5.8, 0.86),
+    (9.4, 0.33),
+    (8.2, 0.59),
+    (13.4, 0.21),
 ];
 /// How much of what goes in reaches the lines.
 const INPUT_GAIN: f32 = 0.25;
