@@ -6,6 +6,7 @@ Usage: live_bridge.py ping
        live_bridge.py null
        live_bridge.py remove
        live_bridge.py warp <in.wav> <out.wav> [--mode M] [--speed S] [--transpose N]
+                           [--bpm B [--preserve P] [--loop L] [--envelope E]]
 
 `ping` asks whether Live is answering. `params` loads a device, such as `"Glue Compressor"`, and
 lists its parameters: their names, ranges, what they show and a list's items, which a spec's
@@ -323,6 +324,66 @@ def render_warped(given: np.ndarray, rate: int, clip: dict, fresh: bool = False,
     return received, got, notes
 
 
+#: Silence before and after the input when Simpler plays it, in beats of the input's own tempo,
+#: whole beats so Simpler can warp the file as a whole number of them.
+SIMPLER_LEAD_BEATS = 1
+SIMPLER_TAIL_BEATS = 2
+
+
+def render_simpler(given: np.ndarray, rate: int, bpm: float, clip: dict, fresh: bool = False,
+                   cache: Path | None = None, quiet: bool = False) -> tuple[np.ndarray, int, dict]:
+    """`given`, at `bpm`, played warped by Simpler rather than as a clip, so Beats' Preserve,
+    Transient Loop Mode and Transient Envelope can be set (bridge 4's `render simpler`): `clip` is
+    `warp_mode`, `speed`, `beats_options` (`preserve`, `loop`, `envelope`) and Simpler's
+    `parameters` by Live's names. A beat of silence goes before the input and two after, so the
+    file lasts whole beats. Gives the whole recording, not lined up, as `render_warped` does, its
+    rate and what's known of the render, from the cache if it's been rendered before."""
+    cache = cache or CACHE
+    beat = 60.0 / bpm * rate
+    lead = round(SIMPLER_LEAD_BEATS * beat)
+    total = round((SIMPLER_LEAD_BEATS + SIMPLER_TAIL_BEATS) * beat + given.shape[1])
+    beats = total / beat
+    sent = np.zeros((2, total), dtype=np.float32)
+    sent[:, lead : lead + given.shape[1]] = given[:2]
+    digest = hashlib.sha256()
+    digest.update(json.dumps({"simpler": clip, "bpm": bpm, "rate": rate, "protocol": 4}, sort_keys=True).encode())
+    digest.update(np.ascontiguousarray(sent).tobytes())
+    key = "simpler-" + digest.hexdigest()[:24]
+    wav, notes_path = cache / f"{key}.wav", cache / f"{key}.json"
+    if wav.exists() and notes_path.exists() and not (fresh or FRESH):
+        got, samples = wavfile.read(wav)
+        return np.ascontiguousarray(samples.T, dtype=np.float32), got, json.loads(notes_path.read_text())
+    cache.mkdir(parents=True, exist_ok=True)
+    played = cache / f"{key}-played.wav"
+    wavfile.write(played, rate, np.ascontiguousarray(sent.T))
+    speed = float(clip.get("speed", 1.0))
+    seconds = sent.shape[1] / rate / speed + SPARE_SECONDS
+    if not quiet:
+        print(f"Live: rendering {seconds:.1f} s through Simpler, {json.dumps(clip)}", file=sys.stderr, flush=True)
+    answer = request("render simpler", timeout=seconds + 90.0, path=str(played), seconds=seconds, beats=beats,
+                     **clip)
+    from pedalboard.io import AudioFile
+
+    with AudioFile(answer["recorded"]) as file:
+        got = round(file.samplerate)
+        received = file.read(file.frames)
+    if received.shape[0] == 1:
+        received = np.vstack([received, received])
+    received = np.ascontiguousarray(received[:2], dtype=np.float32)
+    notes = {
+        "clip": clip,
+        "bpm": bpm,
+        "warp": answer["warp"],
+        "lead": lead / rate,
+        "recorded": answer["recorded"],
+        "rate": got,
+        "rendered": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+    wavfile.write(wav, got, np.ascontiguousarray(received.T))
+    notes_path.write_text(json.dumps(notes, indent=1))
+    return received, got, notes
+
+
 class LiveReference:
     """A reference that's one of Live's devices, in the place of a plugin pedalboard hosts. It
     talks to Live only when a render isn't cached."""
@@ -409,6 +470,11 @@ def main() -> None:
     warping.add_argument("--mode", default="Complex Pro", help="Complex Pro, Complex, Beats, Texture or Tones")
     warping.add_argument("--speed", type=float, default=1.0)
     warping.add_argument("--transpose", type=int, default=0)
+    warping.add_argument("--preserve", help="Beats' Preserve: Transients, 1/32 ... 1 Bar (Live's own if not given)")
+    warping.add_argument("--loop", help="Beats' Transient Loop Mode: Off, Forward or Back-and-Forth")
+    warping.add_argument("--envelope", type=float, help="Beats' Transient Envelope, 0 to 100")
+    warping.add_argument("--bpm", type=float, help="the file's own tempo: plays it through Simpler, as Beats' "
+                         "settings need (and --preserve, --loop or --envelope need this)")
     args = parser.parse_args()
     if args.command == "ping":
         answer = request("ping")
@@ -433,8 +499,18 @@ def main() -> None:
         rate, samples = wavfile.read(args.path)
         samples = samples.astype(np.float32) / (np.iinfo(samples.dtype).max if samples.dtype.kind == "i" else 1.0)
         given = np.vstack([samples, samples]) if samples.ndim == 1 else samples.T
-        clip = {"warp_mode": args.mode, "speed": args.speed, "transpose": args.transpose}
-        out, got, notes = render_warped(given, rate, clip, fresh=True)
+        beats = {key: value for key, value in
+                 (("preserve", args.preserve), ("loop", args.loop), ("envelope", args.envelope)) if value is not None}
+        if beats and args.bpm is None:
+            parser.error("--preserve, --loop and --envelope play the file through Simpler, which needs --bpm")
+        if args.bpm is not None:
+            if args.transpose:
+                parser.error("--transpose isn't played through Simpler")
+            clip = {"warp_mode": args.mode, "speed": args.speed, "beats_options": beats}
+            out, got, notes = render_simpler(given, rate, args.bpm, clip, fresh=True)
+        else:
+            clip = {"warp_mode": args.mode, "speed": args.speed, "transpose": args.transpose}
+            out, got, notes = render_warped(given, rate, clip, fresh=True)
         wavfile.write(args.out, got, np.ascontiguousarray(out.T))
         print(json.dumps(notes["warp"], indent=1))
     elif args.command == "introspect":

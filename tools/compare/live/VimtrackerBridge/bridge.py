@@ -31,6 +31,8 @@ A request is one line of JSON over TCP on 127.0.0.1, and its answer is one line 
   bridge first changed it, so the set is as it was. The next request makes them again.
 - `take`, `render take` and `probe take`: read a riff recorded into a clip, play it again and
   record it, or play a probe's notes on its instrument (`takes.py`, #565).
+- `render simpler`: play a file warped through Simpler, whose sample gives Beats' Preserve,
+  Transient Loop Mode and Transient Envelope, which a clip doesn't (`simpler.py`, #1207).
 
 Nothing here waits: Live calls `poll` about ten times a second from its main thread, and a
 request that takes time, such as a render, is a generator that yields until it's done. Everything
@@ -45,9 +47,9 @@ import os
 import socket
 import time
 
-from . import takes, values
+from . import simpler, takes, values
 
-VERSION = 3
+VERSION = 4
 HOST = "127.0.0.1"
 PORT = 47364
 SOURCE = "vt bridge source"
@@ -215,6 +217,8 @@ class Bridge:
             return self.reload()
         if command in takes.COMMANDS:
             return takes.handle(self, command, request)
+        if command in simpler.COMMANDS:
+            return simpler.handle(self, command, request)
         if command == "render":
             if self.rendering:
                 raise Refused("a render is already running")
@@ -228,7 +232,7 @@ class Bridge:
             return tempo_probe(self, request["path"])
         raise Refused(
             f"no command called {command}; there are ping, load, parameters, set, render, reload, remove, "
-            "introspect, take, render take and probe take"
+            "introspect, take, render take, probe take and render simpler"
         )
 
     def reload(self):
@@ -238,6 +242,7 @@ class Bridge:
             raise Refused("a render is running; reload once it's done")
         importlib.reload(values)
         importlib.reload(takes)
+        importlib.reload(simpler)
         module = importlib.reload(importlib.import_module(__name__))
         self.__class__ = module.Bridge
         return {"bridge": module.VERSION}
@@ -295,7 +300,7 @@ class Bridge:
         song = self.song()
         removed = []
         for index in reversed(range(len(song.tracks))):
-            if song.tracks[index].name in (SOURCE, SINK):
+            if song.tracks[index].name in (SOURCE, SINK, simpler.TRACK):
                 removed.append(song.tracks[index].name)
                 song.delete_track(index)
         saved = getattr(self, "saved_quantization", None)
@@ -308,7 +313,10 @@ class Bridge:
         song = self.song()
         for track in song.tracks:
             if track.name == name:
-                if not getattr(track, "has_audio_input", True) or not track.can_be_armed:
+                # Not `can_be_armed`: an audio track whose input went with a device deleted from
+                # the track it took, as Simpler's can (`simpler.py`), has No Input and can't be
+                # armed until it's routed again, which `tracks` does.
+                if not getattr(track, "has_audio_input", True):
                     raise Refused(f"the track called {name} isn't an audio track; rename or delete it")
                 return track
         song.create_audio_track(len(song.tracks))
@@ -593,6 +601,7 @@ def introspect():
         ("Application", "Application"),
         ("Browser", "Browser"),
         ("Sample", "Sample"),
+        ("SimplerDevice", "SimplerDevice"),
     ):
         module = getattr(Live, module_name, None)
         cls = getattr(module, class_name, None) if module is not None else None
@@ -659,6 +668,37 @@ WARP_SECONDS = 20.0
 TEMPO_RANGE = (20.0, 999.0)
 
 
+# Beats' own settings, as Live's clip view names them, and their numbers on `Live.Sample.Sample`:
+# Preserve (`beats_granulation_resolution`) and Transient Loop Mode (`beats_transient_loop_mode`).
+# Transient Envelope (`beats_transient_envelope`) is 0 to 100, as shown.
+BEATS_PRESERVE = {"1 Bar": 0, "1/2": 1, "1/4": 2, "1/8": 3, "1/16": 4, "1/32": 5, "Transients": 6}
+BEATS_LOOP = {"Off": 0, "Forward": 1, "Back-and-Forth": 2}
+
+
+def beats_options(sample, wanted):
+    """Set a sample's Beats settings, Preserve, Transient Loop Mode and Transient Envelope, from
+    `wanted`, a table of `preserve`, `loop` and `envelope`, each left as Live loads it when not
+    given, and give what each is now. They're on a `Live.Sample.Sample`, which Simpler has and
+    Live 12.4's clips don't (`simpler.py`)."""
+    wanted = wanted or {}
+    if "preserve" in wanted:
+        if wanted["preserve"] not in BEATS_PRESERVE:
+            raise Refused(f"no Preserve called {wanted['preserve']}; there are {', '.join(BEATS_PRESERVE)}")
+        sample.beats_granulation_resolution = BEATS_PRESERVE[wanted["preserve"]]
+    if "loop" in wanted:
+        if wanted["loop"] not in BEATS_LOOP:
+            raise Refused(f"no Transient Loop Mode called {wanted['loop']}; there are {', '.join(BEATS_LOOP)}")
+        sample.beats_transient_loop_mode = BEATS_LOOP[wanted["loop"]]
+    if "envelope" in wanted:
+        sample.beats_transient_envelope = float(wanted["envelope"])
+    named = lambda table, number: next((name for name, n in table.items() if n == int(number)), int(number))  # noqa: E731
+    return {
+        "preserve": named(BEATS_PRESERVE, sample.beats_granulation_resolution),
+        "loop": named(BEATS_LOOP, sample.beats_transient_loop_mode),
+        "envelope": float(sample.beats_transient_envelope),
+    }
+
+
 def warp(bridge, clip, wanted):
     """Warp a clip so it plays at `speed` times its own and `transpose` semitones and `detune`
     cents off, in `warp_mode`, and give what was done. A generator, as Live puts the clip's first
@@ -666,7 +706,8 @@ def warp(bridge, clip, wanted):
 
     The stretch is the set's tempo against the clip's: Live's own markers are taken out but the
     first and last, so the clip's tempo is even throughout, and the set's tempo is set to that
-    times `speed`, which the caller puts back. Complex Pro's Formants and Envelope aren't in
+    times `speed`, which the caller puts back; with `bpm`, a marker at the file's end makes the
+    clip's tempo that, rather than what Live guessed. Complex Pro's Formants and Envelope aren't in
     Live's Object Model (12.4.16 has neither), so they're left at Live's defaults; any clip property
     whose name has `formant` or `complex` in it is listed in the answer, in case a later Live has them."""
     mode = wanted.get("warp_mode", "Complex Pro")
@@ -689,7 +730,19 @@ def warp(bridge, clip, wanted):
     (b0, s0), (b1, s1) = markers[0], markers[-1]
     if s1 <= s0 or b1 <= b0:
         raise Refused(f"the clip's warp markers give it no tempo: {markers}")
-    own = (b1 - b0) / (s1 - s0) * 60.0
+    if wanted.get("bpm"):
+        # The file's own tempo, where Live's guess is off. What's left is the first marker and
+        # Live's shadow marker a 32nd after it, which can't be moved, so a marker goes at the
+        # file's end, its beat at the file's tempo; the shadow then follows it at the old tempo,
+        # so the tempo is taken from `bpm`, not the last two markers.
+        import Live
+
+        end = clip.sample_length / clip.sample_rate
+        beat = b0 + (end - s0) * float(wanted["bpm"]) / 60.0
+        clip.add_warp_marker(Live.Clip.WarpMarker(sample_time=end, beat_time=beat))
+        own = float(wanted["bpm"])
+    else:
+        own = (b1 - b0) / (s1 - s0) * 60.0
     tempo = own * speed
     if not TEMPO_RANGE[0] <= tempo <= TEMPO_RANGE[1]:
         raise Refused(f"{speed:g}x of the clip's {own:.2f} BPM is {tempo:.2f} BPM, outside Live's tempo range")
@@ -706,6 +759,7 @@ def warp(bridge, clip, wanted):
         "available": [int(m) for m in available] if available is not None else None,
         "markers found": len(found),
         "markers kept": len(list(clip.warp_markers)),
+        "markers": [(m.beat_time, m.sample_time) for m in clip.warp_markers][:8],
         "even": removable,
         "clip tempo": own,
         "set tempo": song.tempo,
