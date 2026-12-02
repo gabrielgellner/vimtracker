@@ -395,7 +395,7 @@ pub fn four_devices(app: &mut App) {
     for (effect, kind) in [
         ("Comp", "=="),
         ("EQ3", ""),
-        ("Distort", "--"),
+        ("Distort", "---"),
         ("Delay", ""),
     ] {
         press(app, "K");

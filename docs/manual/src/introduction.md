@@ -81,9 +81,11 @@ Juno's, phaser, flanger, tape, an exciter, a three-band EQ, a pitch shifter, a f
 resonator, comb and formant filters, a limiter and a compressor. The compressor has seven
 types: `Clean`; `Console`, an SSL bus compressor fitted to Arturia's Bus FORCE; `Glue`,
 fitted to Ableton Live's Glue Compressor; and `VCA`, `FET`, `Diode` and `Tube`, after a dbx
-165A, a UREI 1176, a Neve 33609 and a Gates Sta-Level, each fitted to Arturia's model of it. `Distort` has six modes and two
-guitar pedals, `Overdrive`, a Tube Screamer's circuit, and `Distortion`, an op-amp
-distortion. See [The FX page and its effects](guides/track-fx.md).
+165A, a UREI 1176, a Neve 33609 and a Gates Sta-Level, each fitted to Arturia's model of it.
+`Distort` has six modes and three guitar pedals, `Overdrive`, a Tube Screamer's circuit,
+`Hot`, the same pedal driven far harder, as Ableton Live's Pedal drives it, with a bass and
+a mid band, and `Distortion`, an op-amp distortion. See [The FX page and its
+effects](guides/track-fx.md).
 
 **Graphics** are images the terminal is sent, drawn at its own pixels: the filter's
 curve with a mark at its cutoff, a sampler's slice as a thumbnail with its start and end,

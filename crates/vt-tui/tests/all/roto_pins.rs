@@ -36,6 +36,7 @@ const PINS: &[(&str, &str, Option<u64>)] = &[
     ("fx/delay", "0f235234370c1841", Some(0x7b8223a3d178f438)),
     ("fx/distort-crush", "1758007d187b3a71", Some(0xbed4c99ed7e1fcf5)),
     ("fx/distort-down", "3f425b13386a286d", Some(0x2789f528c438ef5c)),
+    ("fx/distort-hot", "6770540f03352200", None),
     ("fx/distort-pedal", "7548782a581b3635", None),
     ("fx/distort", "3f6328760c782d3a", None),
     ("fx/echo", "4e1f1006297d0053", None),

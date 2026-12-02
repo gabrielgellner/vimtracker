@@ -1,0 +1,157 @@
+# Distort's `Hot` against Ableton Live's Pedal in its Overdrive mode, given a sweep too quiet to
+# clip, so what's heard is the gain and EQ around the clip (#583): Drive and `Amount` at five places
+# with the tone controls neutral, then Pedal's Treble against our `Tone`, and its Bass, Mid and Mid
+# Freq against ours.
+#
+#   uv run run.py specs/live-pedal-hot-response.toml --report out/live-pedal-hot-response.html
+
+rate = 48000
+
+[input]
+signal = "sweep"
+from = 20.0
+to = 20000.0
+level = -70.0
+seconds = 4.0
+
+[ours]
+effects = ["distort"]
+
+[ours.settings]
+1.distort.type = "Hot"
+1.distort.amount = 0x80
+1.distort.tone = 0x80
+1.distort.mix = 0xFF
+
+[reference]
+live = "Pedal"
+
+[reference.parameters]
+Type = "Overdrive"
+Drive = "50 %"
+Output = "0 dB"
+Bass = "0 %"
+Mid = "0 %"
+Treble = "0 %"
+"Dry/Wet" = "100 %"
+
+[report]
+kind = "response"
+title = "Hot's EQ against Live's Pedal"
+figure = ["1.distort.type"]
+row = "1.distort.amount"
+column = "1.distort.tone"
+about = """
+Our `Hot` against Live's Pedal in its Overdrive mode, fully wet, its output at 0 dB, given a \
+sweep at -70 dBFS, which neither clips, so the curves are the gain and EQ around the clip. \
+`Amount` `00`, `40`, `80`, `C0` and `FF` are set against Drive 0, 25, 50, 75 and 100% with \
+`Tone` `80` against Treble 0%; then at `Amount` `80`, `Tone` `00`, `40`, `C0` and `FF` against \
+Treble -100, -50, 50 and 100%. Then `Bass` and `Mid` against Pedal's Bass and Mid at -100, \
+-50, 50 and 100%, `00`, `40`, `C0` and `FF`, and `Mid` at its ends at each `Mid freq` against \
+Mid Freq's Low, Mid and High.
+"""
+
+[[cases]]
+name = "amount-00"
+ours = { 1.distort.amount = 0x00 }
+reference = { Drive = "0 %" }
+
+[[cases]]
+name = "amount-40"
+ours = { 1.distort.amount = 0x40 }
+reference = { Drive = "25 %" }
+
+[[cases]]
+name = "amount-80"
+ours = { 1.distort.amount = 0x80 }
+reference = { Drive = "50 %" }
+
+[[cases]]
+name = "amount-C0"
+ours = { 1.distort.amount = 0xC0 }
+reference = { Drive = "75 %" }
+
+[[cases]]
+name = "amount-FF"
+ours = { 1.distort.amount = 0xFF }
+reference = { Drive = "100 %" }
+
+[[cases]]
+name = "tone-00"
+ours = { 1.distort.tone = 0x00 }
+reference = { Treble = "-100 %" }
+
+[[cases]]
+name = "tone-40"
+ours = { 1.distort.tone = 0x40 }
+reference = { Treble = "-50 %" }
+
+[[cases]]
+name = "tone-C0"
+ours = { 1.distort.tone = 0xC0 }
+reference = { Treble = "50 %" }
+
+[[cases]]
+name = "tone-FF"
+ours = { 1.distort.tone = 0xFF }
+reference = { Treble = "100 %" }
+
+[[cases]]
+name = "bass-00"
+ours = { 1.distort.bass = 0x00 }
+reference = { Bass = "-100 %" }
+
+[[cases]]
+name = "bass-40"
+ours = { 1.distort.bass = 0x40 }
+reference = { Bass = "-50 %" }
+
+[[cases]]
+name = "bass-C0"
+ours = { 1.distort.bass = 0xC0 }
+reference = { Bass = "50 %" }
+
+[[cases]]
+name = "bass-FF"
+ours = { 1.distort.bass = 0xFF }
+reference = { Bass = "100 %" }
+
+[[cases]]
+name = "mid-00"
+ours = { 1.distort.mid = 0x00 }
+reference = { Mid = "-100 %" }
+
+[[cases]]
+name = "mid-40"
+ours = { 1.distort.mid = 0x40 }
+reference = { Mid = "-50 %" }
+
+[[cases]]
+name = "mid-C0"
+ours = { 1.distort.mid = 0xC0 }
+reference = { Mid = "50 %" }
+
+[[cases]]
+name = "mid-FF"
+ours = { 1.distort.mid = 0xFF }
+reference = { Mid = "100 %" }
+
+[[cases]]
+name = "mid-low-00"
+ours = { 1.distort.mid = 0x00, 1.distort.midfreq = 0 }
+reference = { Mid = "-100 %", "Mid Freq" = "Low" }
+
+[[cases]]
+name = "mid-low-FF"
+ours = { 1.distort.mid = 0xFF, 1.distort.midfreq = 0 }
+reference = { Mid = "100 %", "Mid Freq" = "Low" }
+
+[[cases]]
+name = "mid-high-00"
+ours = { 1.distort.mid = 0x00, 1.distort.midfreq = 2 }
+reference = { Mid = "-100 %", "Mid Freq" = "High" }
+
+[[cases]]
+name = "mid-high-FF"
+ours = { 1.distort.mid = 0xFF, 1.distort.midfreq = 2 }
+reference = { Mid = "100 %", "Mid Freq" = "High" }

@@ -227,8 +227,8 @@ const TABLE: &[Owned] = &[
     // The slot effects.
     Owned {
         owner: "Distort",
-        glides: "amount bits rate mix gain tone mulaw track",
-        steps: &[("type", CHOICE)],
+        glides: "amount bits rate mix gain tone mulaw track bass mid",
+        steps: &[("type", CHOICE), ("midfreq", CHOICE)],
     },
     Owned {
         owner: "Delay",

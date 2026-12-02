@@ -2639,8 +2639,9 @@ Made with the author's agreement on 2026-11-06. Not built yet. *Since built, wit
 
 | Setting | Values | Default |
 |---|---|---|
-| `Type` | `Soft`, `Hard`, `Fold`, `Sine`, `Crush`, `Down`, and the guitar pedals `Overdrive` and `Distortion` (#361, decision 130) | `Soft` |
+| `Type` | `Soft`, `Hard`, `Fold`, `Sine`, `Crush`, `Down`, and the guitar pedals `Overdrive`, `Hot` and `Distortion` (#361, #583, decisions 130 and 527) | `Soft` |
 | `Tone` | The pedals only: `00` dark to `FF` bright | `80` |
+| `Bass`, `Mid`, `Mid freq` | `Hot` only: bands after its clip, a cut at `00` to a lift at `FF`, and where `Mid` sits, `520 Hz`, `1 kHz` or `1.8 kHz` (decision 527) | `80`, `80`, `1 kHz` |
 | `Amount` | `00` to `FF`, more of what `Type` does. `Crush` has `Bits` here | `40` |
 | `Mix` | `00` dry to `FF` wet | `FF` |
 | `Gain` | On the level scale, after `Mix` | `E0`, which is 0 dB |

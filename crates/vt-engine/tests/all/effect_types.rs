@@ -45,7 +45,7 @@ fn settings() -> [(Insert, &'static str, u8); 6] {
         (Insert::Clouds(Clouds::DEFAULT), "quality", 4),
         (Insert::Beads(Beads::DEFAULT), "mode", 2),
         (Insert::Beads(Beads::DEFAULT), "quality", 4),
-        (distort(), "type", 8),
+        (distort(), "type", 9),
         (Insert::Chorus(Chorus::DEFAULT), "type", 5),
     ]
 }

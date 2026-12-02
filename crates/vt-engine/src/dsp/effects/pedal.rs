@@ -13,6 +13,11 @@
 //!   its 220R and 1k give either way: at `80` it does nothing, so the highs fall away past the
 //!   mids, as both the circuit and Ableton Live's Pedal in its Overdrive mode have them (decision
 //!   266). `Amount`'s taper stays the circuit's log pot, as Pedal's Drive differs from it.
+//! - `Hot` is the same Tube Screamer with Pedal's Drive in place of the circuit's (decision 527): a
+//!   linear 1.8M pot, so its gain rises evenly with `Amount` and the bass in its gain branch is
+//!   driven into the diodes along with the mids, clipping from as quiet as Pedal's does at every
+//!   Drive. After the tone stage come Pedal's `Bass`, a peak around 91 Hz, and its `Mid`, a peak
+//!   at one of three places, each fitted to Pedal's by its output.
 //! - `Distortion` is an op-amp distortion's, as ElectroSmash's "ProCo RAT Analysis" lays out:
 //!   high gain, then clipping to ground, then a tone low-pass. Its gain, its clip's knee and offset,
 //!   and its level are fitted to Arturia's Dist OPAMP-21, after Tech 21's SansAmp, in its `Modern` mode,
@@ -20,13 +25,14 @@
 //!   ceiling however hard it's driven. `Tone` is a 12 dB an octave low-pass, as the RAT's `Filter`
 //!   is a low-pass, though a gentler one.
 //!
-//! Both run their clipping at four times the rate. The circuit values are the published
+//! Each runs its clipping at four times the rate. The circuit values are the published
 //! schematics'; everything else, the scaling, the fitting and the code, is this program's own.
 
 use std::f32::consts::TAU;
 
 use vt_model::insert::DistortType;
 
+use crate::dsp::blocks::biquad::Biquad;
 use crate::dsp::blocks::coefficient::of_corner;
 use crate::dsp::blocks::oversampler::QuadrupleOversampler;
 use crate::dsp::blocks::plaits_parts::Svf;
@@ -69,6 +75,30 @@ const OVERDRIVE_TOP_HZ: f32 = 12_000.0;
 /// out as loud as it went in at `Amount`'s and `Tone`'s defaults: within 0.05 dB still with the
 /// darker tone stage, as most of a 303 line is under its mids.
 const OVERDRIVE_LEVEL: f32 = 0.43;
+
+/// `Hot`'s drive pot in place of the Tube Screamer's 500k log one: linear and 1.8M, so its gain
+/// rises evenly with `Amount`, as Pedal's Drive does, from the circuit's 20.7 dB at `00` to
+/// 1.85M over 4.7k, 51.9 dB, at `FF`, where the circuit reaches 41.4. Fitted so a sine starts to
+/// clip within a dB of where Pedal's does at every Drive (decision 527).
+const HOT_DRIVE_POT: f32 = 1_800_000.0;
+/// The lowest its feedback capacitor's corner falls to is the Tube Screamer's with its drive fully
+/// up, 5.7 kHz, as the feedback's resistance stands at no more than the circuit's there: with the
+/// whole 1.85M the 51 pF would take the highs off from 1.7 kHz, which Pedal doesn't.
+const HOT_FEEDBACK_CORNER_RESISTOR: f32 = OVERDRIVE_FEEDBACK_RESISTOR + OVERDRIVE_DRIVE_POT;
+/// `Hot`'s level against `Overdrive`'s: 3 dB down, so a 303 line comes out as loud as through
+/// Pedal at the same Drive, within a few tenths of a dB at 25, 50 and 100%.
+const HOT_TRIM: f32 = 0.708;
+/// `Hot`'s bands after its clip, each a peak: where, how wide and how far it lifts or cuts at its
+/// ends, as Pedal's `Bass` and its `Mid` at each `Mid Freq` measure.
+const HOT_BASS: (f32, f32, f32) = (91.0, 0.85, 12.6);
+const HOT_MIDS: [(f32, f32, f32); 3] = [
+    (521.0, 1.37, 7.8),
+    (1_039.0, 0.58, 7.0),
+    (1_834.0, 0.31, 6.7),
+];
+/// How much of a band's lift or cut its knob gives at a quarter, half and three quarters of the way
+/// from the middle to either end, as Pedal's knobs do: most of it in the first half.
+const HOT_BAND_TAPER: [f32; 5] = [0.0, 0.275, 0.67, 0.815, 1.0];
 
 /// `Distortion`'s gain before it clips, in dB, at `Amount` `00`, and how much more `FF` adds:
 /// Dist OPAMP-21's `Drive` from about 5% to 100%, as `Amount`'s place is that `Drive`'s.
@@ -127,6 +157,17 @@ pub(crate) fn diode_pair(w: f32, k: f32) -> f32 {
     v.copysign(w)
 }
 
+/// How much of a band's lift or cut a knob from `-1` to `1` gives, from `-1` to `1`.
+#[inline]
+fn band_share(knob: f32) -> f32 {
+    let along = knob.abs().min(1.0) * 4.0;
+    let below = (along as usize).min(3);
+    let within = along - below as f32;
+    let share =
+        HOT_BAND_TAPER[below] + (HOT_BAND_TAPER[below + 1] - HOT_BAND_TAPER[below]) * within;
+    share.copysign(knob)
+}
+
 /// A clip that's straight through, then flat at 1, with a knee.
 #[inline]
 fn hard_knee(x: f32) -> f32 {
@@ -154,6 +195,9 @@ struct Channel {
     top: f32,
     /// `Distortion`'s tone low-pass.
     low_pass: Svf,
+    /// `Hot`'s bass and middle bands.
+    bass: [f32; 2],
+    mid: [f32; 2],
     /// The output's coupling capacitor, as the low-pass its high-pass is the difference from.
     coupling: f32,
 }
@@ -168,6 +212,11 @@ impl Channel {
             && self.shelf.abs() < QUIET
             && self.top.abs() < QUIET
             && self.coupling.abs() < QUIET
+            && self
+                .bass
+                .iter()
+                .chain(&self.mid)
+                .all(|state| state.abs() < QUIET)
     }
 
     /// One side through the Tube Screamer.
@@ -202,6 +251,14 @@ impl Channel {
         self.top * OVERDRIVE_LEVEL / VOLTS_AT_FULL_SCALE
     }
 
+    /// One side through the hotter Tube Screamer, then its bands.
+    #[inline]
+    fn hot(&mut self, input: f32, worked: &Coefficients) -> f32 {
+        let driven = self.overdrive(input, worked) * HOT_TRIM;
+        let bassed = worked.bass.process(&mut self.bass, driven);
+        worked.mid.process(&mut self.mid, bassed)
+    }
+
     /// One side through the op-amp distortion.
     #[inline]
     fn distortion(&mut self, input: f32, worked: &Coefficients) -> f32 {
@@ -222,6 +279,8 @@ impl SameBits for Channel {
         // The output's first, as what's most likely to differ.
         self.coupling.same_bits(&other.coupling)
             && self.top.same_bits(&other.top)
+            && self.bass.same_bits(&other.bass)
+            && self.mid.same_bits(&other.mid)
             && self.shelf.same_bits(&other.shelf)
             && self.tone.same_bits(&other.tone)
             && self.feedback.same_bits(&other.feedback)
@@ -245,6 +304,9 @@ struct Coefficients {
     shelf: f32,
     top: f32,
     treble: f32,
+    /// `Hot`'s bands.
+    bass: Biquad,
+    mid: Biquad,
     /// `Distortion`'s gain going in, and its high-passes' one-pole.
     drive: f32,
     distortion_high_pass: f32,
@@ -261,6 +323,8 @@ same_bits_by_fields!(Coefficients {
     shelf,
     top,
     treble,
+    bass,
+    mid,
     drive,
     distortion_high_pass,
     coupling,
@@ -277,6 +341,8 @@ impl Default for Coefficients {
             shelf: 0.0,
             top: 0.0,
             treble: 1.0,
+            bass: Biquad::FLAT,
+            mid: Biquad::FLAT,
             drive: 1.0,
             distortion_high_pass: 0.0,
             coupling: 0.0,
@@ -293,8 +359,12 @@ pub(crate) struct Pedal {
     /// the rate.
     channels: Sides<Channel>,
     tone: Smoothed,
-    /// The settings and rate the coefficients below were worked out for.
-    worked_out: (f32, f32, f32),
+    /// `Hot`'s bands, each from `-1` to `1`, and where its middle one sits.
+    bass: Smoothed,
+    mid: Smoothed,
+    mid_freq: u8,
+    /// The pedal, the settings and the rate the coefficients below were worked out for.
+    worked_out: [f32; 7],
     coefficients: Coefficients,
     /// Whether it's resting at zero, with nothing going in.
     resting: bool,
@@ -303,6 +373,9 @@ pub(crate) struct Pedal {
 same_bits_by_fields!(Pedal {
     channels,
     tone,
+    bass,
+    mid,
+    mid_freq,
     worked_out,
     coefficients,
     resting,
@@ -313,7 +386,10 @@ impl Default for Pedal {
         Self {
             channels: Sides::default(),
             tone: Smoothed::at(0.5),
-            worked_out: (f32::NAN, f32::NAN, f32::NAN),
+            bass: Smoothed::at(0.0),
+            mid: Smoothed::at(0.0),
+            mid_freq: 1,
+            worked_out: [f32::NAN; 7],
             coefficients: Coefficients::default(),
             resting: true,
         }
@@ -321,31 +397,62 @@ impl Default for Pedal {
 }
 
 impl Pedal {
-    /// Follow the slot's `Tone`, from `0` to `1`.
-    pub(crate) fn follow(&mut self, tone: f32) {
+    /// Follow the slot's `Tone`, from `0` to `1`, and `Hot`'s `Bass` and `Mid`, from `-1` to `1`,
+    /// and `Mid freq`, a place among its three.
+    pub(crate) fn follow(&mut self, tone: f32, bass: f32, mid: f32, mid_freq: u8) {
         self.tone.target = tone;
+        self.bass.target = bass;
+        self.mid.target = mid;
+        self.mid_freq = mid_freq.min(HOT_MIDS.len() as u8 - 1);
     }
 
     /// Jump to the settings, for playing from the start or a pedal just chosen.
     pub(crate) fn settle(&mut self) {
         self.tone.settle();
+        self.bass.settle();
+        self.mid.settle();
     }
 
     /// Work out the coefficients for these settings, if they've moved.
-    fn work_out(&mut self, amount: f32, tone: f32, rate: f32) {
-        if self.worked_out == (amount, tone, rate) {
+    fn work_out(&mut self, kind: DistortType, amount: f32, tone: f32, rate: f32) {
+        let hot = kind == DistortType::Hot;
+        let (bass, mid) = if hot {
+            (self.bass.value, self.mid.value)
+        } else {
+            (0.0, 0.0)
+        };
+        let key = [
+            f32::from(hot),
+            amount,
+            tone,
+            bass,
+            mid,
+            f32::from(self.mid_freq),
+            rate,
+        ];
+        #[allow(
+            clippy::float_cmp,
+            reason = "the same settings to the bit need nothing worked out again"
+        )]
+        if self.worked_out == key {
             return;
         }
-        self.worked_out = (amount, tone, rate);
+        self.worked_out = key;
         let higher = rate * OVERSAMPLING;
         let worked = &mut self.coefficients;
-        // The Tube Screamer.
-        let feedback = OVERDRIVE_FEEDBACK_RESISTOR + OVERDRIVE_DRIVE_POT * audio_taper(amount);
+        // The Tube Screamer, or `Hot`'s hotter one.
+        let (feedback, capacitor_feedback) = if hot {
+            let feedback = OVERDRIVE_FEEDBACK_RESISTOR + HOT_DRIVE_POT * amount;
+            (feedback, feedback.min(HOT_FEEDBACK_CORNER_RESISTOR))
+        } else {
+            let feedback = OVERDRIVE_FEEDBACK_RESISTOR + OVERDRIVE_DRIVE_POT * audio_taper(amount);
+            (feedback, feedback)
+        };
         worked.gain = feedback / OVERDRIVE_GAIN_RESISTOR;
         worked.diodes = 2.0 * DIODE_SATURATION_CURRENT * feedback;
         let branch_hz = 1.0 / (TAU * OVERDRIVE_GAIN_RESISTOR * OVERDRIVE_GAIN_CAPACITOR);
         worked.gain_branch = of_corner(branch_hz, higher);
-        let feedback_hz = 1.0 / (TAU * feedback * OVERDRIVE_FEEDBACK_CAPACITOR);
+        let feedback_hz = 1.0 / (TAU * capacitor_feedback * OVERDRIVE_FEEDBACK_CAPACITOR);
         worked.feedback = of_corner(feedback_hz.min(higher * 0.45), higher);
         worked.tone_low_pass = of_corner(OVERDRIVE_TONE_HZ, rate);
         worked.top = of_corner(OVERDRIVE_TOP_HZ.min(rate * 0.45), rate);
@@ -358,6 +465,12 @@ impl Pedal {
         let middle_hz = lifted_hz / most.sqrt();
         worked.treble = most.powf(2.0 * tone - 1.0);
         worked.shelf = of_corner((middle_hz * worked.treble.sqrt()).min(rate * 0.45), rate);
+        if hot {
+            let (hertz, q, most) = HOT_BASS;
+            worked.bass = Biquad::peak(hertz, q, most * band_share(bass), rate);
+            let (hertz, q, most) = HOT_MIDS[usize::from(self.mid_freq)];
+            worked.mid = Biquad::peak(hertz, q, most * band_share(mid), rate);
+        }
         // The op-amp distortion.
         worked.drive =
             10_f32.powf((DISTORTION_LEAST_GAIN_DB + amount * DISTORTION_GAIN_RANGE_DB) / 20.0);
@@ -388,11 +501,14 @@ impl Pedal {
         }
         self.resting = false;
         let tone = self.tone.next(smoothing);
-        self.work_out(amount, tone, rate as f32);
+        self.bass.next(smoothing);
+        self.mid.next(smoothing);
+        self.work_out(kind, amount, tone, rate as f32);
         let worked = self.coefficients;
         let out = self.channels.process(input, same, |channel, input| {
             let pedal = match kind {
                 DistortType::Overdrive => channel.overdrive(input, &worked),
+                DistortType::Hot => channel.hot(input, &worked),
                 DistortType::Distortion => channel.distortion(input, &worked),
                 _ => return input,
             };
@@ -409,7 +525,7 @@ impl Pedal {
         {
             // Start again from nothing, so no filter decays into denormals.
             self.channels = Sides::default();
-            self.worked_out = (f32::NAN, f32::NAN, f32::NAN);
+            self.worked_out = [f32::NAN; 7];
             self.resting = true;
             return [0.0; 2];
         }

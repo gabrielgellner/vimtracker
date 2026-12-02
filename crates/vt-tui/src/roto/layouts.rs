@@ -1179,6 +1179,23 @@ const PEDAL: DeviceLayout = live(
         ],
     )],
 );
+/// `Hot`'s: a pedal's gain and tone, then its bass and middle bands and where the middle one sits.
+const HOT: DeviceLayout = live(
+    "fx/distort-hot",
+    &[knobs(
+        DistortType::Hot.name(),
+        [
+            s("amount"),
+            s("tone"),
+            s("bass"),
+            s("mid"),
+            s("midfreq"),
+            GAP,
+            s("mix"),
+            s("gain"),
+        ],
+    )],
+);
 /// The repeats, their stereo and their tone, with ping-pong on the button under `Width`. How its
 /// time moves, `Retime` and `Wow`, past eight knobs, is on a second page.
 const DELAY: DeviceLayout = stored(
@@ -2525,7 +2542,8 @@ const BY_VOICE: [&DeviceLayout; SynthVoice::ALL.len()] = by_kind([
     (SynthVoice::Modem as usize, &MODEM),
 ]);
 
-/// Distort's layouts, by its type: those that shape the wave share one, as do the pedals.
+/// Distort's layouts, by its type: those that shape the wave share one, as do the two pedals with
+/// only a tone.
 const BY_DISTORT_TYPE: [&DeviceLayout; DistortType::ALL.len()] = by_kind([
     (DistortType::Soft as usize, &SHAPING),
     (DistortType::Hard as usize, &SHAPING),
@@ -2534,6 +2552,7 @@ const BY_DISTORT_TYPE: [&DeviceLayout; DistortType::ALL.len()] = by_kind([
     (DistortType::Crush as usize, &CRUSH),
     (DistortType::Down as usize, &DOWN),
     (DistortType::Overdrive as usize, &PEDAL),
+    (DistortType::Hot as usize, &HOT),
     (DistortType::Distortion as usize, &PEDAL),
 ]);
 

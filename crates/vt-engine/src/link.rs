@@ -1878,10 +1878,13 @@ mod tests {
     #[test]
     fn every_distort_type_never_allocates_in_the_callback() {
         let pool = samples();
-        let mut song = song(8, 16);
+        let mut song = song(DistortType::ALL.len(), 16);
         for (track, kind) in song.tracks.iter_mut().zip(DistortType::ALL) {
+            // `Hot`'s bands away from the middle, so they're worked out too.
             let insert = Insert::Distort(Distort {
                 kind,
+                bass: 0xC0,
+                mid: 0x30,
                 ..Distort::default()
             });
             track.inserts = [insert; INSERTS];

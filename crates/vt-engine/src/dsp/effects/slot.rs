@@ -1867,6 +1867,12 @@ mod tests {
                 kind: DistortType::Overdrive,
                 ..Distort::DEFAULT
             }),
+            Insert::Distort(Distort {
+                kind: DistortType::Hot,
+                bass: 0xFF,
+                mid: 0x00,
+                ..Distort::DEFAULT
+            }),
         ];
         let smoothing = crate::dsp::blocks::smoother::coefficient(RATE);
         let sidechains = SidechainFrames::default();

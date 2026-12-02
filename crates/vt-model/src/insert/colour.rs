@@ -24,6 +24,10 @@ pub enum DistortType {
     /// A Tube Screamer's: the mids clipped softly by diodes in an op-amp's feedback and added back
     /// to the clean sound, then its treble cut and lift, which does nothing at `Tone` `80`.
     Overdrive,
+    /// The same Tube Screamer driven far harder, as Ableton Live's Pedal in its Overdrive mode is:
+    /// `Amount` turns its gain up evenly, by 31 dB at `FF`, the bass with the mids, so it
+    /// clips from far quieter, with a `Bass` and a `Mid` band after the clip.
+    Hot,
     /// An op-amp distortion's, as a RAT's or a SansAmp's: high gain and hard clipping, then a tone
     /// low-pass.
     Distortion,
@@ -31,7 +35,7 @@ pub enum DistortType {
 
 impl DistortType {
     /// Every type, in the order `+` goes through them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Soft,
         Self::Hard,
         Self::Fold,
@@ -39,12 +43,13 @@ impl DistortType {
         Self::Crush,
         Self::Down,
         Self::Overdrive,
+        Self::Hot,
         Self::Distortion,
     ];
 
     /// Whether it's one of the guitar pedals, which have a `Tone`.
     pub fn is_pedal(self) -> bool {
-        matches!(self, Self::Overdrive | Self::Distortion)
+        matches!(self, Self::Overdrive | Self::Hot | Self::Distortion)
     }
 
     /// The name on screen.
@@ -55,7 +60,7 @@ impl DistortType {
 
 crate::listed::listed!(DistortType);
 
-const DISTORT_TYPE_NAMES: [&str; 8] = [
+const DISTORT_TYPE_NAMES: [&str; 9] = [
     "Soft",
     "Hard",
     "Fold",
@@ -63,6 +68,7 @@ const DISTORT_TYPE_NAMES: [&str; 8] = [
     "Crush",
     "Down",
     "Overdrive",
+    "Hot",
     "Distortion",
 ];
 pub(super) const TYPE_PARAM: Entry = Entry {
@@ -147,9 +153,40 @@ const PEDAL_TONE_PARAM: Entry = Entry {
     default: 0x80,
     place: Place::Own,
 };
+/// `Hot`'s bass band after its clip, around 91 Hz, from a cut at `00` to a lift at `FF`, as Pedal's
+/// `Bass` is.
+const HOT_BASS_PARAM: Entry = Entry {
+    meaning: "lifts or cuts the bass after the clip, around 90 Hz",
+    name: "Bass",
+    key: "bass",
+    label: Some("BASS"),
+    ..PEDAL_TONE_PARAM
+};
+/// `Hot`'s middle band after its clip, at the frequency `Mid freq` picks.
+const HOT_MID_PARAM: Entry = Entry {
+    meaning: "lifts or cuts the mids after the clip, where Mid freq says",
+    name: "Mid",
+    key: "mid",
+    label: Some("MID"),
+    ..PEDAL_TONE_PARAM
+};
+/// Where `Hot`'s middle band sits: Pedal's `Mid Freq`, its three places as measured.
+pub const HOT_MID_FREQ_NAMES: [&str; 3] = ["520 Hz", "1 kHz", "1.8 kHz"];
+const HOT_MID_FREQ_PARAM: Entry = Entry {
+    meaning: "where the Mid band sits: low mids, the middle, or upper mids",
+    name: "Mid freq",
+    key: "midfreq",
+    label: Some("MFRQ"),
+    kind: Kind::Stepped {
+        choices: &HOT_MID_FREQ_NAMES,
+        wraps: false,
+    },
+    default: 1,
+    place: Place::Own,
+};
 /// Every setting a distortion has in any of its modes, in the order songs number them. Each mode
 /// shows only its own.
-pub(crate) const DISTORT_PARAMS: [Entry; 9] = [
+pub(crate) const DISTORT_PARAMS: [Entry; 12] = [
     TYPE_PARAM,
     AMOUNT_PARAM,
     BITS_PARAM,
@@ -159,6 +196,9 @@ pub(crate) const DISTORT_PARAMS: [Entry; 9] = [
     PEDAL_TONE_PARAM,
     MU_LAW_PARAM,
     FOLLOW_PARAM,
+    HOT_BASS_PARAM,
+    HOT_MID_PARAM,
+    HOT_MID_FREQ_PARAM,
 ];
 /// What the shaping modes have: how hard it drives.
 const SHAPING: Mode = Mode {
@@ -168,6 +208,16 @@ const SHAPING: Mode = Mode {
 /// The pedals have a tone control as well.
 const PEDAL: Mode = Mode {
     shown: &places_of(&DISTORT_PARAMS, ["type", "amount", "tone", "mix", "gain"]),
+    grid: None,
+};
+/// `Hot` has a bass and a middle band after its clip as well.
+const HOT: Mode = Mode {
+    shown: &places_of(
+        &DISTORT_PARAMS,
+        [
+            "type", "amount", "tone", "bass", "mid", "midfreq", "mix", "gain",
+        ],
+    ),
     grid: None,
 };
 /// `Crush` has whole bits in place of an `Amount`.
@@ -184,7 +234,7 @@ const DOWN: Mode = Mode {
 pub(super) const DISTORT_SHOWN: Shown = Shown::ByType {
     type_at: place_of(&DISTORT_PARAMS, "type"),
     modes: &[
-        SHAPING, SHAPING, SHAPING, SHAPING, CRUSH, DOWN, PEDAL, PEDAL,
+        SHAPING, SHAPING, SHAPING, SHAPING, CRUSH, DOWN, PEDAL, HOT, PEDAL,
     ],
 };
 
@@ -232,6 +282,17 @@ pub struct Distort {
     /// Whether `Down` holds at a whole number of times the note's frequency: `1`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub track: u8,
+    /// `Hot`'s bass and middle bands, each nothing at `80`, and where the middle one sits, as a
+    /// place among [`HOT_MID_FREQ_NAMES`].
+    #[serde(default = "default_tone", skip_serializing_if = "is_middle")]
+    pub bass: u8,
+    #[serde(default = "default_tone", skip_serializing_if = "is_middle")]
+    pub mid: u8,
+    #[serde(
+        default = "default_mid_freq",
+        skip_serializing_if = "is_default_mid_freq"
+    )]
+    pub mid_freq: u8,
 }
 
 impl Distort {
@@ -246,6 +307,9 @@ impl Distort {
         tone: PEDAL_TONE_PARAM.default,
         mu_law: 0,
         track: 0,
+        bass: HOT_BASS_PARAM.default,
+        mid: HOT_MID_PARAM.default,
+        mid_freq: HOT_MID_FREQ_PARAM.default,
     };
 
     effect_settings! {
@@ -258,6 +322,9 @@ impl Distort {
         tone,
         mu_law,
         track,
+        bass,
+        mid,
+        mid_freq,
     }
 }
 
@@ -277,6 +344,14 @@ fn default_rate() -> u8 {
 
 fn default_tone() -> u8 {
     PEDAL_TONE_PARAM.default
+}
+
+fn default_mid_freq() -> u8 {
+    HOT_MID_FREQ_PARAM.default
+}
+
+fn is_default_mid_freq(value: &u8) -> bool {
+    *value == HOT_MID_FREQ_PARAM.default
 }
 
 /// How far a tape's `Drive` turns what goes in up or down, at either end, in dB.

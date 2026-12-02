@@ -130,10 +130,13 @@ on that one. The FX page stays zoomed while another page shows.
 <!-- ANCHOR: before-clouds -->
 
 `Distort` has a `Type`: `Soft` and `Hard` clip, `Fold` and `Sine` fold the sound back
-on itself, `Crush` lowers its bit depth, and `Down` lowers its sample rate. `Overdrive` and
-`Distortion` are guitar pedals, as an acid line often goes through: `Overdrive` is a Tube
+on itself, `Crush` lowers its bit depth, and `Down` lowers its sample rate. `Overdrive`, `Hot`
+and `Distortion` are guitar pedals, as an acid line often goes through: `Overdrive` is a Tube
 Screamer's circuit, which clips the mids softly and adds them to the clean sound, so the bass
-stays tight, and `Distortion` an op-amp distortion, as a RAT is, with high gain and a hard clip.
+stays tight; `Hot` is the same pedal driven far harder, as Ableton Live's Pedal drives it, its
+gain rising evenly with `Amount` and the bass driven with the mids, so it clips at `40` from as
+quiet as `Overdrive` does at `FF`, and at `FF` from about 12 dB quieter still; and `Distortion`
+an op-amp distortion, as a RAT is, with high gain and a hard clip.
 Each mode has its own setting: `Amount` for how hard the four shaping modes and the pedals
 drive, `Bits` on `Crush`, whole numbers from `12` to `2`, where anything quieter than half a
 step drops out, and `Rate` on `Down`, how long each sample is held. A change of `Bits` eases
@@ -143,7 +146,10 @@ grit. `Track` on `Down` holds at a whole number of times the note's pitch, from 
 `00` to once a cycle at `FF`, so what it folds back stays in tune with the note. The pedals have a `Tone`
 as well, dark at `00` and bright at `FF`. On `Overdrive`, `80` is the pedal's knob at noon, its
 highs falling away under its mids, and `FF` lifts them and `00` cuts them by about 15 dB at the
-top. A mode keeps its own as you change to another and
+top. `Hot` has the same `Tone`, and after it a `Bass`, which lifts or cuts around 90 Hz by up to
+12.6 dB, and a `Mid`, up to 7 dB either way where `Mid freq` puts it, `520 Hz`, `1 kHz` or
+`1.8 kHz`; each does nothing at `80` and most of its work in the first half of its way to either
+end, as Pedal's knobs do. A mode keeps its own as you change to another and
 back. Few bits gate quiet sounds, so one press up brings them in, and `Mix` blends it with the
 sound going in, from `00` dry to `FF` wet. `Gain` turns down what comes out, as `Amount` can
 make it much louder, on the level scale, where `E0` leaves it as it is and every `10` is 4 dB.

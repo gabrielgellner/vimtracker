@@ -161,8 +161,10 @@ edited.
 | `live-pedal-overdrive` | Distort's `Overdrive`, stepped levels at 110 Hz and 1 kHz | Live's Pedal, Overdrive | THD and the 2nd and 3rd harmonics (`distortion`) |
 | `live-pedal-overdrive-response` | `Overdrive` given a sweep too quiet to clip, at five `Amount`s and five `Tone`s | Pedal, Overdrive, at five Drives and Trebles, and its Bass and Mid at their ends | the EQ around the clip (`response`), which its tone stage is fitted to (decision 266) |
 | `live-pedal-overdrive-drive` | `Overdrive` at five `Amount`s, stepped levels from -60 dBFS at 110 Hz, 300 Hz and 1 kHz | Pedal, Overdrive, at five Drives | THD and the 2nd and 3rd harmonics (`distortion`) |
+| `live-pedal-hot-response` | `Hot`, as `live-pedal-overdrive-response`, and its `Bass` and `Mid` at four places and `Mid` at each `Mid freq` | Pedal, Overdrive, its Bass, Mid and Mid Freq at the same places | the EQ around the clip (`response`), which its bands are fitted to (decision 527) |
+| `live-pedal-hot-drive` | `Hot`, as `live-pedal-overdrive-drive` | Pedal, Overdrive, at five Drives | THD and the 2nd and 3rd harmonics (`distortion`), which its drive is fitted to (decision 527) |
 | `live-pedal-distortion` | Distort's `Distortion`, the same | Pedal, Distortion, and Dist OPAMP-21 | the same |
-| `live-pedal-riff` | the same song line through `Overdrive` and `Distortion` | Pedal in both modes | the long-term spectrum and dynamics (`spectrum`) |
+| `live-pedal-riff` | the same song line through `Overdrive`, `Hot` and `Distortion` | Pedal in its Overdrive and Distortion modes | the long-term spectrum and dynamics (`spectrum`) |
 | `echo-taps` | the Space Echo's modes at 150 ms, and its first head at its slowest and fastest | Delay TAPE-201 | each repeat of a click, its time and level (`echo`, `taps`) |
 | `echo-tone` | the first head fed back at 0.8, flat and with `Bass` and `Treble` at their ends | Delay TAPE-201 | each repeat's spectrum, and what a trip round the loop takes (`echo`, `tone`) |
 | `echo-speed` | the first head alone at first heads from 1 s to 10 ms | Delay TAPE-201 | the one repeat's spectrum, as the head opens with speed (`echo`, `tone`) |
@@ -503,7 +505,13 @@ The specs: `live-glue-static`, `live-glue-attack`, `live-glue-release`, `live-gl
 Pedal's two modes, its Drive at the same place as our `Amount`, with Dist OPAMP-21 beside
 `Distortion`. `live-pedal-overdrive-response` and `live-pedal-overdrive-drive` measure `Overdrive`
 against Pedal's Overdrive more widely, its tone stage being fitted to it where the Tube Screamer's
-circuit agrees and its Drive left unfitted, as the two differ (decision 266). `uv run run.py --suite live` runs them all, about 6 minutes of Live's time.
+circuit agrees and its Drive left unfitted, as the two differ (decision 266). `live-pedal-hot-response` and
+`live-pedal-hot-drive` measure `Hot`, whose drive and bands are fitted to Pedal's Overdrive where
+it and the circuit differ (decision 527), and `live-pedal-riff` plays the line through it too.
+`pedal_blind.py` makes a blind listening set of `Hot` against Pedal, the riff and a low synth line
+at 25, 50 and 100%, loudness matched, into `~/Music/vimtracker/listening/distort-hot/`, on
+`comp_blind.html`'s page: six cases each heard twice, about 10 minutes. `uv
+run run.py --suite live` runs them all, about 9 minutes of Live's time.
 
 ### Setting it up
 

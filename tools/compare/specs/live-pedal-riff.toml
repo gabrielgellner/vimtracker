@@ -1,5 +1,5 @@
-# A song's Acid line, our Acid's render of `nuance-chirp-riff`, through Distort's `Overdrive` and
-# `Distortion` and through Ableton Live's Pedal in the same two modes, the same samples into both,
+# A song's Acid line, our Acid's render of `nuance-chirp-riff`, through Distort's `Overdrive`, `Hot`
+# and `Distortion` and through Ableton Live's Pedal in its Overdrive and Distortion modes, the same samples into both,
 # for the spectrum and dynamics each pedal gives a 303 line, as pedal-riff does against Dist
 # OPAMP-21 (#364). The line is read from the song and rendered first, into `out/inputs/`, by
 # `run.py`, which skips this spec if the song isn't there (song_line.py).
@@ -31,12 +31,13 @@ kind = "spectrum"
 title = "A song's Acid line through our pedals and Live's Pedal"
 about = """
 A song's Acid line, read from the song as this ran, as our Acid plays it in \
-`nuance-chirp-riff`, put through our Distort slot's `Overdrive` and `Distortion` and through \
+`nuance-chirp-riff`, put through our Distort slot's `Overdrive`, `Hot` and `Distortion` and through \
 Ableton Live's Pedal in its Overdrive and Distortion modes, the same samples into both, Pedal fully \
 wet with its output at 0 dB and its Bass, Mid and Treble where they load.
 
 Our `Tone` is at its default, `80`, and `Amount` at its default, `40`, and its top, against \
-Pedal's Drive at 25 and 100%, unfitted. The shape and the level over time are compared with the \
+Pedal's Drive at 25 and 100%, unfitted for `Overdrive`; `Hot`, fitted to Pedal's Overdrive, \
+also at `80` against 50%. The shape and the level over time are compared with the \
 overall level difference taken out.
 """
 
@@ -48,6 +49,21 @@ reference = { Type = "Overdrive", Drive = "25 %" }
 [[cases]]
 name = "overdrive-FF"
 ours = { 1.distort.type = "Overdrive", 1.distort.amount = 0xFF }
+reference = { Type = "Overdrive", Drive = "100 %" }
+
+[[cases]]
+name = "hot-40"
+ours = { 1.distort.type = "Hot", 1.distort.amount = 0x40 }
+reference = { Type = "Overdrive", Drive = "25 %" }
+
+[[cases]]
+name = "hot-80"
+ours = { 1.distort.type = "Hot", 1.distort.amount = 0x80 }
+reference = { Type = "Overdrive", Drive = "50 %" }
+
+[[cases]]
+name = "hot-FF"
+ours = { 1.distort.type = "Hot", 1.distort.amount = 0xFF }
 reference = { Type = "Overdrive", Drive = "100 %" }
 
 [[cases]]
