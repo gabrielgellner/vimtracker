@@ -13,7 +13,7 @@ use vt_engine::engine::Engine;
 use vt_engine::link::{Realtime, connect};
 use vt_engine::published::Published;
 use vt_model::analysis::Analysis;
-use vt_model::bank::{BankEntry, ContentHash};
+use vt_model::bank::{BankEntry, ContentHash, Fill, Warp};
 use vt_model::groove::GrooveId;
 use vt_model::sample::{Decoded, SampleData};
 use vt_model::samples::SamplePool;
@@ -297,4 +297,82 @@ fn warp_groove_pins_each_sound_where_the_tracks_groove_puts_its_step() {
         .find(|marker| marker.tick / STEP_TICKS == 2)
         .unwrap();
     assert_eq!(on.tick, 2 * STEP_TICKS);
+}
+
+#[test]
+fn a_markers_own_warp_and_tune_are_set_on_the_slices_row_and_x_plays_it_as_the_sound() {
+    let (mut app, _realtime) = on_page(true);
+    keys(&mut app, "g W 2 ] w");
+    let shown = screen(&mut app);
+    // As every marker starts, the stretch from it plays as the sound does.
+    assert!(shown.contains("warp Re-pitch  tune +0 st"), "{shown}");
+    assert!(!shown.contains("Fill "), "no Beats, no fill: {shown}");
+    app.sample_page.setting = Some(SampleSetting::PinWarp);
+    keys(&mut app, "=");
+    let second = warps(&app)[1];
+    assert_eq!(second.warp, Some(Warp::Beats), "{}", app.services.status);
+    assert!(
+        app.services.status.contains("The marker on 2's warp Beats"),
+        "{}",
+        app.services.status
+    );
+    assert!(
+        warps(&app)
+            .iter()
+            .filter(|marker| marker.warp.is_some())
+            .count()
+            == 1
+    );
+    let shown = screen(&mut app);
+    assert!(shown.contains("warp Beats"), "{shown}");
+    assert!(
+        shown.contains("Fill Gap"),
+        "a marker's Beats has a fill: {shown}"
+    );
+    // Its tune, in semitones, from the sound's.
+    app.sample_page.setting = Some(SampleSetting::PinTune);
+    keys(&mut app, "3 =");
+    assert_eq!(warps(&app)[1].tune, Some(3));
+    assert!(screen(&mut app).contains("tune +3 st"));
+    // `x` plays it as the sound again, and `u` undoes each.
+    keys(&mut app, "x");
+    assert_eq!(warps(&app)[1].tune, None);
+    keys(&mut app, "x");
+    assert!(
+        app.services.status.contains("already plays as the sample"),
+        "{}",
+        app.services.status
+    );
+    keys(&mut app, "u u");
+    assert_eq!(warps(&app)[1], second);
+}
+
+#[test]
+fn k_on_a_markers_warp_lists_the_sounds_first_then_every_warp() {
+    let (mut app, _realtime) = on_page(true);
+    keys(&mut app, "g W ] w");
+    app.sample_page.setting = Some(SampleSetting::PinWarp);
+    keys(&mut app, "K");
+    let shown = screen(&mut app);
+    assert!(shown.contains("As the sample, Re-pitch"), "{shown}");
+    for name in ["Beats", "Stretch", "Spectral"] {
+        assert!(shown.contains(name), "{name}: {shown}");
+    }
+}
+
+#[test]
+fn fill_is_the_entrys_and_picked_from_its_list() {
+    let (mut app, _realtime) = on_page(true);
+    app.sample_page.setting = Some(SampleSetting::Warp);
+    keys(&mut app, "=");
+    assert_eq!(app.song().bank.get(1).unwrap().edit.play.warp, Warp::Beats);
+    assert!(screen(&mut app).contains("Fill Gap"));
+    app.sample_page.setting = Some(SampleSetting::Fill);
+    keys(&mut app, "=");
+    assert_eq!(app.song().bank.get(1).unwrap().edit.play.fill, Fill::Bounce);
+    keys(&mut app, "=");
+    assert_eq!(app.song().bank.get(1).unwrap().edit.play.fill, Fill::Tail);
+    assert!(screen(&mut app).contains("Fill Tail"));
+    keys(&mut app, "x");
+    assert_eq!(app.song().bank.get(1).unwrap().edit.play.fill, Fill::Gap);
 }

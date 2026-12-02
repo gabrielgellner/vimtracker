@@ -11,7 +11,7 @@
 //! page makes through the [`Services`] it's given; the pickers it builds are opened by the program.
 
 use vt_model::action::Action;
-use vt_model::bank::{BankEntry, Hints, LiveQuality, MOST_PAN, MOST_STEPS, Warp};
+use vt_model::bank::{BankEntry, Fill, Hints, LiveQuality, MOST_PAN, MOST_STEPS, Warp};
 
 use vt_model::constants::{BAR_STEPS, NUDGE_TICKS};
 use vt_model::kit::MAX_TUNE;
@@ -46,6 +46,9 @@ pub enum SampleSetting {
     /// How carefully the `Spectral` warp stretches it, a place in [`LiveQuality::ALL`], shown
     /// after `Warp` while that's `Spectral`.
     Quality,
+    /// What `Beats` plays where a sound ends before the next is due, a place in [`Fill::ALL`],
+    /// shown after `Warp` while it or a marker's is `Beats` (#1200).
+    Fill,
     /// The rest are the slice's own, or the entry's with no slices.
     Gain,
     Pan,
@@ -56,15 +59,21 @@ pub enum SampleSetting {
     /// The step the warp marker at or before the cursor pins its sound to, in ticks from the
     /// entry's start, shown at the end of the slice's row while the entry has markers (#290).
     Pin,
+    /// The warp the stretch from that marker plays by, a place in [`Warp::ALL`], or the sound's
+    /// (#1200).
+    PinWarp,
+    /// The tune the stretch from that marker plays at, in semitones, or the sound's.
+    PinTune,
 }
 
 impl SampleSetting {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Snap,
         Self::Sens,
         Self::Steps,
         Self::Warp,
         Self::Quality,
+        Self::Fill,
         Self::Gain,
         Self::Pan,
         Self::Tune,
@@ -72,6 +81,8 @@ impl SampleSetting {
         Self::FadeIn,
         Self::FadeOut,
         Self::Pin,
+        Self::PinWarp,
+        Self::PinTune,
     ];
 
     pub fn name(self) -> &'static str {
@@ -81,6 +92,7 @@ impl SampleSetting {
             Self::Steps => "Steps",
             Self::Warp => "Warp",
             Self::Quality => "Quality",
+            Self::Fill => "Fill",
             Self::Gain => "Gain",
             Self::Pan => "Pan",
             Self::Tune => "Tune",
@@ -88,6 +100,8 @@ impl SampleSetting {
             Self::FadeIn => "Fade in",
             Self::FadeOut => "Fade out",
             Self::Pin => "Pin",
+            Self::PinWarp => "Pin warp",
+            Self::PinTune => "Pin tune",
         }
     }
 
@@ -105,6 +119,10 @@ impl SampleSetting {
                 "How finely Spectral stretches: Fast is cheaper, High twice Normal's work, half \
                  the voices"
             }
+            Self::Fill => {
+                "What Beats plays where a sound ends before the next: Gap, Bounce (its end back and \
+                 forth, dying away), Tail (its end stretched)"
+            }
             Self::Gain => "How loud the slice plays",
             Self::Pan => "Where the slice sits, left to right",
             Self::Tune => "How far the slice is tuned, in semitones",
@@ -112,6 +130,8 @@ impl SampleSetting {
             Self::FadeIn => "How long the slice fades in from its start",
             Self::FadeOut => "How long the slice fades out to its end",
             Self::Pin => "The step the warp marker here pins its sound to, under Tempo",
+            Self::PinWarp => "The warp from the marker here to the next, under Tempo",
+            Self::PinTune => "The tune from the marker here to the next, in semitones, under Tempo",
         }
     }
 
@@ -120,8 +140,9 @@ impl SampleSetting {
         let points = &shown.entry.edit.points;
         match self {
             Self::Pan => !points.slices.is_empty(),
-            Self::Pin => !points.warps.is_empty(),
+            Self::Pin | Self::PinWarp | Self::PinTune => !points.warps.is_empty(),
             Self::Quality => shown.entry.edit.play.warp == Warp::Spectral,
+            Self::Fill => shown.entry.plays_by(Warp::Beats),
             _ => true,
         }
     }
@@ -130,8 +151,22 @@ impl SampleSetting {
     pub(crate) fn is_entrys(self) -> bool {
         matches!(
             self,
-            Self::Snap | Self::Sens | Self::Steps | Self::Warp | Self::Quality | Self::Pin
+            Self::Snap
+                | Self::Sens
+                | Self::Steps
+                | Self::Warp
+                | Self::Quality
+                | Self::Fill
+                | Self::Pin
+                | Self::PinWarp
+                | Self::PinTune
         )
+    }
+
+    /// Whether it's a warp marker's, the one at or before the cursor, played as the sound unless
+    /// it has its own.
+    pub(crate) fn is_markers(self) -> bool {
+        matches!(self, Self::PinWarp | Self::PinTune)
     }
 
     /// The small and the large step `=` and `+` move it by, in its own units: hundredths of a dB,
@@ -140,9 +175,14 @@ impl SampleSetting {
         match self {
             Self::Gain => (100, 600),
             Self::Pan | Self::Sens => (1, 10),
-            Self::Tune => (1, 12),
+            Self::Tune | Self::PinTune => (1, 12),
             Self::Steps => (1, BAR_STEPS as i32),
-            Self::Snap | Self::Reverse | Self::Warp | Self::Quality => (1, 1),
+            Self::Snap
+            | Self::Reverse
+            | Self::Warp
+            | Self::Quality
+            | Self::Fill
+            | Self::PinWarp => (1, 1),
             Self::Pin => (NUDGE_TICKS as i32, STEP_TICKS as i32),
             Self::FadeIn | Self::FadeOut => {
                 let ms = (rate / 1000).max(1) as i32;
@@ -159,10 +199,11 @@ impl SampleSetting {
                 (-most, most)
             }
             Self::Pan => (-i32::from(MOST_PAN), i32::from(MOST_PAN)),
-            Self::Tune => (-i32::from(MAX_TUNE), i32::from(MAX_TUNE)),
+            Self::Tune | Self::PinTune => (-i32::from(MAX_TUNE), i32::from(MAX_TUNE)),
             Self::Sens => (0, i32::from(MOST_SENS)),
             Self::Steps => (0, MOST_STEPS as i32),
-            Self::Warp => (0, Warp::ALL.len() as i32 - 1),
+            Self::Warp | Self::PinWarp => (0, Warp::ALL.len() as i32 - 1),
+            Self::Fill => (0, Fill::ALL.len() as i32 - 1),
             Self::Quality => (0, LiveQuality::ALL.len() as i32 - 1),
             Self::Snap | Self::Reverse => (0, 1),
             // Between its neighbours, which [`Shown::setting_bounds`] says.
@@ -177,11 +218,12 @@ impl SampleSetting {
             Self::Snap | Self::Reverse => if value != 0 { "on" } else { "off" }.to_owned(),
             Self::Sens => format!("{value}%"),
             Self::Steps => steps_text(value),
-            Self::Warp => warp_of(value).name().to_owned(),
+            Self::Warp | Self::PinWarp => warp_of(value).name().to_owned(),
+            Self::Fill => fill_of(value).name().to_owned(),
             Self::Quality => quality_of(value).name().to_owned(),
             Self::Gain => format!("{:+.1} dB", value as f32 / 100.0),
             Self::Pan => pan_text(value as i8),
-            Self::Tune => format!("{value:+} st"),
+            Self::Tune | Self::PinTune => format!("{value:+} st"),
             Self::FadeIn | Self::FadeOut => fade_text(value, rate),
             Self::Pin => tick_text(value.max(0) as u64),
         }
@@ -193,11 +235,12 @@ impl SampleSetting {
             Self::Snap | Self::Reverse => vec![0, 1],
             Self::Sens => (0..=10).map(|at| at * 10).collect(),
             Self::Steps => vec![0, 1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 128, 256],
-            Self::Warp => (0..Warp::ALL.len() as i32).collect(),
+            Self::Warp | Self::PinWarp => (0..Warp::ALL.len() as i32).collect(),
+            Self::Fill => (0..Fill::ALL.len() as i32).collect(),
             Self::Quality => (0..LiveQuality::ALL.len() as i32).collect(),
             Self::Gain => (-8..=4).map(|at| at * 300).collect(),
             Self::Pan => (-5..=5).map(|at| at * 10).collect(),
-            Self::Tune => (-24..=24).collect(),
+            Self::Tune | Self::PinTune => (-24..=24).collect(),
             Self::FadeIn | Self::FadeOut => [0, 1, 2, 5, 10, 20, 50, 100, 200, 500]
                 .into_iter()
                 .map(|ms| (u64::from(rate) * ms / 1000) as i32)
@@ -224,6 +267,14 @@ fn warp_of(value: i32) -> Warp {
     usize::try_from(value)
         .ok()
         .and_then(|at| Warp::ALL.get(at).copied())
+        .unwrap_or_default()
+}
+
+/// The fill at a place in the list, or the gap.
+fn fill_of(value: i32) -> Fill {
+    usize::try_from(value)
+        .ok()
+        .and_then(|at| Fill::ALL.get(at).copied())
         .unwrap_or_default()
 }
 
@@ -280,6 +331,7 @@ impl Shown {
             SampleSetting::Steps => self.entry.edit.hints.length_steps().unwrap_or(0) as i32,
             SampleSetting::Warp => play.warp as i32,
             SampleSetting::Quality => play.quality.index() as i32,
+            SampleSetting::Fill => play.fill.index() as i32,
             SampleSetting::Gain => (play.gain_db * 100.0).round() as i32,
             SampleSetting::Pan => 0,
             SampleSetting::Tune => i32::from(play.tune),
@@ -290,6 +342,9 @@ impl Shown {
                 .pin_marker(frame)
                 .map_or(0, |at| self.entry.edit.points.warps[at].tick)
                 .min(i32::MAX as u64) as i32,
+            SampleSetting::PinWarp | SampleSetting::PinTune => {
+                return self.marker_value(setting, frame);
+            }
         };
         let slice = self
             .settings_slice(frame)
@@ -301,7 +356,10 @@ impl Shown {
             | SampleSetting::Steps
             | SampleSetting::Warp
             | SampleSetting::Quality
-            | SampleSetting::Pin => None,
+            | SampleSetting::Fill
+            | SampleSetting::Pin
+            | SampleSetting::PinWarp
+            | SampleSetting::PinTune => None,
             SampleSetting::Gain => over.gain_db.map(|db| (db * 100.0).round() as i32),
             SampleSetting::Pan => over.pan.map(i32::from),
             SampleSetting::Tune => over.tune.map(i32::from),
@@ -316,9 +374,54 @@ impl Shown {
         }
     }
 
+    /// A warp marker's own warp or tune, of the one at or before a frame, and whether it's its
+    /// own: if not, the sound's there, the entry's warp, and the tune of the slice the marker is in.
+    fn marker_value(&self, setting: SampleSetting, frame: u64) -> (i32, bool) {
+        let marker = self
+            .pin_marker(frame)
+            .map(|at| self.entry.edit.points.warps[at]);
+        let at = marker.map_or(frame, |marker| marker.frame);
+        let own = match setting {
+            SampleSetting::PinWarp => marker
+                .and_then(|marker| marker.warp)
+                .map(|warp| warp as i32),
+            _ => marker.and_then(|marker| marker.tune).map(i32::from),
+        };
+        let sounds = match setting {
+            SampleSetting::PinWarp => self.entry.edit.play.warp as i32,
+            _ => self.setting_value(SampleSetting::Tune, at).0,
+        };
+        own.map_or((sounds, false), |value| (value, true))
+    }
+
+    /// Whether a setting at a frame can play as the sample does, a slice's or a marker's, so its
+    /// picker offers that and `x` puts it back to it.
+    pub(crate) fn inherits(&self, setting: SampleSetting, frame: u64) -> bool {
+        if setting.is_markers() {
+            return self.pin_marker(frame).is_some();
+        }
+        !setting.is_entrys() && self.settings_slice(frame).is_some()
+    }
+
     /// The entry with a setting changed for the slice a frame is in, or the entry's own with no
     /// slices. None puts a slice's back as the entry's, and an entry's to its default.
     fn with_setting(&self, setting: SampleSetting, frame: u64, value: Option<i32>) -> BankEntry {
+        // A marker's own warp or tune: none plays it as the sound.
+        if setting.is_markers() {
+            let mut entry = self.entry.clone();
+            if let Some(at) = self.pin_marker(frame) {
+                let marker = &mut entry.edit.points.warps[at];
+                match setting {
+                    SampleSetting::PinWarp => marker.warp = value.map(warp_of),
+                    _ => {
+                        marker.tune = value.map(|tune| {
+                            tune.clamp(-i32::from(MAX_TUNE), i32::from(MAX_TUNE)) as i8
+                        });
+                    }
+                }
+            }
+            return entry;
+        }
         // A marker's step: none puts it back on its nearest step.
         if setting == SampleSetting::Pin {
             return match self.pin_marker(frame) {
@@ -343,6 +446,7 @@ impl Shown {
             (SampleSetting::Quality, _) => {
                 play.quality = value.map_or_else(LiveQuality::default, quality_of);
             }
+            (SampleSetting::Fill, _) => play.fill = value.map_or_else(Fill::default, fill_of),
             (_, Some(number)) => {
                 let over = &mut entry.edit.points.slices[number].over;
                 match setting {
@@ -351,7 +455,10 @@ impl Shown {
                     | SampleSetting::Steps
                     | SampleSetting::Warp
                     | SampleSetting::Quality
-                    | SampleSetting::Pin => {}
+                    | SampleSetting::Fill
+                    | SampleSetting::Pin
+                    | SampleSetting::PinWarp
+                    | SampleSetting::PinTune => {}
                     SampleSetting::Gain => over.gain_db = value.map(|at| at as f32 / 100.0),
                     SampleSetting::Pan => over.pan = value.map(|pan| pan as i8),
                     SampleSetting::Tune => over.tune = value.map(|tune| tune as i8),
@@ -368,7 +475,10 @@ impl Shown {
                     | SampleSetting::Steps
                     | SampleSetting::Warp
                     | SampleSetting::Quality
+                    | SampleSetting::Fill
                     | SampleSetting::Pin
+                    | SampleSetting::PinWarp
+                    | SampleSetting::PinTune
                     | SampleSetting::Pan => {}
                     SampleSetting::Gain => play.gain_db = value as f32 / 100.0,
                     SampleSetting::Tune => play.tune = value as i8,
@@ -429,8 +539,8 @@ impl SamplePage {
         let cursor = self.cursor;
         let entry = shown.with_setting(setting, cursor, value);
         if entry == shown.entry {
-            let inherits = value.is_none() && shown.settings_slice(cursor).is_some();
-            services.status = if inherits && !setting.is_entrys() {
+            let inherits = value.is_none() && shown.inherits(setting, cursor);
+            services.status = if inherits {
                 format!("{} already plays as the sample's", setting.name())
             } else {
                 format!("{} is already that", setting.name())
@@ -448,11 +558,23 @@ impl SamplePage {
         let (value, own) = now.setting_value(setting, cursor);
         let text = setting.text(value, now.rate());
         let whose = match now.settings_slice(cursor) {
+            _ if setting.is_markers() => match now.pin_marker(cursor) {
+                Some(at) => format!(
+                    "The marker on {}'s ",
+                    tick_text(now.entry.edit.points.warps[at].tick)
+                ),
+                None => String::new(),
+            },
             _ if setting.is_entrys() => String::new(),
             Some(slice) => format!("Slice {slice:02X} "),
             None => format!("{} ", now.entry.title()),
         };
         let name = setting.name();
+        let name = match setting {
+            SampleSetting::PinWarp => "warp",
+            SampleSetting::PinTune => "tune",
+            _ => name,
+        };
         let name = if whose.is_empty() {
             name.to_owned()
         } else {
@@ -518,6 +640,8 @@ impl SamplePage {
                 | SampleSetting::Reverse
                 | SampleSetting::Warp
                 | SampleSetting::Quality
+                | SampleSetting::Fill
+                | SampleSetting::PinWarp
         ) {
             return None;
         }
@@ -596,11 +720,9 @@ impl SamplePage {
         let cursor = self.cursor;
         let rate = shown.rate();
         let (current, own) = shown.setting_value(setting, cursor);
-        let slice = shown
-            .settings_slice(cursor)
-            .filter(|_| !setting.is_entrys());
+        let inherits = shown.inherits(setting, cursor);
         let mut items = Vec::new();
-        if slice.is_some() {
+        if inherits {
             let (entry, _) = Shown {
                 entry: shown.with_setting(setting, cursor, None),
                 ..shown.clone()
@@ -641,7 +763,7 @@ impl SamplePage {
                 },
             )
         }));
-        let at = if own || slice.is_none() {
+        let at = if own || !inherits {
             choices
                 .iter()
                 .position(|value| *value == current)

@@ -216,6 +216,7 @@ fn a_bank_round_trips_with_its_numbers_hashes_and_play_settings() {
         snap_zero: true,
         warp: Warp::Beats,
         quality: vt_model::bank::LiveQuality::High,
+        fill: vt_model::bank::Fill::Bounce,
     };
     kick.edit.points = Points {
         start: 100,
