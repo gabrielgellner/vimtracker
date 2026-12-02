@@ -19,6 +19,8 @@ pub const RESET: &str =
 pub const LOOP_LENGTH: &str =
     "how many of the song's steps a Looper's new loop records, or free from one press to the next";
 pub const LIMITER: &str = "whether the song's limiter keeps the master from clipping";
+pub const SUM: &str =
+    "how the master sums: plainly, or through Airwindows' Console9, which changes only overlaps";
 pub const EFFECT: &str = "the effect in this slot";
 pub const NEW_GENERATOR: &str = "K makes another column of the phrase live";
 pub const ACCUMULATOR_MOVES: &str = "whose note an accumulator moves";

@@ -26,6 +26,7 @@ use vt_model::samples::SamplePool;
 use vt_model::settings::{Kind, Owner, Place, SettingId};
 use vt_model::song::{FilterType, Machine, Phrase, Song, TrackKind};
 use vt_model::step::Step;
+use vt_model::summing::Summing;
 
 const RATE: u32 = 48_000;
 /// How often the setting jumps: a block, as a knob or an LFO steps it.
@@ -379,6 +380,18 @@ const TABLE: &[Owned] = &[
             ("reverse", SEQUENCING),
         ],
     },
+];
+
+/// How the master sums, which only reaches overlaps: a sound alone is the same either way.
+const SUMMING: &str = "how the master sums, a choice from a list heard as picked, which \
+                       changes only where sounds overlap";
+
+/// The song's own settings the master shows, which aren't the registry's, so no macro, lock or
+/// modulation moves them: each by its `:set` key, with what it must do when it jumps. A new song
+/// version moves them, as picking one does.
+const SONG: &[(&str, Verdict)] = &[
+    ("limiter", Verdict::Steps(CHOICE)),
+    ("sum", Verdict::Steps(SUMMING)),
 ];
 
 /// An owner, a setting of its, and what else of the same owner is set first.
@@ -1018,10 +1031,113 @@ fn every_slot_effect_glides() {
     check(|owner| matches!(owner, Owner::Slot { .. }));
 }
 
+/// Two loud tones of their own, a fifth apart, on two tracks, overlapping throughout, for the
+/// song's settings to be heard on.
+fn two_tones() -> (Song, Arc<SamplePool>) {
+    let frames = (0..RATE as usize * 40)
+        .map(|at| {
+            let time = at as f32 / RATE as f32;
+            let low = 0.7 * (std::f32::consts::TAU * 220.0 * time).sin();
+            let high = 0.7 * (std::f32::consts::TAU * 330.0 * time).sin();
+            [low, high]
+        })
+        .collect();
+    let mut pool = SamplePool::default();
+    pool.insert("s", SampleData { frames });
+    let mut song = Song::new(2);
+    song.limiter = false;
+    for track in 0..2 {
+        song.sample_on(track, "s");
+        song.tracks[track].phrases.insert(0, rows(64, 64));
+    }
+    // Each track plays one side of the sample, as each tone.
+    song.tracks[0].pan = 0x00;
+    song.tracks[1].pan = 0xFF;
+    (song, Arc::new(pool))
+}
+
+/// A song setting put at one of its two values, or the other.
+fn set_song(song: &mut Song, key: &str, second: bool) {
+    match key {
+        "limiter" => song.limiter = !second,
+        "sum" => {
+            song.summing = if second {
+                Summing::Console
+            } else {
+                Summing::Plain
+            };
+        }
+        _ => panic!("no song setting {key}"),
+    }
+}
+
+/// What comes out with a song setting held at one value, or jumping between them every block,
+/// a new version each block either way.
+fn render_song(key: &str, held: Option<bool>) -> Vec<[f32; 2]> {
+    let (mut song, pool) = two_tones();
+    // Loud enough that the limiter has something to do.
+    if key == "limiter" {
+        song.tracks[0].level = 0xFF;
+        song.tracks[1].level = 0xFF;
+    }
+    set_song(&mut song, key, held.unwrap_or(false));
+    let mut version = Arc::new(Published::new(Arc::new(song.clone()), Arc::clone(&pool)));
+    let mut engine = Engine::new(RATE, Arc::clone(&version));
+    engine.play_from(0);
+    let mut out = vec![[0.0_f32; 2]; SETTLE + MOVING];
+    let mut block = [0.0_f32; BLOCK * 2];
+    for (index, frames) in out.chunks_mut(BLOCK).enumerate() {
+        if index * BLOCK >= SETTLE {
+            set_song(&mut song, key, held.unwrap_or(index % 2 == 1));
+            version = Arc::new(Published::after(
+                Arc::new(song.clone()),
+                Arc::clone(&pool),
+                Some(&version),
+            ));
+            engine.swap(Arc::clone(&version));
+        }
+        engine.process(&mut block[..frames.len() * 2]);
+        for (frame, pair) in frames.iter_mut().zip(block.chunks(2)) {
+            *frame = [pair[0], pair[1]];
+        }
+    }
+    out
+}
+
+/// How a song setting does jumping: its worst frame, and whether it's heard at all.
+fn measure_song(key: &str) -> Measured {
+    let held = [render_song(key, Some(false)), render_song(key, Some(true))];
+    let jumping = render_song(key, None);
+    Measured {
+        worst: worst(&held, &jumping, SETTLE),
+        heard: held[0][SETTLE..] != held[1][SETTLE..],
+    }
+}
+
+/// Each of the song's settings in [`SONG`] is heard where the test plays it, so the table says
+/// something of each, and one said to glide does.
+#[test]
+fn the_songs_settings_are_heard_and_those_that_glide_do() {
+    for &(key, verdict) in SONG {
+        let measured = measure_song(key);
+        assert!(measured.heard, "{key} isn't heard");
+        if let Verdict::Glides = verdict {
+            assert!(measured.worst.ratio <= MOST, "{key}: {:?}", measured.worst);
+        }
+    }
+}
+
 /// Every setting, each setup, printed, those allowed to step too.
 #[test]
 #[ignore = "a report, run by hand"]
 fn report() {
+    for &(key, verdict) in SONG {
+        let worst = measure_song(key).worst;
+        println!(
+            "{:8.2} at {:5} moved {:.4} own {:.4} | Song {key} | {verdict:?}",
+            worst.ratio, worst.at, worst.moved, worst.own,
+        );
+    }
     let setups: Vec<Setup> = each_setting().into_iter().flat_map(setups).collect();
     let mut measured = measure_all(setups);
     measured.sort_by(|a, b| b.1.worst.ratio.total_cmp(&a.1.worst.ratio));

@@ -253,6 +253,7 @@ pub fn family(control: Control, track: &Track) -> Family {
     match control {
         Control::Trim | Control::Base(TrackControl::SendA | TrackControl::SendB) => Family::Level,
         Control::Limiter => Family::Level,
+        Control::Sum => Family::Choice,
         Control::Base(TrackControl::LowCut | TrackControl::HighCut)
         | Control::FilterType
         | Control::FilterMode

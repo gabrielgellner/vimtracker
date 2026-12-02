@@ -138,6 +138,9 @@ pub enum Control {
     GlideMode,
     /// The song's limiter, on or off, after the master's `Level`: the master's alone.
     Limiter,
+    /// How the master sums what reaches it, plainly or through Console (decision 522): the
+    /// song's, the master's alone.
+    Sum,
     FilterType,
     /// How the filter's type responds, which a step can lock too.
     FilterMode,
@@ -225,6 +228,7 @@ impl Control {
             Self::VoiceMode => "Mode",
             Self::GlideMode => "Glides",
             Self::Limiter => "Limiter",
+            Self::Sum => "Sum",
             Self::Machine => "Machine",
             Self::Setting(_) => "Setting",
             Self::Sample => "Sample",
@@ -421,10 +425,10 @@ impl Control {
 
     /// Whether this track has the setting: a slot only has the settings of what's in it, only a
     /// sound track or a group sends, the master can't be panned, muted or soloed, and only the
-    /// master has the limiter.
+    /// master has the limiter and how the mix sums.
     pub fn exists_on(self, track: &Track) -> bool {
         match self {
-            Self::Limiter => track.kind == TrackKind::Master,
+            Self::Limiter | Self::Sum => track.kind == TrackKind::Master,
             Self::InsertParam(slot, param) => param < track.inserts[slot].params().len(),
             Self::Base(TrackControl::SendA | TrackControl::SendB) => {
                 track.is_sound() || track.is_group()
@@ -538,6 +542,7 @@ impl Control {
                 | Self::Mute
                 | Self::Solo
                 | Self::Limiter
+                | Self::Sum
                 | Self::Safe
                 | Self::KeyTrack
                 | Self::FilterType

@@ -20,7 +20,7 @@ use crate::overlays::command::parse::{Line, PatchLine, PresetLine, Snap};
 use super::{App, READ_ONLY, folder_name, name_song};
 use crate::input::mode::View;
 use crate::pages::phrase::PhraseView;
-use crate::pages::track::editing::{set_limiter, set_track_groove};
+use crate::pages::track::editing::{set_limiter, set_summing, set_track_groove};
 use crate::pages::track::patches::factory_root;
 use crate::services::Cursor;
 use crate::services::live_from;
@@ -252,6 +252,7 @@ impl App {
             Line::PickScale => self.open_picker(self.services.scale_picker()),
             Line::FitToScale => self.fit_to_scale(),
             Line::SetLimiter(on) => set_limiter(&mut self.services, on),
+            Line::SetSumming(summing) => set_summing(&mut self.services, summing),
             Line::ReadOnly(on) => self.set_read_only(on),
             Line::Seed(seed) => self.services.apply(&Action::SetSeed(seed)),
             Line::Snap(snap) => self.snap(snap),

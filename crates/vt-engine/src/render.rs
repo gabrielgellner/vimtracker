@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vt_model::song::Song;
+use vt_model::summing::Summing;
 
 use crate::engine::{Engine, frame_of_step};
 use crate::published::Published;
@@ -98,7 +99,9 @@ pub(crate) fn stem_tracks(song: &Song, each_track: bool) -> Vec<usize> {
 
 /// Render each stem on its own, with the limiter off so the stems add up to the whole: each track
 /// that plays sounds and would be heard, or by default each group as one, in place of its tracks.
-/// Each keeps what it sends to the returns, and they all end together.
+/// Each keeps what it sends to the returns, and they all end together. Each is summed plainly, as
+/// Console's sum is how sounds meet, which stems played apart can't keep, and a sound alone through
+/// it is as it went in (decision 522).
 pub fn render_stems(version: &Published, rate: u32, options: RenderOptions) -> Vec<Stem> {
     let song = &version.song;
     let mut stems: Vec<Stem> = stem_tracks(song, options.each_track)
@@ -106,6 +109,7 @@ pub fn render_stems(version: &Published, rate: u32, options: RenderOptions) -> V
         .map(|index| {
             let mut alone = Song::clone(song);
             alone.limiter = false;
+            alone.summing = Summing::Plain;
             // Soloed, it plays, through its group if it's in one, and a group plays its tracks
             // that aren't muted themselves. The returns stay as they are, as what it sends goes
             // through them.

@@ -39,6 +39,7 @@ use vt_model::song::{
     trim_text,
 };
 use vt_model::speed::Speed;
+use vt_model::summing::Summing;
 
 use crate::pages::phrase::PHRASE_SPEED_OFF;
 use crate::services::banking::{sample_shown, sample_text};
@@ -542,6 +543,7 @@ pub fn view(control: Control, track: &Track, song: &Song, scale: bool) -> Option
             )
         }
         Control::Limiter => of.switch(song.limiter, true).text(on_off(song.limiter)),
+        Control::Sum => listed_of(of, song.summing, Summing::Plain, false),
         Control::Safe => of.switch(track.safe, fresh.safe).text(safe_shown(track)),
         Control::KeyTrack => of
             .switch(track.key_track, fresh.key_track)
@@ -633,6 +635,7 @@ fn meaning(control: Control, track: &Track) -> &'static str {
         Control::Reset => own::RESET,
         Control::LoopLength => own::LOOP_LENGTH,
         Control::Limiter => own::LIMITER,
+        Control::Sum => own::SUM,
         Control::Insert(_) => own::EFFECT,
         Control::NewGenerator(_) => own::NEW_GENERATOR,
         Control::Accumulator(AccumulatorField::Moves) => own::ACCUMULATOR_MOVES,
@@ -1407,6 +1410,7 @@ pub fn set(
             glide: byte,
         },
         Control::Limiter => Action::SetLimiter(value != 0),
+        Control::Sum => Action::SetSumming(Summing::from_index(index as u8)),
         Control::Safe => Action::SetTrackSafe {
             track: at,
             on: value != 0,

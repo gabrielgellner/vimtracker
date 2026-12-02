@@ -27,6 +27,7 @@ use crate::settings::{DEFAULT_VELOCITY_RANGE, MOST_VELOCITY_RANGE, Owner, Settin
 use crate::shape::{KitLine, Source};
 use crate::speed::Speed;
 use crate::step::{FxCommand, FxSlot, Step};
+use crate::summing::Summing;
 use crate::view::ViewState;
 
 pub use crate::filter::{FILTER_MODE_NAMES, FILTER_TYPE_NAMES, FilterMode, FilterType};
@@ -1336,6 +1337,10 @@ pub struct Song {
     /// Whether the main output clips at full level. Off, a render keeps levels above it.
     #[serde(default = "default_limiter")]
     pub limiter: bool,
+    /// How the master sums what reaches it: plainly, or through Airwindows' Console9. Left out
+    /// when plain.
+    #[serde(default, skip_serializing_if = "Summing::is_plain")]
+    pub summing: Summing,
     /// The groove every track plays with unless it has its own.
     #[serde(default)]
     pub groove: GrooveId,
@@ -1382,6 +1387,7 @@ impl Song {
             skip: default_skip(),
             saved_scale: Scale::default(),
             limiter: default_limiter(),
+            summing: Summing::Plain,
             groove: GrooveId::STRAIGHT,
             grooves: Vec::new(),
             launch: Launch::default(),

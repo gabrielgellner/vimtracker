@@ -87,6 +87,7 @@ pub fn key(control: Control, track: &Track) -> &'static str {
         Control::VoiceMode => "voicemode",
         Control::GlideMode => "glidemode",
         Control::Limiter => "limiter",
+        Control::Sum => "sum",
         Control::Safe => "safe",
         Control::KeyTrack => "keytrack",
         Control::FilterType => "type",

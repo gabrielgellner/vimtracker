@@ -10,6 +10,7 @@ use vt_model::action::Action;
 use vt_model::groove::GrooveId;
 use vt_model::modulation::{ModField, ModKind, ModSlot, default_mod};
 use vt_model::song::Track;
+use vt_model::summing::Summing;
 
 use crate::services::Services;
 use crate::widgets::param::edit;
@@ -420,6 +421,18 @@ pub(crate) fn set_limiter(services: &mut Services, on: bool) {
         "Limiter on".to_owned()
     } else {
         "Limiter off: renders keep levels over 0, and the output still clips at 0".to_owned()
+    };
+}
+
+/// Set how the master sums, as `:set sum` does, saying what that means.
+pub(crate) fn set_summing(services: &mut Services, summing: Summing) {
+    services.apply(&Action::SetSumming(summing));
+    services.status = match summing {
+        Summing::Plain => "Sum plain: the tracks are added up as they are".to_owned(),
+        Summing::Console => {
+            "Sum through Console: a sound alone is as it was, sounds together sit differently"
+                .to_owned()
+        }
     };
 }
 

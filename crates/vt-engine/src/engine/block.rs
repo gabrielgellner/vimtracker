@@ -7,7 +7,7 @@ use vt_model::constants::{MAX_GROUPS, MAX_TRACKS, TICKS_PER_QUARTER, TICKS_PER_S
 use vt_model::playable::PercMap;
 use vt_model::warp::WarpMap;
 
-use crate::mixer::{Reading, master};
+use crate::mixer::{Reading, into_sum, master, out_of_sum};
 use crate::published::Bank;
 use crate::recorder::RecordSource;
 use crate::timing::{Part as TimedPart, PartTimes, SlotTimes};
@@ -175,6 +175,8 @@ impl Engine {
         let samples = Arc::clone(&self.current.samples);
         let current = Arc::clone(&self.current);
         let limiter = self.current.song.limiter;
+        // How the master sums, which takes each sound on its way into the sum and the sum itself.
+        let summing = self.current.song.summing;
         let groups = self.sounds();
         let return_a = self.returns();
         let (return_b, master_track) = (return_a + 1, return_a + 2);
@@ -376,8 +378,9 @@ impl Engine {
                         buses[group][1] += shaped.dry[1] * feeds;
                     }
                     None if !wet_only || track.solo => {
-                        mix[0] += dry[0];
-                        mix[1] += dry[1];
+                        let summed = into_sum(dry, summing);
+                        mix[0] += summed[0];
+                        mix[1] += summed[1];
                     }
                     None => {}
                 }
@@ -403,8 +406,9 @@ impl Engine {
                     tapped = shaped.dry;
                 }
                 if !wet_only || lit[group] {
-                    mix[0] += shaped.dry[0];
-                    mix[1] += shaped.dry[1];
+                    let summed = into_sum(shaped.dry, summing);
+                    mix[0] += summed[0];
+                    mix[1] += summed[1];
                 }
                 send_a[0] += shaped.send_a[0];
                 send_a[1] += shaped.send_a[1];
@@ -426,7 +430,7 @@ impl Engine {
                 }
                 self.stopwatch.lap(TimedPart::Shaping(index));
             }
-            let [from_a, from_b] = from;
+            let [from_a, from_b] = from.map(|from| into_sum(from, summing));
             let mut mixed = [
                 mix[0] + from_a[0] + from_b[0],
                 mix[1] + from_a[1] + from_b[1],
@@ -434,9 +438,11 @@ impl Engine {
             // The input monitored is heard through the master, as the Digitakt's and Octatrack's
             // inputs are mixed in, and a recording of the master has it.
             if monitoring {
-                mixed[0] += input[0];
-                mixed[1] += input[1];
+                let summed = into_sum(input, summing);
+                mixed[0] += summed[0];
+                mixed[1] += summed[1];
             }
+            let mixed = out_of_sum(mixed, summing);
             let mastered = self.tracks[master_track].process_master(mixed, run, &self.sidechains);
             self.stopwatch.lap(TimedPart::Shaping(master_track));
             let out = master(mastered, limiter);

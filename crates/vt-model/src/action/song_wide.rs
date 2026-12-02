@@ -12,6 +12,7 @@ pub(super) fn edit(next: &mut Song, action: &Action) -> Result<(), EditError> {
     match action {
         Action::SetSkipSize(size) => next.skip = *size,
         Action::SetLimiter(on) => next.limiter = *on,
+        Action::SetSumming(summing) => next.summing = *summing,
         Action::SetSongName(name) => {
             if !is_project_name(name) {
                 return Err(EditError::SongName);
