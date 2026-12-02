@@ -88,10 +88,6 @@ const MODULATOR: &str = "shapes a modulator, whose destination glides by its own
 const HOW_IT_MOVES: &str = "how another setting's move is made, so nothing to hear alone";
 /// The chance of an event, which starts as it comes: its onsets are the sound.
 const CHANCE: &str = "the chance of an event, whose onsets are its sound";
-/// Steps today, and a fix is waiting on the author: ramping it across Plaits' block glides, but a
-/// row's lock reaches the drum a block after its note starts, so the fix ramps that lock too and
-/// moves the drums' golden renders (decision 519).
-const GOLDEN_WAITS: &str = "steps; its fix moves a golden render, so it waits on the author";
 /// Taken by each of Dust's particles as it fires, as Plaits does: a jump changes how the next
 /// impulse rings, and the steps measured are those impulses, the sound itself.
 const PER_PARTICLE: &str = "taken by each particle as it fires, as Plaits does";
@@ -182,16 +178,8 @@ const TABLE: &[Owned] = &[
         steps: &[("filter", PER_PARTICLE)],
     },
     glides("Noise", "type clock ring"),
-    Owned {
-        owner: "Kick",
-        glides: "punch decay accent",
-        steps: &[("tone", GOLDEN_WAITS)],
-    },
-    Owned {
-        owner: "Snare",
-        glides: "tone decay accent",
-        steps: &[("snappy", GOLDEN_WAITS)],
-    },
+    glides("Kick", "punch tone decay accent"),
+    glides("Snare", "snappy tone decay accent"),
     glides("Hat", "noise tone decay accent"),
     glides("Speech", "model species word prosody speed"),
     glides("CSaw", "notch depth"),

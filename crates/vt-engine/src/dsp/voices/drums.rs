@@ -20,7 +20,7 @@
 //! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 use super::Settings;
-use super::virtual_analog::BLOCK;
+use super::virtual_analog::{BLOCK, Moving};
 use crate::dsp::blocks::clip::soft_clip;
 use crate::dsp::blocks::plaits_parts::Svf;
 use crate::dsp::voices::SynthEngine;
@@ -48,6 +48,13 @@ pub(crate) struct Snare {
     struck: bool,
     pulse_lp: f32,
     noise_envelope: f32,
+    /// How much of the noise is heard over the shell, as the last block ended on, which each block
+    /// moves from to its own in a straight line, so `Snappy` turned while the snare rings doesn't
+    /// step the shell's level.
+    snappy: f32,
+    /// Whether the next block takes its `Snappy` at once: a new note's, with its row's lock, and a
+    /// cut voice's (decision 520).
+    take: bool,
     resonators: [Svf; SNARE_MODES],
     noise_filter: Svf,
     output: [f32; BLOCK],
@@ -67,6 +74,8 @@ impl SynthEngine for Snare {
             struck: false,
             pulse_lp: 0.0,
             noise_envelope: 2.0,
+            snappy: 0.0,
+            take: true,
             resonators: [Svf::default(); SNARE_MODES],
             noise_filter: Svf::default(),
             output: [0.0; BLOCK],
@@ -90,6 +99,10 @@ impl SynthEngine for Snare {
         self.at += 1;
         sample
     }
+
+    fn snap(&mut self) {
+        self.take = true;
+    }
 }
 
 impl Snare {
@@ -106,12 +119,15 @@ impl Snare {
             self.pulse_height = 3.0 + 7.0 * accent;
             self.struck = true;
         }
+        let mix = (snappy * 1.1 - 0.05).clamp(0.0, 1.0);
+        let mut mixes = Moving::towards(if self.take { mix } else { self.snappy }, mix);
+        self.snappy = mix;
+        self.take = false;
         let decay_xt = decay * (1.0 + decay * (decay - 1.0));
         let pulse_decay = 1.0 - 1.0 / (0.1e-3 * self.rate);
         let q = 2000.0 * semitones(decay_xt * 84.0);
         let noise_decay = 1.0 - 0.0017 * semitones(-decay * (50.0 + snappy * 10.0));
         let exciter_leak = snappy * (2.0 - snappy) * 0.1;
-        let snappy = (snappy * 1.1 - 0.05).clamp(0.0, 1.0);
 
         for (index, resonator) in self.resonators.iter_mut().enumerate() {
             let f = (f0 * SNARE_RATIOS[index]).min(0.499);
@@ -168,6 +184,7 @@ impl Snare {
 
             let hiss = (2.0 * self.rng.unit() - 1.0).max(0.0);
             self.noise_envelope *= noise_decay;
+            let snappy = mixes.next();
             let hiss = hiss * self.noise_envelope * snappy * 2.0;
             let (_, hiss) = self.noise_filter.process(hiss);
             *out = hiss + shell * (1.0 - snappy);
