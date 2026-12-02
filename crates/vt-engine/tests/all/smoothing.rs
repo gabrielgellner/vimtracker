@@ -244,7 +244,9 @@ const TABLE: &[Owned] = &[
     Owned {
         owner: "Compressor",
         glides: "source threshold ratio attack release consoleratio consoleattack \
-                 consolerelease glueratio glueattack gluerelease auto mix makeup peakclip range",
+                 consolerelease glueratio glueattack gluerelease auto mix makeup peakclip range \
+                 vcaattack vcarelease fetratio fetattack fetrelease dioderatio dioderelease \
+                 tuberecovery tubetime",
         steps: &[("type", CHOICE)],
     },
     glides("Limit", "input ceiling release mix gain"),
