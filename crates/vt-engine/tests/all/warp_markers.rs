@@ -642,3 +642,66 @@ fn beats_plays_a_sound_whole_through_an_onset_inside_it_and_cuts_at_a_second_hit
         assert!(heard.abs_diff(due + 3000) < 30, "step {hit}: {heard}");
     }
 }
+
+/// A bass line, legato: a note on each of steps 0 to 7, each its own pitch, held at 0.5 into the
+/// next with no break, the line stopping at step 8, and a note out of silence on step 12 held to
+/// the end; an onset found on each note and, as `g W` puts them, a marker on each after the
+/// first. Played under `Beats` at 120 BPM, half its speed (#1216).
+fn bass_line() -> Vec<f32> {
+    let mut frames = vec![[0.0_f32; 2]; LENGTH];
+    let mut phase = 0.0_f32;
+    for (frame, value) in frames.iter_mut().enumerate() {
+        let step = frame / STEP;
+        if (8..12).contains(&step) {
+            phase = 0.0;
+            continue;
+        }
+        // From 100 frames a cycle down by 6 a step, continuous in phase.
+        phase += std::f32::consts::TAU / (100.0 - 6.0 * (step % 8) as f32);
+        let level = phase.sin() * 0.5;
+        *value = [level, level];
+    }
+    let decoded = Decoded {
+        samples: frames.iter().flatten().copied().collect(),
+        channels: 2,
+        rate: RATE,
+    };
+    let notes = [0, 1, 2, 3, 4, 5, 6, 7, 12];
+    let mut analysis = Analysis::of(hash(10), &decoded);
+    analysis.onsets = notes
+        .iter()
+        .map(|step| Onset {
+            frame: (step * STEP) as u64,
+            strength: 1.0,
+        })
+        .collect();
+    let mut pool = SamplePool::default();
+    pool.insert_analysis(Arc::new(analysis));
+    pool.insert("bass", SampleData { frames });
+    let mut song = song("hits", Warp::Beats, 120_000, &[]);
+    let mut entry = BankEntry::of_file("bass", hash(10));
+    entry.edit.play.warp = Warp::Beats;
+    entry.edit.hints.set_length_steps(Some(STEPS));
+    for step in &notes[1..] {
+        let marker = WarpMarker::new((step * STEP) as u64, *step as u64 * STEP_TICKS);
+        let put = entry.edit.points.put_warp(marker, LENGTH as u64, STEPS);
+        assert!(put.is_some());
+    }
+    song.bank.set(1, Some(entry));
+    run(&mut engine(song, Arc::new(pool)), LENGTH * 2)
+}
+
+#[test]
+fn beats_plays_a_legato_line_on_through_its_marked_notes_and_cuts_where_one_rises() {
+    let out = bass_line();
+    // The eight notes play on at their own speed, with no gap between them: every 5 ms of their
+    // 24 000 frames at the tone's level, where cut at each marker the second half of each step
+    // was silent.
+    for (number, window) in out[100..23_900].chunks(240).enumerate() {
+        assert!(rms(window) > 0.3, "window {number}: {}", rms(window));
+    }
+    assert!(peak(&out[24_200..71_000]) < 1e-6);
+    // The note out of silence still starts on its step, 72 000 frames in, after its pre-roll.
+    let heard = rises_at(&out, 71_000, 0.3).expect("the note is heard");
+    assert!(heard.abs_diff(72_000) < 30, "{heard}");
+}

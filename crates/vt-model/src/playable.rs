@@ -18,7 +18,7 @@ use crate::bank::{
     BankEntry, Fill, LiveQuality, MARK_COUNT, MARK_LETTERS, PlayParams, SliceParams, Warp,
     mark_index,
 };
-use crate::onsets::{ATTACK_RISE_DB, rise_db};
+use crate::onsets::{ATTACK_RISE_DB, HELD_DB, rise_db, sounding_db};
 use crate::recipe::RenderKey;
 use crate::samples::{SampleId, SamplePool, Sound};
 use crate::warp::{SNAP_REACH, STEP_TICKS, StretchPlay, WarpMap};
@@ -349,15 +349,30 @@ impl Playable {
         let beats: Box<[u64]> = match beats {
             false => Box::new([]),
             true => {
+                let analysis = onset_analysis(entry, samples);
                 let mut starts: Vec<u64> = match points.slices.is_empty() {
                     false => points.slices.iter().map(|slice| slice.start).collect(),
-                    true => onset_analysis(entry, samples)
+                    true => analysis
                         .map(|analysis| beat_onsets(entry, analysis))
                         .unwrap_or_default(),
                 };
-                // Each marker starts a sound too, so the sound it pins starts on its step.
+                // Each marker starts a sound too, so the sound it pins starts on its step, but
+                // not one `g W` put on an onset `Beats` plays on through, held loud (#1216).
                 if warp.is_some() {
-                    starts.extend(points.warps.iter().map(|marker| marker.frame));
+                    let passed: Vec<u64> = analysis.map_or_else(Vec::new, |analysis| {
+                        analysis
+                            .onsets(entry.edit.hints.sens)
+                            .into_iter()
+                            .filter(|frame| starts.binary_search(frame).is_err())
+                            .collect()
+                    });
+                    starts.extend(
+                        points
+                            .warps
+                            .iter()
+                            .map(|marker| marker.frame)
+                            .filter(|frame| passed.binary_search(frame).is_err()),
+                    );
                     starts.sort_unstable();
                 }
                 let mut beats: Vec<u64> = starts
@@ -462,29 +477,44 @@ pub fn onset_analysis<'a>(
 }
 
 /// The onsets `Beats` starts a sound at, in the file's frames, where the entry has no slices: the
-/// ones its `Sens` keeps, less any found inside a sound that's still sounding, a change of its
-/// colour rather than a hit, which would cut the sound in two and, played slower than its tempo,
-/// start its second half late after a gap, a double (#1207). Such an onset lands off the grid,
-/// further than [`SNAP_REACH`] from every step where the markers put it, as `g W` leaves it
-/// unmarked, and its attack rises less than [`ATTACK_RISE_DB`] over what's sounding. An onset on
-/// the grid always cuts, a ghost note under a ride as much as a hit, and every one does while the
-/// entry doesn't say its `Steps`, there being no grid to be off. A marker cuts whatever it's on.
+/// ones its `Sens` keeps, less any whose attack rises less than [`ATTACK_RISE_DB`] over what's
+/// sounding where cutting there would leave a gap in a sound still held: one found inside a sound,
+/// a change of its colour rather than a hit, which would cut the sound in two and, played slower
+/// than its tempo, start its second half late after a gap, a double (#1207); or one where what's
+/// sounding is held loud, a legato bass note going to the next, which would chop the line into
+/// notes with gaps between them (#1216). The first lands off the grid, further than
+/// [`SNAP_REACH`] from every step where the markers put it, as `g W` leaves it unmarked; the
+/// second is [`held_through`] wherever it lands. An onset on the grid otherwise always cuts, a
+/// ghost note under a ride as much as a hit, and every one off the grid does too while the entry
+/// doesn't say its `Steps`, there being no grid to be off.
 pub fn beat_onsets(entry: &BankEntry, analysis: &Analysis) -> Vec<u64> {
     let onsets = analysis.onsets(entry.edit.hints.sens);
+    let rises = |frame: u64| rise_db(&analysis.pyramid, frame, analysis.rate) >= ATTACK_RISE_DB;
+    let onsets = onsets
+        .into_iter()
+        .filter(|frame| !held_through(analysis, *frame));
     let Some(steps) = entry.edit.hints.length_steps() else {
-        return onsets;
+        return onsets.collect();
     };
     let points = &entry.edit.points;
     let length = analysis.frames();
     onsets
-        .into_iter()
         .filter(|frame| {
             let tick = points.tick_of(*frame as f64, length, steps);
             let off = (tick - (tick / STEP_TICKS as f64).round() * STEP_TICKS as f64).abs();
-            off <= SNAP_REACH as f64
-                || rise_db(&analysis.pyramid, *frame, analysis.rate) >= ATTACK_RISE_DB
+            off <= SNAP_REACH as f64 || rises(*frame)
         })
         .collect()
+}
+
+/// Whether `Beats` plays a sound on through an onset rather than cutting it there, and through a
+/// marker `g W` put on it: what's sounding before it is held within [`HELD_DB`] of the file's
+/// peak and nothing rises [`ATTACK_RISE_DB`] over it, so a cut would fade a loud sound out and,
+/// played slower than its tempo, leave a gap before the next comes in no louder (#1216).
+pub fn held_through(analysis: &Analysis, frame: u64) -> bool {
+    let pyramid = &analysis.pyramid;
+    rise_db(pyramid, frame, analysis.rate) < ATTACK_RISE_DB
+        && sounding_db(pyramid, frame, analysis.rate, analysis.peak) >= HELD_DB
 }
 
 /// The analysis an entry's live stretch chooses its grains by, under the `Stretch` warp, or under
@@ -760,13 +790,13 @@ mod tests {
         use crate::onsets::Onset;
         use crate::sample::Decoded;
         use crate::warp::WarpMarker;
-        // 16 steps of 3000 frames: a hum, a hit at step 2 held at its level, a louder hit half a
-        // step past step 7.
+        // 16 steps of 3000 frames: a hum, a hit at step 2 held at its level, 13 dB under the
+        // louder hit half a step past step 7.
         let samples: Vec<f32> = (0..48_000)
             .map(|frame| {
                 let level = match frame {
                     ..6000 => 0.05,
-                    6000..22_500 => 0.4,
+                    6000..22_500 => 0.2,
                     _ => 0.9,
                 };
                 if frame % 2 == 0 { level } else { -level }
@@ -801,6 +831,51 @@ mod tests {
             assert!(entry.edit.points.put_warp(marker, 48_000, 16).is_some());
         }
         assert_eq!(beat_onsets(&entry, &analysis), [6000, 7500, 12_000, 22_500]);
+    }
+
+    #[test]
+    fn beats_plays_on_through_an_onset_in_a_sound_held_loud_wherever_it_lands() {
+        use crate::onsets::Onset;
+        use crate::sample::Decoded;
+        // 16 steps of 3000 frames: a bass note from step 2 held at 0.8 into the next on step 4,
+        // no louder, then a hum 15 dB under the peak with a ghost note on step 8 that doesn't
+        // rise out of it, and a hit out of the hum on step 12.
+        let samples: Vec<f32> = (0..48_000)
+            .map(|frame| {
+                let level = match frame {
+                    ..6000 => 0.0,
+                    6000..18_000 => 0.8,
+                    18_000..36_000 => 0.16,
+                    _ => 0.9,
+                };
+                if frame % 2 == 0 { level } else { -level }
+            })
+            .collect();
+        let decoded = Decoded {
+            samples,
+            channels: 1,
+            rate: 48_000,
+        };
+        let mut analysis = Analysis::of(ContentHash(9), &decoded);
+        analysis.onsets = [6000, 12_000, 24_000, 36_000]
+            .map(|frame| Onset {
+                frame,
+                strength: 1.0,
+            })
+            .to_vec();
+        assert!(!held_through(&analysis, 6000), "it rises out of silence");
+        assert!(
+            held_through(&analysis, 12_000),
+            "the note before is held loud"
+        );
+        assert!(!held_through(&analysis, 24_000), "the hum is quiet");
+        assert!(!held_through(&analysis, 36_000), "the hit rises");
+        let mut entry = BankEntry::of_file("file", ContentHash(9));
+        entry.edit.play.warp = Warp::Beats;
+        let cuts = [6000, 24_000, 36_000];
+        assert_eq!(beat_onsets(&entry, &analysis), cuts, "with no steps");
+        entry.edit.hints.set_length_steps(Some(16));
+        assert_eq!(beat_onsets(&entry, &analysis), cuts, "on the grid");
     }
 
     #[test]

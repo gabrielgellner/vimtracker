@@ -257,6 +257,24 @@ pub fn rise_db(pyramid: &Pyramid, frame: u64, rate: u32) -> f32 {
     20.0 * (after.max(floor) / before.max(floor)).log10()
 }
 
+/// How loud what's sounding just before an onset must be, in dB under the file's peak by
+/// [`sounding_db`], for `Beats` to hold it through an onset that doesn't rise over it: the held
+/// notes of the synth bass line measured sound 0.7 to 7.4 dB under its peak where its notes
+/// change, and what a drum loop's ghost notes rise out of, a ride's wash or a hit's tail, 12.8 dB
+/// or more.
+pub const HELD_DB: f32 = -10.0;
+
+/// How loud the 20 ms before an onset are, in dB under the file's peak, the stretch [`rise_db`]
+/// reads what's sounding from.
+pub fn sounding_db(pyramid: &Pyramid, frame: u64, rate: u32, peak: f32) -> f32 {
+    let size = Pyramid::bucket_frames(0);
+    let edge = frame / size * size;
+    let sounding = (SOUNDING_SECONDS * f64::from(rate)).round() as u64;
+    let before = pyramid.peak(edge.saturating_sub(sounding)..edge);
+    let floor = 10_f32.powf(SILENCE_DB / 20.0);
+    20.0 * (before.max(floor) / peak.max(floor)).log10()
+}
+
 /// The onsets at least as strong as a `Sens` keeps, as frames.
 pub(crate) fn kept(onsets: &[Onset], sens: u8) -> impl Iterator<Item = u64> + '_ {
     let threshold = sens_threshold(sens);
@@ -462,6 +480,16 @@ mod tests {
         // The file's first frame rises from silence.
         assert!(rise(0) > 30.0);
         assert!(rise(100) > 30.0);
+        // What's sounding before each, under the file's peak of 0.9.
+        let sounding = |frame| sounding_db(&pyramid, frame, 48_000, 0.9);
+        assert!(
+            (sounding(10_000) + 25.1).abs() < 0.1,
+            "{}",
+            sounding(10_000)
+        );
+        assert!((sounding(20_480) + 7.0).abs() < 0.1, "{}", sounding(20_480));
+        assert!((sounding(30_000) + 7.0).abs() < 0.1, "{}", sounding(30_000));
+        assert!(sounding(0) < SILENCE_DB + 1.0, "silence before the start");
     }
 
     #[test]
