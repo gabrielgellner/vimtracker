@@ -1,21 +1,22 @@
 //! A stereo plate: Jon Dattorro's, from "Effect Design, Part 1: Reverberator and Other Filters"
 //! (J. Audio Eng. Soc., 1997). What goes in is band-limited, held back and spread by six short
-//! all-passes, then goes round a tank of two halves that feed each other, each four wandering
-//! all-passes, a delay, a damping low-pass, a second all-pass and a second delay. Each side of what
-//! comes out is eight taps from all over the tank, the paper's seven at levels of their own and one
-//! more, the first louder and darker and the rest under a shelf that darkens the tail, and what the
-//! input all-passes give, its lows off and its highs down, blurred by eight short all-passes of its
-//! own, so it's dense from its first millisecond rather than a few echoes that flam, and its first
-//! 150 ms fall away smoothly as a plate's do (decision 446).
+//! all-passes, then goes round a tank of two halves that feed each other, each four short
+//! all-passes, the first of them wobbling, a delay, a damping low-pass, a second all-pass and a
+//! second delay. Each side of what comes out is eight taps from all over the tank, the paper's
+//! seven at levels of their own and one more, the first louder and darker and the rest under a
+//! shelf that darkens the tail, and what the input all-passes give, its lows off and its highs
+//! down, blurred by eight short all-passes of its own, so it's dense from its first millisecond
+//! rather than a few echoes that flam, and its first 150 ms fall away smoothly as a plate's do
+//! (decision 446).
 //!
 //! Where the paper spreads what goes in with four all-passes of up to 0.75, and each half starts
 //! with one of 672 or 908 frames at 0.7, each of those repeated what went through it every 3.6 to
 //! 30 ms, fainter each time: a roll on a snare once the taps let it be heard. Here the input's are
 //! six shorter ones at 0.6, and each half's first is four at 0.6 as long in all, so a trip round
-//! takes as long but no one length repeats loud enough to hear. And where the paper wobbles each
-//! half's first all-pass with one slow sine, which swept the tail's notches together like a
-//! flanger, each of the eight wanders on its own, to a fresh place every 0.12 to 0.18 s (decision
-//! 446).
+//! takes as long but no one length repeats loud enough to hear. The paper wobbles each half's
+//! first all-pass with one slow sine, which swept the tail's notches together like a flanger; here
+//! each half's first wobbles by a quick, shallow sine of its own, at rates the two don't share
+//! (decisions 446 and 528).
 //!
 //! The paper's lengths are for 29761 Hz, and are scaled here to the rate it runs at. `Size` scales
 //! the tank's delays, its second all-passes and its taps again, read between samples, though those
@@ -58,7 +59,6 @@ use crate::dsp::effects::memory::{REVERB_QUIET_SECONDS, SongPlace};
 use crate::dsp::effects::reverb::{LowDamping, low_damping_at, widen};
 use crate::dsp::effects::slot::{Rung, SlotEffect};
 use crate::dsp::effects::tail::{self, Complex, TAIL_HZ, Tail};
-use crate::rng::Pcg32;
 
 /// The rate the paper's lengths are written for.
 const TUNING_RATE: f32 = 29_761.0;
@@ -100,7 +100,8 @@ const BLUR_LENGTHS: [[f32; BLURS]; 2] = [
 ];
 const BLURS: usize = 8;
 const BLUR: f32 = 0.6;
-/// Each half of the tank's first, wandering all-passes, the paper's 672 and 908 frames in four.
+/// Each half of the tank's first all-passes, the paper's 672 and 908 frames in four, the first of
+/// which wobbles.
 /// `Size` leaves them as they are: stretched with a big plate, each repeated what went through it
 /// every 13 to 22 ms, loud enough to hear.
 const FIRSTS: usize = 4;
@@ -126,18 +127,16 @@ const LONGEST_PRE: f32 = 0.25;
 /// The lowest `High cut`, in hertz, and how many times higher it goes, as the filters' cutoff.
 const LOWEST_CUT_HZ: f32 = 20.0;
 const CUT_SPAN: f32 = 1000.0;
-/// How far each of the first all-passes wanders either way at the top of `Mod`, at the tuning
-/// rate. At `80` each of 48 held partials wanders about 6 cents, as with the paper's single sine,
-/// but every way at once rather than swept together. It was 8 until what goes straight out, which
-/// doesn't wander, grew louder; 10 keeps a held note's wobble as it was.
-const MOST_EXCURSION: f32 = 10.0;
-/// How long each takes to wander to its next place, in seconds, about: each line's differs, so no
-/// two keep step.
-const WANDER_SECONDS: f32 = 0.15;
-/// The wanderers' generators' stream, and how many there are: one for each first all-pass. The
-/// stream is one whose first seconds measure no repeats at any `Size` (decision 446).
-const WANDER_STREAM: u64 = 447;
-const WANDERERS: usize = 2 * FIRSTS;
+/// How far each half's first all-pass wobbles either way at the top of `Mod`, at the tuning rate,
+/// and each half's sine, how fast, in hertz, and where in its turn it starts: one all-pass a half,
+/// as the paper has it, but quick and shallow rather than the paper's 1 Hz and 16 frames. How far
+/// a read moves sets how much a hit's tail differs from the last and how much a held note swells
+/// and dips; how fast it moves, how far its pitch wanders. All eight first all-passes wandering
+/// slowly, four times as far, a fresh place every 0.12 to 0.18 s, swelled a held tone by 5 dB at
+/// `80` for as much shimmer as this gives with 2 (decision 528).
+const MOST_EXCURSION: f32 = 2.5;
+const WOBBLE_HZ: [f64; 2] = [6.43, 9.87];
+const WOBBLE_FROM: [f64; 2] = [0.0, 0.25];
 /// The biggest plate, as so many times the paper's.
 const LARGEST: f32 = 2.0;
 /// How far `Size` moves in a second at most, as so many times the paper's: its whole range. So
@@ -230,8 +229,8 @@ fn tank_frames(stretch: f32, scale: f32) -> [HalfFrames; 2] {
 /// How a plate's tail dies away at its settings and a rate, for a drawing. Its tank's two halves
 /// are one loop, kept by `Decay` twice in each half, darkened and thinned once, through ten
 /// all-passes that keep all of it but hold each frequency back by their own amount, so the tail
-/// is the loop's as `tail::loop_seconds` works it out. The first all-passes' wandering moves them
-/// by a few frames in hundreds, so it's left out.
+/// is the loop's as `tail::loop_seconds` works it out. The first all-passes' wobble moves them by
+/// a frame or two in hundreds, so it's left out.
 pub fn tail(settings: Settings, rate: u32) -> Option<Tail> {
     let scale = rate as f32 / TUNING_RATE;
     let frames = tank_frames(plate_size(f32::from(settings.size)) * scale, scale);
@@ -351,68 +350,14 @@ fn whole_allpass(
     delayed + sum * diffusion
 }
 
-/// Where one of the first all-passes has wandered to, on `-1..1`: a fresh place from its own
-/// generator every so often, eased towards so it never jumps. Which place is fresh comes from how
-/// many frames in it is, so a plate that's slept is where it would have been and a render repeats.
-#[derive(Debug, Clone, Copy)]
-struct Wander {
-    /// Its generator's seed, and how far towards the next place it moves each frame.
-    seed: u64,
-    step: f64,
-    /// Which stretch it's in, how far through it, and where it goes from and to.
-    stretch: u64,
-    through: f32,
-    from: f32,
-    to: f32,
-}
-
-impl Wander {
-    /// The `which`th, at a rate. Each takes its own time, between 0.8 and 1.2 of
-    /// [`WANDER_SECONDS`], spread by the golden ratio so no two keep step.
-    fn new(which: usize, rate: u32) -> Self {
-        let share = (which as f64 * 0.618_034).fract();
-        let seconds = f64::from(WANDER_SECONDS) * (0.8 + 0.4 * share);
-        let mut wander = Self {
-            seed: which as u64,
-            step: 1.0 / (seconds * f64::from(rate)),
-            stretch: 0,
-            through: 0.0,
-            from: 0.0,
-            to: 0.0,
-        };
-        wander.keep_time(0);
-        wander
-    }
-
-    /// The place it moves to or from at the start of a stretch.
-    fn place(&self, stretch: u64) -> f32 {
-        let mut rng = Pcg32::new(stretch ^ (self.seed << 48), WANDER_STREAM);
-        rng.bipolar()
-    }
-
-    /// Move to where it is this many frames in.
-    fn keep_time(&mut self, frames: u64) {
-        let at = frames as f64 * self.step;
-        self.stretch = at as u64;
-        self.through = at.fract() as f32;
-        self.from = self.place(self.stretch);
-        self.to = self.place(self.stretch + 1);
-    }
-
-    /// Where it is now, and move on a frame.
-    #[inline]
-    fn next(&mut self) -> f32 {
-        let t = self.through;
-        let here = self.from + (self.to - self.from) * t * t * (3.0 - 2.0 * t);
-        self.through += self.step as f32;
-        if self.through >= 1.0 {
-            self.through -= 1.0;
-            self.stretch += 1;
-            self.from = self.to;
-            self.to = self.place(self.stretch + 1);
-        }
-        here
-    }
+/// Where each half's wobble is this many seconds in: a point on a circle, as its cosine and sine,
+/// worked out from the time so a plate that's slept is where it would have been.
+fn wobbles_at(seconds: f64) -> [(f32, f32); 2] {
+    std::array::from_fn(|half| {
+        let turns = seconds * WOBBLE_HZ[half] + WOBBLE_FROM[half];
+        let angle = std::f64::consts::TAU * (turns - turns.floor());
+        (angle.cos() as f32, angle.sin() as f32)
+    })
 }
 
 /// The stereo plate.
@@ -441,8 +386,9 @@ pub(crate) struct Plate {
     /// Each side's shelf under the rest of the taps' highs, and how far it moves a frame.
     tail: [f32; 2],
     tail_by: f32,
-    /// Where each first all-pass has wandered to: the left half's, then the right's.
-    wanders: [Wander; WANDERERS],
+    /// Each half's wobble, a point going round a circle, and how far each turns a frame.
+    wobbles: [(f32, f32); 2],
+    turns: [(f32, f32); 2],
     pre: Vec<f32>,
     pre_write: usize,
     pre_frames: Smoothed,
@@ -501,11 +447,6 @@ impl Plate {
             .map(|side| side.map(|length| (place(length).base, (length * scale).round() as usize)));
         let size = base.next_power_of_two();
         let pre_frames = (LONGEST_PRE * rate as f32) as usize + 2;
-        let mut which = 0;
-        let wanders = [(); WANDERERS].map(|()| {
-            which += 1;
-            Wander::new(which - 1, rate)
-        });
         let mut plate = Self {
             lines: SharedLines::new(size),
             diffusers,
@@ -521,7 +462,11 @@ impl Plate {
             first_tap_by: of_corner(FIRST_TAP_HZ, rate as f32),
             tail: [0.0; 2],
             tail_by: of_corner(SHELF_HZ, rate as f32),
-            wanders,
+            wobbles: [(1.0, 0.0); 2],
+            turns: WOBBLE_HZ.map(|hertz| {
+                let turning = std::f64::consts::TAU * hertz / f64::from(rate);
+                (turning.cos() as f32, turning.sin() as f32)
+            }),
             pre: vec![0.0; pre_frames],
             pre_write: 0,
             pre_frames: Smoothed::at(0.0),
@@ -563,7 +508,7 @@ impl Plate {
         self.lines.len()
     }
 
-    /// Take the settings, and move the wandering to where it is this many frames in. It goes by
+    /// Take the settings, and move the wobbles to where they are this many frames in. It goes by
     /// the frame rather than by what the plate has done, so one that's slept is where it would
     /// have been.
     pub(crate) fn follow(&mut self, settings: Settings, frames: u64) {
@@ -585,11 +530,9 @@ impl Plate {
         self.width.target = f32::from(settings.width) / 255.0;
     }
 
-    /// Move the wandering to where it is this many frames in.
+    /// Move the wobbles to where they are this many frames in.
     pub(crate) fn keep_time(&mut self, frames: u64) {
-        for wander in &mut self.wanders {
-            wander.keep_time(frames);
-        }
+        self.wobbles = wobbles_at(frames as f64 / f64::from(self.rate));
     }
 
     /// Jump to the settings, for starting afresh.
@@ -650,6 +593,10 @@ impl Plate {
         let low_damping = self.low_damping.next(self.smoothing);
         let width = self.width.next(self.smoothing);
 
+        for ((cos, sin), (by_cos, by_sin)) in self.wobbles.iter_mut().zip(self.turns) {
+            (*cos, *sin) = (*cos * by_cos - *sin * by_sin, *sin * by_cos + *cos * by_sin);
+        }
+        let wobbles = self.wobbles.map(|(_, sin)| sin * excursion);
         let lines = &mut self.lines;
         lines.advance();
         let mut diffused = incoming;
@@ -672,13 +619,12 @@ impl Plate {
             // Each half keeps its share twice: once after its damping, and once on its way
             // into the other half.
             let mut sample = diffused + ends[1 - half] * keeping.kept[1 - half];
-            for ((first, spread), wander) in self.firsts[half]
-                .iter()
-                .zip(keeping.firsts[half])
-                .zip(&mut self.wanders[half * FIRSTS..(half + 1) * FIRSTS])
-            {
-                let wandered = first.length * self.scale + excursion * wander.next();
-                sample = allpass(lines, *first, wandered, sample, -spread);
+            let [wobbling, rest @ ..] = self.firsts[half];
+            let [wobbling_spread, rest_spreads @ ..] = keeping.firsts[half];
+            let at = wobbling.length * self.scale + wobbles[half];
+            sample = allpass(lines, wobbling, at, sample, -wobbling_spread);
+            for (first, spread) in rest.iter().zip(rest_spreads) {
+                sample = allpass(lines, *first, first.length * self.scale, sample, -spread);
             }
             lines.write(before.base, 0, sample);
             sample = lines.between(before.base, before.length * stretch);
@@ -1253,44 +1199,39 @@ mod tests {
     }
 
     #[test]
-    fn its_wanderers_go_their_own_ways_and_keep_time() {
-        // Ten seconds of each, every millisecond: none keeps step with another, as the paper's
-        // one sine for both halves did, and each is where it would be after a sleep.
-        let paths: Vec<Vec<f32>> = (0..WANDERERS)
-            .map(|which| {
-                let mut wander = Wander::new(which, RATE);
-                (0..RATE as usize * 10)
-                    .map(|_| wander.next())
-                    .step_by(48)
-                    .collect()
+    fn its_wobbles_go_their_own_ways_and_keep_time() {
+        // Ten seconds of each, every millisecond: the two halves' don't keep step, as the paper's
+        // one sine for both did, and each is where it would be after a sleep.
+        let mut plate = plate(Settings::DEFAULT, RATE);
+        let paths: Vec<[f32; 2]> = (0..RATE as usize * 10)
+            .map(|_| {
+                plate.process([0.0; 2]);
+                plate.wobbles.map(|(_, sin)| sin)
             })
+            .step_by(48)
             .collect();
-        for path in &paths {
-            assert!(path.iter().all(|x| x.abs() <= 1.0));
-        }
-        let correlation = |a: &[f32], b: &[f32]| {
-            let dot = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(x, y)| x * y).sum::<f32>();
-            dot(a, b) / (dot(a, a) * dot(b, b)).sqrt()
-        };
-        for (which, a) in paths.iter().enumerate() {
-            for b in &paths[which + 1..] {
-                let together = correlation(a, b);
-                assert!(together.abs() < 0.3, "{which}: {together}");
+        let dot = |x: usize, y: usize| paths.iter().map(|p| p[x] * p[y]).sum::<f32>();
+        let together = dot(0, 1) / (dot(0, 0) * dot(1, 1)).sqrt();
+        assert!(together.abs() < 0.1, "{together}");
+        let mut slept = Plate::new(RATE);
+        slept.keep_time(u64::from(RATE) * 10);
+        // Taking the count each block, as the engine has it.
+        let mut ran = Plate::new(RATE);
+        for block in 0..u64::from(RATE) * 10 / 256 {
+            ran.keep_time(block * 256);
+            for _ in 0..256 {
+                ran.process([0.0; 2]);
             }
         }
-        let mut wander = Wander::new(3, RATE);
-        wander.keep_time(123_456);
-        let mut going = Wander::new(3, RATE);
-        for _ in 0..123_456 {
-            going.next();
+        for (ran, slept) in ran.wobbles.iter().zip(slept.wobbles) {
+            assert!((ran.0 - slept.0).abs() < 1e-3 && (ran.1 - slept.1).abs() < 1e-3);
         }
-        assert!((wander.next() - going.next()).abs() < 1e-3);
     }
 
     #[test]
     fn at_mod_00_it_answers_a_hit_the_same_whenever_it_comes() {
         // As it starts, `Mod` is `00` and nothing in it moves: a hit three seconds in comes out
-        // as one at the start does, to the last bit, where at `80` the wanderers have moved on.
+        // as one at the start does, to the last bit, where at `80` the wobbles have moved on.
         let answer = |settings: Settings, wait: usize| {
             let mut plate = plate(settings, RATE);
             for _ in 0..wait {

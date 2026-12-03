@@ -1,8 +1,8 @@
 //! A stereo hall: a feedback delay network after Jot and Chaigne (1991), laid out as Fons
 //! Adriaensen's zita-rev1 lays its out (freeverb3's `zrev`). Each side goes through the cuts and a
 //! pre-delay, then seven all-passes that spread it; the left feeds four of eight lines and the
-//! right the other four, as zita-rev1's do. Each line is an all-pass and a delay, both read
-//! between samples by a cubic where a slow random wobble of their own has them; what comes out of
+//! right the other four, as zita-rev1's do. Each line is an all-pass and a delay, both read between
+//! samples by a cubic, the delay where a quick, shallow sine of its own has it; what comes out of
 //! the eight is mixed by an 8x8 Hadamard matrix, which keeps all of it, and goes back in through
 //! each line's absorption, which keeps of the lows, the middle and the highs what each band's
 //! `Decay` asks for that line's length. Each side hears its own four lines' reads, as zita-rev1's
@@ -96,19 +96,18 @@ const AIR_FROM_DAMP: f32 = Settings::DEFAULT.damp as f32 / 255.0;
 const LARGEST: f32 = 2.0;
 /// How far `Size` moves in a second at most, as the plate's.
 const SIZE_PER_SECOND: f32 = 1.5;
-/// How far a line's delay and its all-pass are moved at the top of `Mod`, in seconds, and how
-/// often each of the sixteen takes a new random place to glide to, in hertz: the lines' first,
-/// then the all-passes'. Each wanders on its own, at rates no two share, so the modes drift apart
-/// without the tail sweeping as a flanger does; sine wobbles at the lines alone, over twice as
-/// deep, were heard as one.
-const MOST_WOBBLE: f32 = 0.0003;
-const WOBBLE_HZ: [f64; WOBBLES] = [
-    2.0, 2.26, 1.74, 2.58, 1.86, 2.14, 2.42, 1.62, 2.5, 2.23, 2.93, 2.08, 2.78, 2.38, 3.08, 2.63,
-];
-const WOBBLES: usize = LINES * 2;
-/// The cubic through four random points can overshoot them by a quarter, so the lines have room
-/// for that.
-const OVERSHOOT: f32 = 1.25;
+/// How far each line's delay is moved either way at the top of `Mod`, in seconds, and how fast,
+/// in hertz, and where in its turn each starts: a sine of its own, quick and shallow, at rates
+/// spread over 6 to 12 Hz by the golden ratio, so no two keep step and the tail doesn't sweep as a
+/// flanger does. The all-passes stay still. How far a read moves sets how much each hit's tail
+/// differs from the last and how much a held note swells and dips; how fast it moves sets how far
+/// its pitch wanders, which is what's heard as a reverb's shimmer, so quick and shallow gives the
+/// shimmer for little of either (decision 528). Slow random wobbles four times as deep, on the
+/// all-passes too, wandered less in pitch and swelled a held tone by 3 dB at `80`, which a snare
+/// heard as a flam.
+const MOST_WOBBLE: f32 = 0.000_075;
+const WOBBLE_HZ: [f64; LINES] = [6.43, 9.87, 7.57, 11.62, 8.92, 6.85, 10.51, 8.06];
+const WOBBLE_FROM: [f64; LINES] = [0.0, 0.382, 0.764, 0.146, 0.528, 0.91, 0.292, 0.674];
 /// The longest pre-delay, in seconds, as the reverbs'.
 const LONGEST_PRE: f32 = 0.25;
 /// How much of each side goes into the lines, and how loud the tail comes out.
@@ -164,44 +163,14 @@ fn early_taps() -> [[(f32, f32); EARLY_TAPS]; 2] {
     })
 }
 
-/// One of the sixteen wobbles: a cubic through random points, one every `1 / WOBBLE_HZ` seconds,
-/// worked out from where it is along them, so a hall that's slept is where it would have been.
-#[derive(Debug, Clone, Copy, Default)]
-struct Wobble {
-    /// The four points around now, the step of the second, and how far past it now is.
-    points: [f32; 4],
-    step: i64,
-    past: f64,
-    /// How far it goes each frame, in steps.
-    by: f64,
-}
-
-impl Wobble {
-    /// The wobble `which`, this many seconds in.
-    fn at(which: usize, by: f64, seconds: f64) -> Self {
-        let steps = seconds * WOBBLE_HZ[which];
-        let step = steps.floor() as i64;
-        Self {
-            points: std::array::from_fn(|at| hashed(which as u64, step - 1 + at as i64)),
-            step,
-            past: steps - step as f64,
-            by,
-        }
-    }
-
-    /// Where it is now, from -1.25 to 1.25 at most, and on a frame.
-    #[inline]
-    fn next(&mut self, which: usize) -> f32 {
-        self.past += self.by;
-        if self.past >= 1.0 {
-            self.past -= 1.0;
-            self.step += 1;
-            let [_, a, b, c] = self.points;
-            self.points = [a, b, c, hashed(which as u64, self.step + 2)];
-        }
-        let [a, b, c, d] = self.points;
-        hermite(a, b, c, d, self.past as f32)
-    }
+/// Where each line's wobble is this many seconds in: a point on a circle, as its cosine and sine,
+/// worked out from the time so a hall that's slept is where it would have been.
+fn wobbles_at(seconds: f64) -> [(f32, f32); LINES] {
+    std::array::from_fn(|line| {
+        let turns = seconds * WOBBLE_HZ[line] + WOBBLE_FROM[line];
+        let angle = std::f64::consts::TAU * (turns - turns.floor());
+        (angle.cos() as f32, angle.sin() as f32)
+    })
 }
 
 /// How long each line is at a rate and size, in frames: its delay and its all-pass.
@@ -409,8 +378,10 @@ pub(crate) struct Hall {
     gains_for: ([f32; 3], f32),
     /// How many frames until they may be worked out again.
     gains_wait: u32,
-    /// The lines' delays' wobbles, then their all-passes', and how far they go at most, in frames.
-    wobbles: [Wobble; WOBBLES],
+    /// Each line's wobble, a point going round a circle, how far each turns a frame, and how far
+    /// they go at most, in frames.
+    wobbles: [(f32, f32); LINES],
+    turns: [(f32, f32); LINES],
     depth: Smoothed,
     /// Each side's pre-delay, which the early reflections read from too.
     pre: [Vec<f32>; 2],
@@ -444,14 +415,14 @@ impl Hall {
             base += frames.ceil() as usize + 4;
             at
         };
-        let most_wobble = MOST_WOBBLE * OVERSHOOT * rate as f32;
+        let most_wobble = MOST_WOBBLE * rate as f32;
         let tank = std::array::from_fn(|line| {
             let delay_frames = DELAYS[line] as f32;
             let allpass_frames = LOOP_ALLPASSES[line] as f32;
             Line {
                 delay: place(delay_frames * scale * LARGEST + most_wobble),
                 delay_frames,
-                allpass: place(allpass_frames * scale * LARGEST + most_wobble),
+                allpass: place(allpass_frames * scale * LARGEST),
                 allpass_frames,
             }
         });
@@ -488,7 +459,11 @@ impl Hall {
             diffusions: [[DIFFUSION; 7]; 2],
             gains_for: ([f32::NAN; 3], f32::NAN),
             gains_wait: 0,
-            wobbles: [Wobble::default(); WOBBLES],
+            wobbles: [(1.0, 0.0); LINES],
+            turns: WOBBLE_HZ.map(|hertz| {
+                let turning = std::f64::consts::TAU * hertz / f64::from(rate);
+                (turning.cos() as f32, turning.sin() as f32)
+            }),
             depth: Smoothed::at(0.0),
             pre: [vec![0.0; pre_frames], vec![0.0; pre_frames]],
             pre_write: 0,
@@ -566,10 +541,7 @@ impl Hall {
 
     /// Move the wobbles to where they are this many frames in.
     pub(crate) fn keep_time(&mut self, frames: u64) {
-        let rate = f64::from(self.rate);
-        let seconds = frames as f64 / rate;
-        self.wobbles =
-            std::array::from_fn(|which| Wobble::at(which, WOBBLE_HZ[which] / rate, seconds));
+        self.wobbles = wobbles_at(frames as f64 / f64::from(self.rate));
     }
 
     /// Jump to the settings, for starting afresh.
@@ -673,8 +645,10 @@ impl Hall {
             }
         }
         self.pre_write = (self.pre_write + 1) & mask;
-        let wobbles: [f32; WOBBLES] =
-            std::array::from_fn(|which| self.wobbles[which].next(which) * depth);
+        for ((cos, sin), (by_cos, by_sin)) in self.wobbles.iter_mut().zip(self.turns) {
+            (*cos, *sin) = (*cos * by_cos - *sin * by_sin, *sin * by_cos + *cos * by_sin);
+        }
+        let wobbles = self.wobbles.map(|(_, sin)| sin * depth);
 
         let lines = &mut self.lines;
         lines.advance();
@@ -706,7 +680,7 @@ impl Hall {
         }
 
         // What each line gives now, read between samples where its wobble has it, with each
-        // side's input added and through its all-pass, read where its own wobble has it. Each
+        // side's input added and through its all-pass, read between samples as `Size` has it. Each
         // side hears its own four lines' reads: what goes in cancels in their sum, so the tail
         // starts with the shortest line, every trip round already spread by the all-passes.
         let mut x = [0.0_f32; LINES];
@@ -728,11 +702,7 @@ impl Hall {
                 -spreads[line]
             };
             // An all-pass `frames` long reads `frames - 1` back before it writes.
-            let read = read_between(
-                lines,
-                allpass,
-                allpass_frames * scale - 1.0 + wobbles[LINES + line],
-            );
+            let read = read_between(lines, allpass, allpass_frames * scale - 1.0);
             let sum = sample + read * spread;
             lines.write(allpass, 0, sum);
             *into = read - sum * spread;
@@ -1045,34 +1015,34 @@ mod tests {
     }
 
     #[test]
-    fn its_wobble_moves_pitch_by_under_five_cents() {
+    fn its_wobble_moves_pitch_by_under_ten_cents() {
         // A read moving bends the pitch by how fast it moves, in seconds a second, as a share of
-        // the frequency: at the top of `Mod`, the steepest any of the sixteen goes in 200 s.
-        let mut steepest = 0.0_f32;
-        for (which, hertz) in WOBBLE_HZ.iter().enumerate() {
-            let mut wobble = Wobble::at(which, hertz / f64::from(RATE), 0.0);
-            let mut was = wobble.next(which);
-            for _ in 0..RATE * 200 {
-                let now = wobble.next(which);
-                steepest = steepest.max((now - was).abs() * RATE as f32);
-                was = now;
-            }
-        }
-        let cents = 1200.0 * (1.0 + steepest * MOST_WOBBLE).log2();
-        // Seen: 4.4.
-        assert!(cents < 5.0, "{cents}");
+        // the frequency: a sine's steepest is its depth times its turns a second times 2 pi. At
+        // the top of `Mod`, the quickest line's, which a held note hears only as one of eight.
+        let quickest = WOBBLE_HZ
+            .iter()
+            .fold(0.0_f64, |most, hertz| most.max(*hertz));
+        let steepest = std::f64::consts::TAU * quickest * f64::from(MOST_WOBBLE);
+        let cents = 1200.0 * (1.0 + steepest).log2();
+        // Seen: 9.5.
+        assert!(cents < 10.0, "{cents}");
     }
 
     #[test]
     fn its_wobbles_are_where_the_frame_count_says() {
-        // One that's slept, moved on by the count, is where one that ran all along is.
-        let mut ran = Wobble::at(3, WOBBLE_HZ[3] / f64::from(RATE), 0.0);
-        for _ in 0..RATE * 7 {
-            ran.next(3);
+        // One that's slept, moved on by the count, is where one that ran all along is, taking the
+        // count each block as the engine has it.
+        let mut ran = hall(Settings::DEFAULT, RATE);
+        for block in 0..u64::from(RATE) * 6 / 256 {
+            ran.keep_time(block * 256);
+            for _ in 0..256 {
+                ran.process([0.0; 2]);
+            }
         }
-        let mut slept = Wobble::at(3, WOBBLE_HZ[3] / f64::from(RATE), 7.0);
-        for _ in 0..1000 {
-            assert!((ran.next(3) - slept.next(3)).abs() < 1e-3);
+        let mut slept = hall(Settings::DEFAULT, RATE);
+        slept.keep_time(u64::from(RATE) * 6);
+        for (ran, slept) in ran.wobbles.iter().zip(slept.wobbles) {
+            assert!((ran.0 - slept.0).abs() < 1e-3 && (ran.1 - slept.1).abs() < 1e-3);
         }
     }
 

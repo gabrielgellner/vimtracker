@@ -185,6 +185,13 @@ its gain's.
 
 Their blind listening round is under [Compressor types](#compressor-types).
 
+`reverb_mod_blind.py --before <old vimtracker>` makes one for the reverbs' `Mod` (#1077, decision
+528): snares at the defaults, for flams, and pads and held notes at `Mod` `C0`, for vibrato,
+through our reverb before and after a change, ValhallaRoom and ValhallaVintageVerb at the same
+2 s tail, each take's wet part at one level under the dry and the whole matched in loudness, into
+`~/Music/vimtracker/listening/reverb-mod/` (`reverb_mod_blind.html`): nine cases, three heard
+twice, about 15 minutes.
+
 The `filter-taper-*` specs are written by `taper_specs.py`, which sets our Res against Cytomic's
 The Drop's: our knob's first 85%, `00` to `D9`, against its 0 to 100%, and the rest against its
 100 to 125%, where it self-oscillates. Their `taper` report reads each step's sweep for how far the
