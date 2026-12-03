@@ -11,7 +11,7 @@ use vt_model::sample::is_sample_file;
 use vt_model::scale::{ROOTS, ScaleKind};
 
 use crate::overlays::command::parse::{
-    self, COMMANDS, KIT_ALL, PRESET_WORDS, RENDER_FLAGS, SETTINGS, SWITCHES, Takes,
+    self, COMMANDS, KIT_ALL, PRESET_WORDS, RENDER_FLAGS, SAMPLE_WORDS, SETTINGS, SWITCHES, Takes,
 };
 use crate::overlays::picker::{Item, Pick, Picker};
 use crate::services::config::expand_from;
@@ -254,6 +254,7 @@ pub(crate) fn complete(line: &str, places: Places) -> Completions {
         Takes::Render => render(start, argument, places),
         Takes::Export => export(start, argument, places),
         Takes::Kit => kit(start, argument, places),
+        Takes::Sample => sample(start, argument, places),
         Takes::Preset | Takes::Patch => preset(start, argument, command.name, places),
         takes => value_of(takes, start, argument, command.name, places),
     }
@@ -358,6 +359,41 @@ fn export(start: usize, argument: &str, places: Places) -> Completions {
         return offered;
     }
     paths(start, argument, places.home, Files::Wav)
+}
+
+/// `:sample`'s words, with the sample files whose names start as typed after them, as either can
+/// come first; then after `locate` a sample file, after `missing` a folder, and `on`, `off` or
+/// both after the words that take them.
+fn sample(start: usize, argument: &str, places: Places) -> Completions {
+    if let Some((word, rest)) = argument.split_once(' ')
+        && SAMPLE_WORDS.contains(&word)
+    {
+        let rest_start = start + word.len() + 1;
+        return match word {
+            "locate" => paths(rest_start, rest, places.home, Files::Samples),
+            "missing" => paths(rest_start, rest, places.home, Files::Folders),
+            "reverse" => words(rest_start, "reverse", rest, ["on", "off"]),
+            "loop" | "fade" | "bars" | "steps" if !rest.contains(char::is_whitespace) => {
+                words(rest_start, word_title(word), rest, ["off"])
+            }
+            _ => Completions::none(start + argument.len()),
+        };
+    }
+    let files = paths(start, argument, places.home, Files::Samples);
+    let mut found = words(start, "sample", argument, SAMPLE_WORDS);
+    if found.candidates.is_empty() {
+        return files;
+    }
+    found.candidates.extend(files.candidates);
+    found
+}
+
+/// A `:sample` word as a list's title.
+fn word_title(word: &str) -> &'static str {
+    SAMPLE_WORDS
+        .into_iter()
+        .find(|known| *known == word)
+        .unwrap_or("sample")
 }
 
 /// `:kit`'s kit, by name from the kit folders, or by path when it starts as one does, then `all`;
@@ -770,6 +806,51 @@ mod tests {
     }
 
     #[test]
+    fn sample_completes_its_own_words_then_paths() {
+        let found = complete("sample ", nowhere());
+        assert_eq!(found.title, "sample");
+        assert_eq!(
+            texts(&found)[..SAMPLE_WORDS.len()],
+            SAMPLE_WORDS,
+            "every word first, then the files and folders here"
+        );
+        assert_eq!(tab("sample lo", nowhere()), "sample lo", "loop and locate");
+        assert_eq!(tab("sample loc", nowhere()), "sample locate");
+        assert_eq!(tab("sample rev", nowhere()), "sample reverse");
+        assert_eq!(
+            texts(&complete("sample reverse ", nowhere())),
+            ["on", "off"]
+        );
+        assert_eq!(tab("sample bars o", nowhere()), "sample bars off");
+        assert_eq!(tab("sample loop o", nowhere()), "sample loop off");
+        assert!(complete("sample loop 1s ", nowhere()).candidates.is_empty());
+        assert!(complete("sample gain ", nowhere()).candidates.is_empty());
+        let s = complete("sample s", nowhere());
+        assert_eq!(texts(&s)[..2], ["start", "steps"]);
+        assert!(texts(&s).contains(&"src/"), "a folder here that starts so");
+
+        let home = folder("sample-words");
+        std::fs::create_dir_all(home.join("drums")).unwrap();
+        std::fs::write(home.join("start.wav"), "").unwrap();
+        std::fs::write(home.join("snare.wav"), "").unwrap();
+        let places = Places {
+            kit_folders: &[],
+            home: Some(&home),
+            presets: None,
+            patches: None,
+        };
+        let found = complete("sample ~/s", places);
+        assert_eq!(found.title, "Paths", "a path has no words");
+        assert_eq!(texts(&found), ["~/snare.wav", "~/start.wav"]);
+        assert_eq!(
+            texts(&complete("sample locate ~/", places)),
+            ["~/drums/", "~/snare.wav", "~/start.wav"]
+        );
+        assert_eq!(texts(&complete("sample missing ~/", places)), ["~/drums/"]);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
     fn kits_complete_by_name_from_every_kit_folder_then_all() {
         let first = folder("kits-a");
         let second = folder("kits-b");
@@ -861,7 +942,15 @@ mod tests {
                     found
                         .candidates
                         .iter()
-                        .map(|candidate| replaced(&line, found.start, &candidate.text) + name)
+                        .map(|candidate| {
+                            // `:sample`'s words that take a value get one.
+                            let value = match (command.takes, candidate.text.as_str()) {
+                                (Takes::Sample, "loop" | "bars" | "steps") => " off",
+                                (Takes::Sample, "gain" | "tune") => " 0",
+                                _ => name,
+                            };
+                            replaced(&line, found.start, &candidate.text) + value
+                        })
                         .collect()
                 }
             };
