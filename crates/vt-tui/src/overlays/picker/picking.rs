@@ -261,6 +261,10 @@ impl App {
         }
         match outcome {
             Outcome::Done | Outcome::Passed => {
+                // A folder or a kit that wouldn't open says why.
+                if let Some(why) = picker.tree_mut().and_then(|tree| tree.said.take()) {
+                    self.services.status = why;
+                }
                 self.overlays.refresh_preview(self.services.rate);
                 self.follow_file();
             }

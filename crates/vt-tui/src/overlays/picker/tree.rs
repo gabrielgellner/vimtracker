@@ -50,6 +50,8 @@ pub(super) struct Node {
 struct Folder {
     open: bool,
     children: Option<Vec<usize>>,
+    /// Why it couldn't be read, if it couldn't.
+    refused: Option<String>,
 }
 
 /// The explorer's tree, beside the picker's items, and its switches.
@@ -69,6 +71,8 @@ pub struct Tree {
     pub library: Arc<TagLibrary>,
     /// Whether a search by tag stopped reading at [`MOST_READ`].
     pub(crate) read_short: bool,
+    /// Why the folder or kit just opened wouldn't read, until the status line has said it.
+    pub(crate) said: Option<String>,
     roots: Vec<Root>,
     home: Option<PathBuf>,
     pub(super) nodes: Vec<Node>,
@@ -132,6 +136,7 @@ impl Picker {
             marked: Vec::new(),
             library: Arc::default(),
             read_short: false,
+            said: None,
             roots,
             home,
             nodes: Vec::new(),
@@ -319,6 +324,7 @@ impl Picker {
                             folder: Some(Folder {
                                 open: true,
                                 children: Some(Vec::new()),
+                                refused: None,
                             }),
                         },
                     );
@@ -373,16 +379,19 @@ impl Picker {
             return;
         }
         let depth = node.depth + 1;
-        let Some(entries) = explorer::contents(path, tree.purpose, tree.hidden, &tree.library)
-        else {
-            // It can't be read, so it's empty, and says so.
-            if let Some(node) = self.node_mut(at) {
-                node.icon = Icon::Missing;
-                if let Some(folder) = node.folder.as_mut() {
-                    folder.children = Some(Vec::new());
+        let entries = match explorer::contents(path, tree.purpose, tree.hidden, &tree.library) {
+            Ok(entries) => entries,
+            Err(why) => {
+                // It can't be read, so it's empty, and says so.
+                if let Some(node) = self.node_mut(at) {
+                    node.icon = Icon::Missing;
+                    if let Some(folder) = node.folder.as_mut() {
+                        folder.children = Some(Vec::new());
+                        folder.refused = Some(why);
+                    }
                 }
+                return;
             }
-            return;
         };
         let children = entries
             .into_iter()
@@ -897,6 +906,13 @@ impl Picker {
             });
         }
         self.set_open(at, true);
+        // One that won't read says why each time it's tried.
+        let refused = self
+            .node(at)
+            .and_then(|node| node.folder.as_ref()?.refused.clone());
+        if let Some(tree) = self.tree.as_mut() {
+            tree.said = refused;
+        }
         self.rebuild();
         if let Some(row) = self.rows.iter().position(|row| *row == Row::Item(at)) {
             self.selected = row;
