@@ -268,13 +268,13 @@ pub struct Live {
     pub octave: i8,
     /// The velocity new notes are written with, like the octave.
     pub note_velocity: u8,
-    /// The last note typed in Insert, which `x` is in a pattern entered with `!`, or none
+    /// The last note typed in Insert, which `x` is in a mini line entered with `!`, or none
     /// before one is typed (decision 474).
     pub insert_note: Option<u8>,
-    /// The `Step` a pattern entered with `!` was last given, which the next starts with.
-    pub pattern_step: u8,
-    /// The last pattern entered with `!`, as typed, which `!!` opens with.
-    pub last_pattern: String,
+    /// The `Step` a mini line entered with `!` was last given, which the next starts with.
+    pub mini_line_step: u8,
+    /// The last mini line entered with `!`, as typed, which `!!` opens with.
+    pub last_mini_line: String,
 }
 
 impl Live {
@@ -289,12 +289,12 @@ impl Live {
             octave: 3,
             note_velocity: DEFAULT_NOTE_VELOCITY,
             insert_note: None,
-            pattern_step: PATTERN_STEP,
-            last_pattern: String::new(),
+            mini_line_step: MINI_LINE_STEP,
+            last_mini_line: String::new(),
         }
     }
 
-    /// The note `x` is in a pattern: the last typed in Insert, or before one is, C in the keys'
+    /// The note `x` is in a mini line: the last typed in Insert, or before one is, C in the keys'
     /// octave.
     pub(crate) fn insert_note(&self) -> u8 {
         self.insert_note
@@ -302,8 +302,8 @@ impl Live {
     }
 }
 
-/// The `Step` a pattern entered with `!` starts at, a row a quarter of a beat: four rows a token.
-pub(crate) const PATTERN_STEP: u8 = 4;
+/// The `Step` a mini line entered with `!` starts at, a row a quarter of a beat: four rows a token.
+pub(crate) const MINI_LINE_STEP: u8 = 4;
 
 impl Services {
     /// Start with a song, its project folder if it has one, a connection to the engine, and what

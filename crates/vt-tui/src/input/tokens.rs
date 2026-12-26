@@ -589,7 +589,7 @@ impl Tokens {
                 }
                 return Did::Out;
             }
-            // Kept, as `Enter` while typing is, so a pattern's `Enter` writes it either way.
+            // Kept, as `Enter` while typing is, so a mini line's `Enter` writes it either way.
             TokenKey::Done => {
                 return match field.bad() {
                     Some(bad) => Did::Refused(format!(

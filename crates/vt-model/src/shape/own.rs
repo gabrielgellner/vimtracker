@@ -58,7 +58,7 @@ pub struct Own {
     /// sets while it [`laps`](Own::laps).
     #[serde(skip)]
     pub pass: u32,
-    /// How many rows of the line go by before its span's first row: a pattern entered with `!`
+    /// How many rows of the line go by before its span's first row: a mini line entered with `!`
     /// on rows 8 to 15 is counted from row 0, so its beats stay on the phrase's grid (decision
     /// 474). Saved only where it isn't 0.
     #[serde(default, skip_serializing_if = "is_zero")]

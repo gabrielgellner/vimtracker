@@ -311,7 +311,7 @@ fn space_slash_searches_every_guides_text_and_opens_where_it_found_it() {
     press(&mut app, " /");
     assert_eq!(app.modes.mode, Mode::Picker);
     // Each word exactly, in any order, whatever its case: a sentence of Editing's.
-    press(&mut app, "PATTERN buffer");
+    press(&mut app, "MINI buffer");
     let picker = app.overlays.picker.as_ref().unwrap();
     assert!(!picker.rows().is_empty());
     assert!(
@@ -319,7 +319,7 @@ fn space_slash_searches_every_guides_text_and_opens_where_it_found_it() {
             let text = item.label.to_lowercase();
             // A word may be in its heading or its guide's title, which a search looks through too.
             let around = format!("{} {}", item.meaning, item.category).to_lowercase();
-            (text.contains("pattern") || around.contains("pattern")) && text.contains("buffer")
+            (text.contains("mini") || around.contains("mini")) && text.contains("buffer")
         }),
         "only what has both words"
     );
@@ -328,7 +328,7 @@ fn space_slash_searches_every_guides_text_and_opens_where_it_found_it() {
     assert_eq!(app.modes.mode, Mode::Guide);
     let view = &app.overlays.guide;
     let guide = view.open.expect("a guide");
-    assert_eq!(view.found, ["pattern", "buffer"]);
+    assert_eq!(view.found, ["mini", "buffer"]);
     // The passage found is on the guide's top line, or as near as the guide's end lets it be.
     let lines: Vec<String> = guide
         .lines(view.width)

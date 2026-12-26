@@ -289,7 +289,7 @@ impl App {
 
     /// A step's `REC` has started the take the recorder waited with: it goes into the entry the
     /// `REC`'s track names, recorded over in its own file if a `REC` recorded it this session,
-    /// so a pattern resampling itself every loop keeps one entry and one file, or else replacing
+    /// so a phrase resampling itself every loop keeps one entry and one file, or else replacing
     /// what the entry held as one undo step.
     fn start_trigged(&mut self, primed: Primed, trig: Trigged) {
         let number = trig.number;

@@ -167,13 +167,13 @@ pub struct Track {
     /// This track's own groove, instead of the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groove: Option<GrooveId>,
-    /// The track's level, set outside its patterns. It also scales what the track sends to the
+    /// The track's level, set outside its phrases. It also scales what the track sends to the
     /// returns.
     #[serde(default = "unity_level")]
     pub level: u8,
     /// What comes into it is turned up or down by, before anything else it does: a sound track's
     /// voice before its filter, and a fixed track's input before its slots. It's for gain staging,
-    /// set outside its patterns and never modulated, `80` for 0 dB as [`trim_db`] has it, and
+    /// set outside its phrases and never modulated, `80` for 0 dB as [`trim_db`] has it, and
     /// `00` silences it.
     #[serde(default = "unity_trim", skip_serializing_if = "is_unity_trim")]
     pub trim: u8,
@@ -1462,7 +1462,7 @@ impl Song {
     }
 
     /// Have every step that locks a slice of an entry by number lock the one it's now numbered,
-    /// from what each old number became, so patterns keep their chops as the entry is sliced
+    /// from what each old number became, so phrases keep their chops as the entry is sliced
     /// again. A step plays the entry its own `SMP` locks, or else its track's `Sample`. A number
     /// past the last slice played the last, so it follows the last. An LFO's depth on `SLI` is a
     /// distance rather than a slice, so it's left as it is.

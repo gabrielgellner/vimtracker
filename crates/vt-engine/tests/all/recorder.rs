@@ -1,5 +1,5 @@
 //! The recorder: the master, a track or the input into a sample that grows as it's written, which
-//! a pattern can play before it has stopped (#288).
+//! a phrase can play before it has stopped (#288).
 
 use std::sync::Arc;
 

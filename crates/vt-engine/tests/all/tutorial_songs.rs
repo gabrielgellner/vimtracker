@@ -3101,12 +3101,12 @@ fn acid_slide_slides_after_each_hld_by_its_own_slide() {
     assert!((semitones(&out, 3, 90) - 3.0).abs() < 0.1);
 }
 
-// The Mini lines chapter's songs: a bass entered as patterns with `!`, a fill at a phrase speed of
+// The Mini lines chapter's songs: a bass entered as mini lines with `!`, a fill at a phrase speed of
 // its own, and a kit line across three drums. Synths only, so CI renders them.
 
 /// Fill a column of a phrase's every row from a `Mini` line counted from row 00, as `!` and
 /// `Enter` write it: plain rows.
-fn pattern(
+fn mini_line(
     song: Song,
     track: usize,
     phrase: u32,
@@ -3137,7 +3137,7 @@ fn pattern(
     )
 }
 
-/// The bass both songs play, entered on an `Acid` with three patterns: its notes, its accents and
+/// The bass both songs play, entered on an `Acid` with three mini lines: its notes, its accents and
 /// its tie.
 fn mini_bass(mut song: Song, track: usize) -> Song {
     voice(&mut song, track, "BS", SynthVoice::Acid, &[REST; 16]);
@@ -3146,9 +3146,9 @@ fn mini_bass(mut song: Song, track: usize) -> Song {
     set(&mut song, track, "acid.envmod", 0x90);
     song.tracks[track].level = 0xB8;
     let notes = empty_notes(&song);
-    let song = pattern(song, track, 0, notes, 2, MINI_BASS);
-    let song = pattern(song, track, 0, ShapeColumn::Velocity, 4, MINI_ACCENTS);
-    pattern(song, track, 0, ShapeColumn::Length, 2, MINI_TIES)
+    let song = mini_line(song, track, 0, notes, 2, MINI_BASS);
+    let song = mini_line(song, track, 0, ShapeColumn::Velocity, 4, MINI_ACCENTS);
+    mini_line(song, track, 0, ShapeColumn::Length, 2, MINI_TIES)
 }
 
 /// The bass's three lines, on its Note, Velocity and Length columns.
@@ -3158,7 +3158,7 @@ const MINI_TIES: &str = ". . . [. _] . . . .";
 /// The fill, on a phrase of its own at `1/32`.
 const MINI_FILL: &str = "[C-3 A#2 G-2 D#2]*2 [C-2 D#2 G-2 A#2]*2";
 
-/// A bass from three patterns, and a fill of its own at twice the speed, written at `1/32` on the
+/// A bass from three mini lines, and a fill of its own at twice the speed, written at `1/32` on the
 /// phrase, under the kick and the hats.
 fn mini_lines() -> Song {
     let mut song = song("mini-lines", 120, 0, ScaleKind::Minor, 3);
@@ -3168,7 +3168,7 @@ fn mini_lines() -> Song {
         .phrases
         .insert(1, Arc::new(Phrase::from_steps(rests)));
     let notes = empty_notes(&song);
-    song = pattern(song, 0, 1, notes, 8, MINI_FILL);
+    song = mini_line(song, 0, 1, notes, 8, MINI_FILL);
     song = apply(
         song,
         &Action::SetPhraseSpeed {
@@ -3242,10 +3242,10 @@ fn kit_line() -> Song {
     mini_bass(song, 3)
 }
 
-/// The patterns write what the chapter's rows show: the bass's notes, accents and tie, and the
+/// The mini lines write what the chapter's rows show: the bass's notes, accents and tie, and the
 /// fill's eight notes twice at `1/32`.
 #[test]
-fn mini_lines_bass_and_fill_are_their_patterns() {
+fn mini_lines_bass_and_fill_are_what_their_lines_write() {
     let song = load_song(&songs_folder().join("mini-lines")).unwrap();
     let rows = |phrase: u32| -> Vec<String> {
         song.tracks[0].phrases[&phrase]

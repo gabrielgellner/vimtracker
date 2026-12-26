@@ -834,10 +834,10 @@ pub fn draw_screen(
             lines: crate::pages::phrase::draw::rows_on_screen(&ctx, &app.phrase_view, grid),
         });
         // With Gen's panel beside the grid, the shape panel goes in its place (decision 469),
-        // and a pattern's buffer goes past the cursor's track's whole grid, over the other
+        // and a mini line's buffer goes past the cursor's track's whole grid, over the other
         // tracks, so none of the columns it writes into is covered (decision 474).
         match (gen_panel, &beside) {
-            _ if panel.pattern.is_some() => crate::overlays::shape::draw::draw_pattern(
+            _ if panel.mini_line.is_some() => crate::overlays::shape::draw::draw_mini_line(
                 frame,
                 view,
                 &ctx,

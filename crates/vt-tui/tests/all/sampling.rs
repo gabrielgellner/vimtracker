@@ -290,7 +290,7 @@ fn r_on_the_sample_page_records_and_shows_the_recording_once_it_stops() {
 }
 
 #[test]
-fn a_pattern_plays_the_recording_before_it_has_stopped() {
+fn a_phrase_plays_the_recording_before_it_has_stopped() {
     let folder = folder("pattern");
     let (mut app, mut rt) = project(&folder);
     // Track 02 plays sample 01 on the second beat of each bar, which is the recording once it

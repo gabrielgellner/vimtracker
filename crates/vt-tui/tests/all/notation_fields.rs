@@ -229,7 +229,7 @@ fn a_live_lists_values_are_turned_on_the_gen_page() {
     assert!(text.contains("Values    C-3 D#4"), "{text}");
 }
 
-/// A Gen page cell's field with every token taken away says how to type one, as the pattern's
+/// A Gen page cell's field with every token taken away says how to type one, as the mini line's
 /// line does, and `x` on it finds nothing here (#1156).
 #[test]
 fn an_emptied_gen_cell_says_how_to_type_one() {

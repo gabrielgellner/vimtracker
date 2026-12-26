@@ -62,7 +62,7 @@ covers both.
 | `r` | Fill the cursor's column, and stay selected |
 | `u` `Ctrl-r` | Undo or redo one change, and stay selected |
 | `d` `x` `y` `S` `~` | Clear, copy, shape or mark, and stop selecting |
-| `!` | Enter a pattern on the rows selected, counted from row 00 |
+| `!` | Enter a mini line on the rows selected, counted from row 00 |
 | `Esc` | Stop selecting |
 
 Move to grow the selection. The cursor shows which end is moving. Then press
@@ -375,7 +375,7 @@ named rhythm's part, a token a pulse, and so does editing a named rhythm's
 ([Fields of tokens](#fields-of-tokens)). The text stays where it is, named or
 `Own`: editing a named one's makes it `Own` without moving its row or cell.
 
-The notation, `x . [. x] <x .> x*2 x(3,8)`, is the **Patterns** guide: each
+The notation, `x . [. x] <x .> x*2 x(3,8)`, is the **Mini-notation** guide: each
 top-level token is `Step` rows, from `1 row` to `16 rows`, and the line goes round
 to fill the span. The text is the generator's, saved with it, and `Step` is a
 setting a macro can turn.
@@ -388,7 +388,7 @@ rows, a token a row, or on an empty column from a line of its own.
 A hit is a note or a degree on the Note column, hex on Velocity and Length, a
 signed nudge on Nudge, and an FX column's values, with `_` on Length tying into
 the next row; a stack, `,`, gives each track of a selection its own layer. The
-whole notation, with what each column takes, is the **Patterns** guide. `K` in
+whole notation, with what each column takes, is the **Mini-notation** guide. `K` in
 the line lists what can go where the cursor is: the scale's notes round the one
 before, or its degrees, a rest, the groups, and after a token the changes it
 takes, each with what it does. A line typed again is heard at once; with the
@@ -400,7 +400,7 @@ with it.
 columns, makes a `Mini` a kit line: one line across the group's drum tracks,
 whose hits are the tracks' names, `bd*2 [. sn] hh?`, matched without case; `!`
 with nothing selected, on a named drum, types one across every named drum of its
-group (**Entering a pattern**, below). Each
+group (**Entering a mini line**, below). Each
 track holds the whole line and plays a note on each row where its own name is, at
 its own note and the velocity notes are typed with, and rests on every other row
 of its span. The line starts from the rows, each the name of the track with a
@@ -1049,46 +1049,46 @@ applies its live columns, and so does `]r` on the rows it rotates. A new live
 shape over one on the same column applies the old one first, and starts from
 the values it left.
 
-## Entering a pattern
+## Entering a mini line
 
-`!` on any column of the phrase grid fills it from a pattern, a line in `Mini`'s notation (see
-the **Patterns** guide), typed rather than entered a row at a time. It opens the line's
+`!` on any column of the phrase grid fills it from a mini line, a line in `Mini`'s notation (see
+the **Mini-notation** guide), typed rather than entered a row at a time. It opens the line's
 buffer right of the track's grid, over the other tracks, so none of the track's columns is
-covered, typing, and the column changes as you type, heard if it's playing, as with `S`. The buffer's title says the column and its `Step`, `Note pattern  Step 4 rows`.
+covered, typing, and the column changes as you type, heard if it's playing, as with `S`. The buffer's title says the column and its `Step`, `Note mini line  Step 4 rows`.
 
 | Keys | Does |
 |---|---|
-| `!` | Open a pattern's buffer on the cursor's column, typing |
-| `!!` | The same, on the last pattern entered |
+| `!` | Open a mini line's buffer on the cursor's column, typing |
+| `!!` | The same, on the last mini line entered |
 | `Enter` | Write it as plain rows, one undo, as if typed a row at a time |
 | `L` | Keep it live, a `Mini` on its column, as `S`'s `L` does |
 | `[s` `]s` | Halve or double its `Step`: 1, 2, 4, 8 or 16 rows a token |
 | `Esc` | Stop typing; again, put everything back |
-| `.` | In Normal, the last pattern on the cursor's column |
+| `.` | In Normal, the last mini line on the cursor's column |
 
-A pattern always counts from the phrase's row 00 and goes round down the whole phrase,
+A mini line always counts from the phrase's row 00 and goes round down the whole phrase,
 wherever the cursor is: `C-3 . D-3 .` at `Step 4 rows` puts `C-3` on row 00 and `D-3` on
 row 08 of a 16-row phrase, from any row. With rows selected with `v`, only those are written,
 still counted from row 00, so the beats stay on the phrase's grid: `v` on rows 04 to 07 and
 `C-3 D-3` writes `D-3` on row 04 and nothing else. That's where `S` differs, as its line starts
-at its selection. A pattern longer than the phrase is cut at the phrase's end, and the status
+at its selection. A mini line longer than the phrase is cut at the phrase's end, and the status
 line says how many rows didn't fit, `4 rows didn't fit in the phrase's 16`; the phrase's
 length and loop never change.
 
 On the Note column a hit is a note, `C-3`, a degree from `1`, or `x`, the last note typed in
 Insert, which before one is typed is C in the keys' octave; a degree counts from the root in
-that note's octave. `x` is only a pattern's: the line
+that note's octave. `x` is only a mini line's: the line
 written or kept holds the note by name, so `x . x C-3` after typing `E-3` keeps
 `E-3 . E-3 C-3`. On Velocity and Length a hit is hex, on Nudge a nudge with its sign, and on an
 FX column the command's values; an empty FX column lists its commands first, as `S` does.
 
-`Step` starts at 4 rows, a token a beat, and each pattern starts at the last `Step` used.
+`Step` starts at 4 rows, a token a beat, and each mini line starts at the last `Step` used.
 With `Enter`, `< >` and `?` are frozen as the line's first pass; with `L` they go on pass to
-pass. `.` puts the same pattern, at its `Step`, on the cursor's column, on another column,
+pass. `.` puts the same mini line, at its `Step`, on the cursor's column, on another column,
 phrase or track, written or live as it was; in a Visual mode, on the rows selected. Where it
 doesn't read on that column, the status line says why.
 
-On a `W` selection across tracks, each gets its own pattern, a stack giving each a layer, and
+On a `W` selection across tracks, each gets its own mini line, a stack giving each a layer, and
 across two or more tracks of one group, on their Note columns, `!` makes a kit line, its hits the
 tracks' names (see **A kit line**), refused as `S` refuses it while a track has no name. With
 nothing selected, `!` on the Note column of a named drum whose group has two or more named
@@ -1108,7 +1108,7 @@ track, as the grid lights yours: move onto `sn` and the snare's hits light in it
 A setting whose value is a short text with a grammar of its own, `Weights`, a `List`'s values, a
 `Tonnetz`'s moves, a mask's bits, an `Own` rhythm's or a `Mini`'s `Text` and a Steps slot's
 values, is a field of tokens, edited in its **buffer**: a box opened from the setting, its whole
-text in it as typed, over as many lines as it takes, so a pattern longer than a cell is seen
+text in it as typed, over as many lines as it takes, so a mini line longer than a cell is seen
 whole. Its cell or row shows the text, cut to its width, and `h` `l` `j` `k` go from it to the
 next setting, as from any other.
 

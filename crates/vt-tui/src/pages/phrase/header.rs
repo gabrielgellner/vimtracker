@@ -151,7 +151,7 @@ impl PhraseView {
             | Cmd::Append
             | Cmd::Retype
             | Cmd::Shape
-            | Cmd::Pattern
+            | Cmd::MiniLine
             | Cmd::ReopenGenerator
             | Cmd::OpenGenerator
             | Cmd::RollGenerator

@@ -37,10 +37,10 @@ pub const STACKED: &str =
 
 pub(super) static MINI: Grammar = MINI_GRAMMAR;
 
-/// `Mini`'s grammar where `!` enters a pattern on the Note column (decision 474): the same, with
+/// `Mini`'s grammar where `!` enters a mini line on the Note column (decision 474): the same, with
 /// `x` a hit too, the last note typed in Insert, which [`with_insert`] writes out as that note
 /// before the line is compiled or kept, so no generator ever holds an `x`.
-pub(super) static PATTERN: Grammar = Grammar {
+pub(super) static MINI_LINE: Grammar = Grammar {
     read: |text, column, _| read(&with_insert(text, "1"), column),
     meaning: |kind| match kind {
         Kind::Hit => {
@@ -66,11 +66,11 @@ pub(super) static PATTERN: Grammar = Grammar {
     ..MINI_GRAMMAR
 };
 
-/// The hit that is the last note typed, in a pattern entered with `!`.
+/// The hit that is the last note typed, in a mini line entered with `!`.
 pub const INSERT: &str = "x";
 
 /// A line with each `x` hit, outside a Euclid's `( )`, written as `note`, the last note typed by
-/// name: what a pattern entered with `!` compiles and keeps (decision 474).
+/// name: what a mini line entered with `!` compiles and keeps (decision 474).
 pub fn with_insert(text: &str, note: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut from = 0;
@@ -640,10 +640,10 @@ mod tests {
         );
     }
 
-    /// Where `!` enters a pattern, `x` is a hit, the last note typed, written out by name before
+    /// Where `!` enters a mini line, `x` is a hit, the last note typed, written out by name before
     /// the line is compiled; a word with an x in it, or `x` in a Euclid's numbers, isn't one.
     #[test]
-    fn x_in_a_pattern_is_the_last_note_typed() {
+    fn x_in_a_mini_line_is_the_last_note_typed() {
         let line = "x [. x]*2 D-3 x(3,8)";
         assert_eq!(with_insert(line, "C-3"), "C-3 [. C-3]*2 D-3 C-3(3,8)");
         assert_eq!(with_insert("xx x3", "C-3"), "xx x3");
@@ -651,9 +651,9 @@ mod tests {
             (MINI.read)(line, notes(), &[]).is_err(),
             "x isn't a note in Mini"
         );
-        assert_eq!((PATTERN.read)(line, notes(), &[]), Ok(()));
+        assert_eq!((MINI_LINE.read)(line, notes(), &[]), Ok(()));
         assert_eq!(
-            (PATTERN.read)("x H-3", notes(), &[]).map_err(|bad| bad.at),
+            (MINI_LINE.read)("x H-3", notes(), &[]).map_err(|bad| bad.at),
             Err(2),
             "where it stops reading, as typed"
         );
@@ -664,9 +664,9 @@ mod tests {
             tracks: &[],
             reached: &[],
         };
-        assert_eq!((PATTERN.offer)(Spot::After(None), &around)[0].text, "x");
+        assert_eq!((MINI_LINE.offer)(Spot::After(None), &around)[0].text, "x");
         assert!(
-            (PATTERN.offer)(
+            (MINI_LINE.offer)(
                 Spot::On {
                     kind: Kind::Modifier,
                     at: 0,
