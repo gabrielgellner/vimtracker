@@ -1784,9 +1784,10 @@ Actions are plain data, so `.` can replay them and tests can run editing without
     count is the amount, on the cursor or selection.
 *   **Values.** `>` and `<` move notes by a semitone and other values by 1. They skip empty fields, `OFF`, FX
     names and instrument IDs.
-*   **Registers and paste.** `d` and `y` also fill the unnamed register, and only `y` fills `0`. `p` overwrites from
+*   **Registers and paste.** `d`, `x` and `y` also fill the unnamed register, and only `y` fills `0`. `p` overwrites from
     the cursor and stores more past the last step, leaving the loop alone. Empty copied fields overwrite too, while `gm` leaves what is there alone.
-    A column type mismatch is refused with a message.
+    A column type mismatch is refused with a message. A nudge, a gate's length and a value's fine digits are each
+    a column of their own for all of these, and `d0` and `y0` leave the cursor at the row's start (decision 529).
 *   **Edges and repeat.** Motions stop at the edge. `.` repeats operators, value changes and shapes, in Normal or
     Visual. It does not repeat Insert sessions.
 *   **Doubling.** `Space pd` doubles a phrase's loop by repeating it, as one undo step. Steps after the loop move

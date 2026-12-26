@@ -228,13 +228,13 @@ fn selected_columns(step: &Step, scope: Scope, length: usize) -> (usize, usize) 
     if scope.is_whole() {
         return (0, length);
     }
-    let slots = step.fx.len();
-    let last = scope.last.min(2 + slots);
-    let (start, _) = field_range(Field::of_group(scope.first.min(last)));
-    let end = match Field::of_group(last) {
-        Field::FxCommand(slot) => field_range(Field::FxValue(slot)).1 + FINE_WIDTH + MARK_WIDTH,
-        Field::Velocity => field_range(Field::Nudge).1,
-        Field::Gate => field_range(Field::GateLength).1,
+    let first = scope.first_field();
+    let (start, _) = field_range(first);
+    let end = match scope.last_field(step.fx.len()) {
+        // Fine digits alone end where they do, and after a slot's value, its mark is taken too.
+        Field::FxFine(slot) if first != Field::FxFine(slot) => {
+            field_range(Field::FxValue(slot)).1 + FINE_WIDTH + MARK_WIDTH
+        }
         field => field_range(field).1,
     };
     (start.min(length), end.min(length))
