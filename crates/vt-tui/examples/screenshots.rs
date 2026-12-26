@@ -180,7 +180,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-gen-lane",
         rows: LANE,
-        keys: "lllll:lane 3<Enter> 8<C-w>o==l-",
+        keys: "lllll:lane 3<Enter> 8==l-",
         play: 21,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -286,18 +286,18 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-gen",
         rows: &[],
-        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8<C-w>oj$M2:macro Dense<Enter>k$M2<Tab>",
+        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8j$M2:macro Dense<Enter>k$M2<Tab>",
         play: 6,
         voice: Some(SynthVoice::Acid),
         size: FULL,
         ..PLAIN
     },
-    // Gen beside the grid, as `Space 8` opens it: the phrase's own columns on the left, the acid
+    // Gen beside the grid, as `Ctrl-w v` puts it: the phrase's own columns on the left, the acid
     // line written on the Note column, and the panel on the right, the keys in it on `Spread`.
     Shot {
         name: "gen-beside",
         rows: &[],
-        keys: "vGSK/acid<Enter>L 8j$",
+        keys: "vGSK/acid<Enter>L 8<C-w>vj$",
         play: 6,
         voice: Some(SynthVoice::Acid),
         size: FULL,
@@ -310,7 +310,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "gen-follow",
         rows: &["C-3 40 --- --- ---"; 16],
-        keys: "lvGSLgg 8jj____",
+        keys: "lvGSLgg 8<C-w>vjj____",
         size: FULL,
         ..PLAIN
     },
@@ -320,7 +320,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "gen-beside-buffer",
         rows: &[],
-        keys: "vGSjjjjjjK/rhythm<Enter>jjK/own<Enter>L 80jj0ll<Enter>lll",
+        keys: "vGSjjjjjjK/rhythm<Enter>jjK/own<Enter>L 8<C-w>v0jj0ll<Enter>lll",
         voice: Some(SynthVoice::Acid),
         size: FULL,
         ..PLAIN

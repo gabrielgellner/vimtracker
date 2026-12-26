@@ -3,13 +3,13 @@
 
 Gen is the phrase view's second page, after the grid, `Space 8`: the live columns of the phrase
 under the cursor, the one `gl` reopens, as devices you turn as you would a filter, then
-`Phrase`. It opens beside the grid, as a 95-wide panel on the right with the phrase's own columns
-on the left, the side form, or as the whole page, the full form; `Ctrl-w o` and `Ctrl-w v` go
-between them, and `Space 8` opens the one you used last (see **Beside the grid** below). On the
+`Phrase`. `Space 8` opens it as the whole page, the full form, and `Ctrl-w v` puts it beside the
+grid, as a 95-wide panel on the right with the phrase's own columns on the left, the side form;
+`Ctrl-w o` makes it the whole page again (see **Beside the grid** below). On the
 whole page its title names the track and the phrase view's two pages, `Track 01  Grid  Gen`, then
 the phrase, `Phrase 00`, and `▶ 02`, dim, while the track is playing another. `H` goes back to
 the grid, as it goes back a page on the track page, and `Space 8` comes back to Gen where you
-left it, or beside the grid on the device of the grid's cursor's column; `Space 3` goes to the grid too. In the grid `H` and `L` stay Vim's top and bottom of
+left it; `Space 3` goes to the grid too. In the grid `H` and `L` stay Vim's top and bottom of
 the screen. The view picker lists it as `phrase: gen`. A fixed track has no phrases, so on one
 Gen says so and has nothing to turn.
 

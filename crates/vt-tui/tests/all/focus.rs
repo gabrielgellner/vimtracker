@@ -31,7 +31,7 @@ fn beside_the_grid() -> (App, Realtime) {
     }
     let (mut app, realtime) = app_for(song);
     keys(&mut app, "vGSjjjjjj===L");
-    keys(&mut app, " 8");
+    keys(&mut app, " 8^wv");
     assert_eq!(app.modes.view, View::Gen);
     (app, realtime)
 }
@@ -193,7 +193,7 @@ fn a_buffer_is_framed_in_the_focus_colour_over_its_page() {
     down_to(&mut app, GenParam::Where);
     keys(&mut app, "K/rhythm<Enter>");
     down_to(&mut app, GenParam::Rhythm);
-    keys(&mut app, "K/own<Enter>L 8");
+    keys(&mut app, "K/own<Enter>L 8^wv");
     'found: for _ in 0..12 {
         keys(&mut app, "0");
         for _ in 0..6 {

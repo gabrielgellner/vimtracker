@@ -291,7 +291,7 @@ impl App {
             return;
         }
         match pick {
-            Pick::View(view) => self.jump_to_view(view),
+            Pick::View(view) => self.go_to_view(view),
             Pick::TrackPage(page) => self.show_track_page(page),
             Pick::Macro(at) => {
                 let control = self.track_control();

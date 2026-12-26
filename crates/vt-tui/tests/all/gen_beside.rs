@@ -32,7 +32,7 @@ fn beside_the_grid() -> (App, Realtime) {
     }
     let (mut app, realtime) = app_for(song);
     keys(&mut app, "vGSjjjjjj===L");
-    keys(&mut app, " 8");
+    keys(&mut app, " 8^wv");
     assert_eq!(app.modes.view, View::Gen);
     (app, realtime)
 }
@@ -180,11 +180,12 @@ fn the_panels_cursor_is_lit_only_while_the_keys_are_in_it() {
 }
 
 /// `Ctrl-w o` makes Gen the whole page, with its previews and the meter, and `Ctrl-w v` puts it
-/// back beside the grid; the form is kept for the session, so `Space 8` opens it as it was.
+/// back beside the grid. `Space 8` is always the whole page, as every number key is a whole view
+/// (decision 531), and closes the panel, so `Space 3` after it is the grid alone.
 #[test]
-fn ctrl_w_o_and_v_change_the_form_and_space_8_keeps_the_last() {
+fn ctrl_w_o_and_v_change_the_form_and_space_8_is_always_the_whole_page() {
     let (mut app, _rt) = beside_the_grid();
-    assert!(app.gen_page.beside, "the side form is the default");
+    assert!(app.gen_page.beside);
     keys(&mut app, "^wo");
     assert_eq!(app.modes.view, View::Gen);
     assert!(!app.gen_page.beside);
@@ -209,14 +210,41 @@ fn ctrl_w_o_and_v_change_the_form_and_space_8_keeps_the_last() {
     assert_eq!(app.modes.view, View::Gen);
     assert!(app.gen_page.beside);
     assert!(app.gen_beside_shown());
-    keys(&mut app, " 2 8");
-    assert!(
-        app.gen_beside_shown(),
-        "Space 8 opens it beside the grid again"
-    );
-    // `Space 3` goes to the grid with the panel still open.
+    // `Space 3` goes to the grid with the panel still open, as `Ctrl-w h` does.
     keys(&mut app, " 3");
     assert_eq!(app.modes.view, View::Phrase);
+    assert!(app.gen_beside_shown());
+    // `Space 8` from the split, or from another view, is the whole page, and the grid after it
+    // has no panel.
+    keys(&mut app, " 8");
+    assert_eq!(app.modes.view, View::Gen);
+    assert!(!app.gen_beside_shown(), "the whole page");
+    keys(&mut app, " 3");
+    assert!(!app.gen_beside_shown(), "the grid alone");
+    keys(&mut app, "^wv 2 8");
+    assert!(
+        !app.gen_beside_shown(),
+        "the whole page from another view too"
+    );
+    // The view picker's `phrase: gen` is the whole page as well.
+    keys(&mut app, " 3^wv");
+    assert!(app.gen_beside_shown());
+    keys(&mut app, "  phrase: gen<Enter>");
+    assert_eq!(app.modes.view, View::Gen);
+    assert!(!app.gen_beside_shown());
+}
+
+/// A new session's first `Space 8` is the whole page, and `Ctrl-w l` from the grid opens the panel
+/// beside it, the form Gen's windows start in.
+#[test]
+fn space_8_starts_as_the_whole_page_and_ctrl_w_l_opens_the_panel() {
+    let (mut app, _rt) = app_with(&[E; 8]);
+    keys(&mut app, " 8");
+    assert_eq!(app.modes.view, View::Gen);
+    assert!(!app.gen_beside_shown());
+    let (mut app, _rt) = app_with(&[E; 8]);
+    keys(&mut app, "^wl");
+    assert_eq!(app.modes.view, View::Gen);
     assert!(app.gen_beside_shown());
 }
 
@@ -302,7 +330,7 @@ fn on_own_text() -> (App, Realtime) {
     down_to(&mut app, GenParam::Where);
     keys(&mut app, "K/rhythm<Enter>");
     down_to(&mut app, GenParam::Rhythm);
-    keys(&mut app, "K/own<Enter>L 8");
+    keys(&mut app, "K/own<Enter>L 8^wv");
     assert!(app.gen_beside_shown());
     'found: for _ in 0..12 {
         keys(&mut app, "0");
@@ -411,7 +439,7 @@ fn the_buffers_token_lights_its_rows_in_the_grid_beside_it() {
 #[test]
 fn a_tonnetzs_move_lights_its_chords_rows_in_the_grid_beside_it() {
     let (mut app, _rt) = app_with(&["C-3 40 --- --- ---"; 16]);
-    keys(&mut app, "vGSKtonnetz<Enter>L 8");
+    keys(&mut app, "vGSKtonnetz<Enter>L 8^wv");
     assert!(app.gen_beside_shown());
     'found: for _ in 0..12 {
         keys(&mut app, "0");

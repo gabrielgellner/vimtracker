@@ -798,7 +798,9 @@ fn a_generators_settings() {
         .insert(0, Arc::new(Phrase::from_steps(vec![empty; 8])));
     let (mut app, _realtime) = app_with(song);
     press(&mut app, "vGSjjjjjj===L");
-    press(&mut app, " 8j");
+    press(&mut app, " 8");
+    app.window(crate::input::bindings::Window::Split);
+    press(&mut app, "j");
     assert!(matches!(
         app.gen_page.control_here(&app.ctx()),
         Control::Gen { .. }

@@ -33,7 +33,7 @@ fn followed_on(rows: &[&str], typed: &str) -> (App, Realtime) {
         .insert(0, Arc::new(Phrase::from_steps(steps)));
     let (mut app, realtime) = app_for(song);
     keys(&mut app, typed);
-    keys(&mut app, " 8^wh0gg");
+    keys(&mut app, " 8^wv^wh0gg");
     assert_eq!(app.modes.view, View::Phrase);
     assert!(app.gen_beside_shown());
     (app, realtime)

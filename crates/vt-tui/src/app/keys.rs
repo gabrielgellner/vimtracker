@@ -540,6 +540,16 @@ impl App {
         self.show_view(View::Track);
     }
 
+    /// Show a view as its number key or the view picker does, as a jump that `Ctrl-O` can undo:
+    /// the whole screen, so Gen is the whole page and its panel beside the grid closes, as
+    /// `Ctrl-w o` leaves it (decision 531). The panel is `Ctrl-w v`'s and `gL`'s to open.
+    pub(crate) fn go_to_view(&mut self, view: View) {
+        if view == View::Gen {
+            self.gen_page.beside = false;
+        }
+        self.jump_to_view(view);
+    }
+
     /// Show a view, as a jump that `Ctrl-O` can undo.
     pub(crate) fn jump_to_view(&mut self, view: View) {
         if view != self.modes.view {
@@ -729,7 +739,7 @@ impl App {
                 if view == View::Sample {
                     self.sample_page.pinned = None;
                 }
-                self.jump_to_view(view);
+                self.go_to_view(view);
             }
             Cmd::ShowTrackPage(page) => self.show_track_page(page),
             Cmd::ShowProject => self.jump_to_view(project::last_shown(&self.recent_views)),
