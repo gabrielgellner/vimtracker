@@ -1201,7 +1201,7 @@ Each of a slice's own settings on its own, as `:slice gain`, plays it as the
 sample does again; one it doesn't have is the sample's. They change the slice
 the sample page's cursor is in, or, elsewhere, the one the track's `Slice` is
 on. Slicing again moves each step's `SLI` to the new slice holding the sound it
-played, so a pattern keeps its chops, and `u` takes back the slices and the
+played, so a phrase keeps its chops, and `u` takes back the slices and the
 steps together. `Play`'s `Thru` plays from the slice on past its end to the
 sample's, as tracker-ce's Play Thru does.
 

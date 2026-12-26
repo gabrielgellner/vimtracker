@@ -183,7 +183,7 @@ once, and you carry on working in that folder.
 
 `;` means the same in the phrase and chain views: in a chain it plays the start
 of that row. Press `j` then `;` to step
-through a pattern. Each audition cuts the last, and an empty row silences
+through a phrase. Each audition cuts the last, and an empty row silences
 it. FX on a row don't run, so `DEL`, `CUT` and the like are only heard in
 playback.
 

@@ -88,7 +88,7 @@ happens where the row's note would land, `DEL` and all, as `REC` does:
 | `03` | Play from the loop's top, or play on from an overdub |
 
 `LPR 03` on a row restarts the loop there, so a loop of a bar played from row
-`00` of each bar never drifts from the pattern. A `CND` or a `CHA` that holds
+`00` of each bar never drifts from the phrase. A `CND` or a `CHA` that holds
 the row back holds the `LPR` back too.
 
 ## Keeping a loop
