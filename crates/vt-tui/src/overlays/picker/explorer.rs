@@ -11,7 +11,7 @@ use vt_model::kit::{KitEntry, load_kit};
 use vt_model::preset::{
     EffectPreset, PatchPreset, Preset, PresetError, PresetKind, SoundPreset, load, preset_name,
 };
-use vt_model::project::is_project;
+use vt_model::project::{ProjectError, is_project};
 use vt_model::sample::is_sample_file;
 use vt_model::tag::{self, Source, Tag, TagLibrary};
 
@@ -339,9 +339,9 @@ pub(crate) fn contents(
     purpose: Purpose,
     hidden: bool,
     library: &TagLibrary,
-) -> Option<Vec<Entry>> {
+) -> Result<Vec<Entry>, String> {
     if path.is_dir() {
-        let listed = list(path, purpose, hidden).ok()?;
+        let listed = list(path, purpose, hidden).map_err(|error| refusal(path, &error))?;
         let entries = listed.into_iter().map(|(path, kind)| {
             let (item, icon) = item(&path, kind, library);
             Entry {
@@ -351,7 +351,7 @@ pub(crate) fn contents(
                 path,
             }
         });
-        return Some(entries.collect());
+        return Ok(entries.collect());
     }
     if path.is_file() {
         return kit_sounds(path, library);
@@ -361,7 +361,24 @@ pub(crate) fn contents(
         .and_then(|name| name.to_str()?.parse::<usize>().ok());
     match (path.parent(), place) {
         (Some(kit), Some(place)) if kit.is_file() => sound_files(kit, place, library),
-        _ => None,
+        _ => Err(refusal(path, &"it isn't there")),
+    }
+}
+
+/// Why a folder or a kit won't open, for the status line: its name, and what's wrong with it.
+fn refusal(path: &Path, why: &dyn std::fmt::Display) -> String {
+    let name = path
+        .file_name()
+        .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy());
+    format!("{name}: {why}")
+}
+
+/// Why a kit won't read, by its name: what's wrong with its text, without its whole path.
+fn kit_refusal(kit: &Path, error: &ProjectError) -> String {
+    match error {
+        ProjectError::Parse { detail, .. } => refusal(kit, detail),
+        ProjectError::Io { source, .. } => refusal(kit, source),
+        error => error.to_string(),
     }
 }
 
@@ -390,8 +407,8 @@ pub(crate) fn kit_item(entry: &KitEntry) -> Item {
 
 /// A kit's sounds, label first and named beside it, as the kit in use lists them. A sound with
 /// variants or layers opens to them.
-fn kit_sounds(kit: &Path, library: &TagLibrary) -> Option<Vec<Entry>> {
-    let loaded = load_kit(kit).ok()?;
+fn kit_sounds(kit: &Path, library: &TagLibrary) -> Result<Vec<Entry>, String> {
+    let loaded = load_kit(kit).map_err(|error| kit_refusal(kit, &error))?;
     let sounds = loaded.sounds.iter().enumerate().map(|(place, sound)| {
         let opens = !sound.variants.is_empty() || !sound.layers.is_empty();
         Entry {
@@ -401,14 +418,19 @@ fn kit_sounds(kit: &Path, library: &TagLibrary) -> Option<Vec<Entry>> {
             opens,
         }
     });
-    Some(sounds.collect())
+    Ok(sounds.collect())
 }
 
 /// One of a kit's sounds as its files: its own, then its variants, then its velocity layers from
 /// the softest, each by its file's name with what it is beside it. Each is chosen as the sound
 /// is, with its label, choke group, gain and tune.
-fn sound_files(kit: &Path, place: usize, library: &TagLibrary) -> Option<Vec<Entry>> {
-    let sound = load_kit(kit).ok()?.sounds.into_iter().nth(place)?;
+fn sound_files(kit: &Path, place: usize, library: &TagLibrary) -> Result<Vec<Entry>, String> {
+    let sound = load_kit(kit)
+        .map_err(|error| kit_refusal(kit, &error))?
+        .sounds
+        .into_iter()
+        .nth(place)
+        .ok_or_else(|| refusal(kit, &"it no longer has this sound"))?;
     let layers = sound.layers.len();
     let mut files = vec![(sound.path.clone(), "Main".to_owned())];
     files.extend(
@@ -450,7 +472,7 @@ fn sound_files(kit: &Path, place: usize, library: &TagLibrary) -> Option<Vec<Ent
             opens: false,
         }
     });
-    Some(entries.collect())
+    Ok(entries.collect())
 }
 
 /// A folder as the top of the tree names it: from the home folder as `~`, or in full.
@@ -586,7 +608,7 @@ mod tests {
                 false,
                 &TagLibrary::default()
             )
-            .is_none()
+            .is_err()
         );
         std::fs::remove_dir_all(&root).unwrap();
     }

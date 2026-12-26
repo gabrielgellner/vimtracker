@@ -182,6 +182,49 @@ fn kit_explores_the_kit_folders_with_each_kits_sounds_beside_them() {
 }
 
 #[test]
+fn a_kit_that_wont_read_says_why_on_the_status_line_each_time_its_opened() {
+    use vt_tui::overlays::picker::explorer::Icon;
+    let (mut app, _realtime) = app();
+    let root = kit_folders();
+    // One from before kits had a format.
+    std::fs::write(
+        root.join("old.ron"),
+        r#"(name: "Old", sounds: [(path: "drums/kick.wav")])"#,
+    )
+    .unwrap();
+    app.services.settings = Settings {
+        kits: vec![root.display().to_string()],
+        samples: Vec::new(),
+        presets: String::new(),
+        defaults: String::new(),
+        describe: false,
+        ..Settings::none()
+    };
+    command(&mut app, "kit");
+    assert_eq!(
+        explorer_rows(&app)[..5],
+        ["v kits", "  > Ableton", "  > drums", "  > 909", "  > old"]
+    );
+    press(&mut app, "jjjl");
+    assert_eq!(icon_of(&app, "old"), Icon::Missing);
+    let said = app.services.status.clone();
+    assert!(
+        said.starts_with("old.ron: it has no format_version"),
+        "{said}"
+    );
+    assert!(said.contains("vimtracker kits import-ableton"), "{said}");
+    // Tried again, it says so again, and a kit that reads says nothing.
+    app.services.status.clear();
+    press(&mut app, "l");
+    assert_eq!(app.services.status, said);
+    app.services.status.clear();
+    press(&mut app, "kl");
+    assert_eq!(icon_of(&app, "909"), Icon::Kit);
+    assert_eq!(app.services.status, "");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn a_kits_preview_draws_its_sounds_with_their_waveforms() {
     let (mut app, _realtime) = app();
     let root = kit_folders();
