@@ -385,7 +385,7 @@ baking and exporting** in the sounds guide.
 ## Recording
 
 `Space R` records the master into a new sample, from any view, and `Space R` again
-stops it. It's resampling, as on an Octatrack, an M8 or a Digitakt: play a pattern, record
+stops it. It's resampling, as on an Octatrack, an M8 or a Digitakt: play a phrase, record
 what comes out, and slice and play the result. The new sample goes in the bank's first free
 place as it starts, so a step's `SMP` can play it while it's still recording. `R` on the
 sample page does the same, and the page shows the recording once it stops.
@@ -418,7 +418,7 @@ What `:record` chooses stays for `Space R` until you quit, and isn't saved in th
 `thr` is the Digitakt's threshold: armed, it waits for the first frame louder than the
 level, on either side, and that frame is the recording's first, with the quarter second
 before it kept as the margin, so the attack is never clipped. Set it over the input's
-hiss and under what you play. A step's `REC` records from the sequencer, for a pattern
+hiss and under what you play. A step's `REC` records from the sequencer, for a phrase
 that resamples itself at the same place every loop: see **Recorder trigs** in the FX
 guide.
 

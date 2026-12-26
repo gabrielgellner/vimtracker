@@ -384,7 +384,7 @@ from the top is exact.
 ## When an LFO restarts
 
 Playing from the top restarts every LFO. A `:reset` doesn't, since that is
-about patterns. To follow the steps, set its mode to `Trig`, `One` or `Half`, or
+about where the tracks are. To follow the steps, set its mode to `Trig`, `One` or `Half`, or
 `Hold` to take one value from it at each note. While stopped, a track sits at its
 held values, so `;` hears those. Pausing freezes the LFO.
 

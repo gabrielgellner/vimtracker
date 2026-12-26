@@ -64,7 +64,7 @@ phrase keeps it to the bars. It's 64 rows, two passes of the loop:
 **Listen for** the break, its shaker joining in the second bar, then the same again, and two
 beats of the bass alone before it comes back. `LPR 03` on row `20` plays the loop from its
 top on the bar, so even a loop that ran a little long or short would never drift from the
-pattern.
+phrase.
 
 **Build it.**
 

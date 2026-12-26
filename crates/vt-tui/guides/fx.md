@@ -712,7 +712,7 @@ with one starts.
 ### Recorder trigs
 
 `REC` records from the sequencer, as the Octatrack's recorder trigs do, so a
-pattern can resample itself at the same place every loop. On a sampler's row,
+phrase can resample itself at the same place every loop. On a sampler's row,
 `REC 04` records what `:record` set up, the master unless it says otherwise,
 for four steps from where the row's note would land, `DEL` and all, into the
 bank entry the track's `SMP` names, a lock of `SMP` on the same row included.
