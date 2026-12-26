@@ -34,7 +34,7 @@ fn on_gen_page(with_lane: bool) -> (App, Realtime) {
     if with_lane {
         command(&mut app, "lane 4");
     }
-    keys(&mut app, " 8");
+    keys(&mut app, " 8^wv");
     assert_eq!(app.modes.view, View::Gen);
     (app, realtime)
 }

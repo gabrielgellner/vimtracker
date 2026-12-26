@@ -1,6 +1,7 @@
 //! Gen beside the grid (decision 467): the phrase view's grid and Gen as Vim's two windows, the
 //! side form with the panel at the grid's right, or the full form with Gen the whole page, and
-//! `Ctrl-w` with `h` `l` `w` `o` `v` `c` between them. The form is kept for the session in
+//! `Ctrl-w` with `h` `l` `w` `o` `v` `c` between them. `Space 8` is always the full form
+//! (decision 531). The form is kept in
 //! `gen_page.beside`, and whether the panel shows beside the grid in `phrase_view.gen_beside`.
 //! With the panel open, `gl` moves it to the cursor's live column, `gL` puts the keys there too,
 //! and `L` in the shape panel lands in the new generator's device (decision 469).
@@ -22,8 +23,8 @@ impl App {
         self.phrase_view.gen_beside && matches!(self.modes.view, View::Phrase | View::Gen)
     }
 
-    /// Gen showing, in the form it's in, as `Space 8` shows it: beside the grid, the panel
-    /// opening there, or the whole page, the panel closed.
+    /// Gen showing, in the form it's in: beside the grid, the panel opening there, as the window
+    /// keys leave it, or the whole page, the panel closed, as `Space 8` does.
     pub(super) fn gen_form_shown(&mut self) {
         self.phrase_view.gen_beside = self.gen_page.beside;
         self.gen_page.phrase = self.services.phrase_id();
@@ -43,10 +44,18 @@ impl App {
         let in_gen = self.modes.view == View::Gen;
         match key {
             Window::Grid if in_gen => self.show_view(View::Phrase),
-            Window::Gen if !in_gen => self.show_view(View::Gen),
+            // From the grid, a window key opens the panel beside it, whatever `Space 8` showed
+            // last: the panel is the windows' own (decision 531).
+            Window::Gen if !in_gen => {
+                self.gen_page.beside = true;
+                self.show_view(View::Gen);
+            }
             Window::Other => match in_gen {
                 true => self.show_view(View::Phrase),
-                false => self.show_view(View::Gen),
+                false => {
+                    self.gen_page.beside = true;
+                    self.show_view(View::Gen);
+                }
             },
             Window::Grid | Window::Gen => {}
             Window::Only => {

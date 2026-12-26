@@ -68,7 +68,7 @@ if a row shows `10`, then `10j` or `10k` lands on it.
 | `Space 5` | Track page: Sound, the machine, filter and output |
 | `Space 6` | Track page: Mod, the envelopes, LFOs and mod slots |
 | `Space 7` | Track page: FX, the effects |
-| `Space 8` | Gen, the phrase's live generators, beside the grid |
+| `Space 8` | Gen, the phrase's live generators |
 | `Space 9` | Project: song settings, and this machine's audio |
 | `Space 0` | Sample page: this track's sample, big |
 | `Space Space`, `Space ff` | Pick a view. `Enter` flips back to the last one |
@@ -80,8 +80,8 @@ if a row shows `10`, then `10j` or `10k` lands on it.
 
 `Space 5` to `Space 7` open the track page on one of its first three pages, each where you
 left its cursor, and `H` and `L` still go between them and on to the fourth, Macros, the track's
-macros. `Space 8` opens Gen, the phrase view's second page, as a panel beside the grid to begin
-with, or as the whole page, where `H` goes back to the grid (see **Beside the grid** below).
+macros. `Space 8` opens Gen, the phrase view's second page, as the whole page, where `H` goes back to
+the grid; `Ctrl-w v` puts it beside the grid as a panel (see **Beside the grid** below).
 `Space 9` opens the project
 page on whichever of its two pages you saw last: Song, the song's own settings, and
 Audio, this machine's device, rate and buffer, which are kept with the machine rather
@@ -118,7 +118,7 @@ two:
 
 | Keys | Does |
 |---|---|
-| `Ctrl-w l` | The keys to Gen, opening it if it isn't |
+| `Ctrl-w l` | The keys to Gen, opening its panel beside the grid if it isn't |
 | `Ctrl-w h` | The keys to the grid, the panel staying |
 | `Ctrl-w w` | The keys to the other one |
 | `Esc` | In the panel, the keys back to the grid |
@@ -142,8 +142,8 @@ in it, the shape panel, and a buffer of tokens open over its page. In each, the 
 behind sits back. Insert still turns the grid's frame green. While the keys are in the grid the panel
 follows its cursor, onto the device of the column it's on, and while they're in the panel its
 device lights its rows in the grid and shows its column's values as bars (see the Gen guide).
-`Space 8` opens Gen in the form you used last, kept until you quit, and `Space 3` goes to the grid
-with the panel still beside it if it was.
+`Space 3` goes to the grid with the panel still beside it, and `Ctrl-w c` closes it. `Space 8` is
+always Gen as the whole page, as every number key is a whole view, and closes the panel too.
 
 ## Lists
 
