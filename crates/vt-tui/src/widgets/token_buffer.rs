@@ -1,6 +1,6 @@
 //! A text-like setting's buffer (decision 463): a dialog opened from its cell or row, its whole
 //! text drawn as typed, brackets, commas and all, wrapped over as many lines as it takes, so a
-//! pattern longer than a cell is seen whole. The cursor's token is lit, what's typed has a `_`
+//! mini line longer than a cell is seen whole. The cursor's token is lit, what's typed has a `_`
 //! where the next character goes, the token where the text stops reading is in the warning colour
 //! with `✗` under it (decision 456), and while the phrase plays the token that wrote the row
 //! playing is in the playhead's colour (decision 460), with the rows line under the text. A field

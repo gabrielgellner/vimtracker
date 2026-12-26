@@ -268,7 +268,7 @@ impl ShapePanel {
             default_source,
             kept: false,
             kept_live: false,
-            pattern: None,
+            mini_line: None,
         }))
     }
 }

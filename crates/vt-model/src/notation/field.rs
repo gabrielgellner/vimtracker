@@ -131,7 +131,7 @@ impl Field {
         self
     }
 
-    /// The same field where `!` enters a pattern (decision 474): on the Note column, a `Mini`'s
+    /// The same field where `!` enters a mini line (decision 474): on the Note column, a `Mini`'s
     /// line in which `x` is the last note typed too. On any other column or grammar, it's the
     /// field as it was.
     #[must_use]
@@ -141,7 +141,7 @@ impl Field {
         {
             return self;
         }
-        self.grammar = &super::mini::PATTERN;
+        self.grammar = &super::mini::MINI_LINE;
         self.tokens.clear();
         self.settle();
         self

@@ -208,8 +208,8 @@ pub struct Overlays {
     pub mapping: Option<MappingView>,
     /// A selection to shape once the command for its empty FX column is chosen, and its field.
     pub(crate) shape_command: Option<shape::Waiting>,
-    /// The line a pattern waiting for its FX command opens with.
-    pub(crate) pattern_text: String,
+    /// The line a mini line waiting for its FX command opens with.
+    pub(crate) mini_line_text: String,
     /// The search for a setting under way, `/` on the track page or the mixer.
     pub field_jump: Option<FieldJump>,
     /// The macro panel at the bottom of the screen, whether it shows, and where its cursor is.
@@ -228,7 +228,7 @@ impl Overlays {
             shape: None,
             mapping: None,
             shape_command: None,
-            pattern_text: String::new(),
+            mini_line_text: String::new(),
             field_jump: None,
             macro_panel: MacroPanel::default(),
         }

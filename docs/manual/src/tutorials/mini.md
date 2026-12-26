@@ -7,8 +7,8 @@ each had been typed a row at a time. Across a group of named drum tracks, the li
 the drums' names, and one line plays the whole kit. This chapter builds two short songs that
 way, synths only, so there are no samples to find.
 
-The notation is the [Patterns](../guides/patterns.md) guide's, and how `!` opens, writes and
-keeps a line is **Entering a pattern** in [Selecting and editing](../guides/editing.md#entering-a-pattern).
+The notation is the [Mini-notation](../guides/mini-notation.md) guide's, and how `!` opens, writes and
+keeps a line is **Entering a mini line** in [Selecting and editing](../guides/editing.md#entering-a-mini-line).
 The recipes say which column a line goes on, its `Step`, and the line itself, which is text you
 type, shown as typed; [Navigation](../guides/navigation.md#moving-between-things) says how to
 reach a page or a setting.
@@ -36,7 +36,7 @@ does; it never squeezes the line to fit.
 ## A bass in three lines
 
 **How the song does it.** Track 1, `BS`, is an `Acid`. Its phrase `00` is 16 rows, entered as
-three patterns, one on each column, each written with `Enter` as plain rows. `!` on a column
+three mini lines, one on each column, each written with `Enter` as plain rows. `!` on a column
 opens its buffer, typing; `Enter` writes it.
 
 On the Note column, at `Step 2 rows`:
@@ -95,7 +95,7 @@ fourth bar the runs going by twice as fast, under the same kick and hats.
     `Kick`, `Decay` `70`, `Level` `F0`, `C-1` on each beat; `HH`, a `Hat`, `Decay` `30`,
     `Level` `C8`, `C-4` on each off-beat.
 
-`Step` starts at `4 rows`, a token a beat, and each pattern starts at the last `Step` used;
+`Step` starts at `4 rows`, a token a beat, and each mini line starts at the last `Step` used;
 `[s` and `]s` halve and double it in the buffer.
 
 **Try next.**

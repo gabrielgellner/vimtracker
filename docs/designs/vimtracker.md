@@ -1750,7 +1750,7 @@ and `00` is silent, so every `10` in hex is 4 dB. Anything entered above `F8` sn
 Polyend Tracker's gain tables and Ableton Live's fader, which run about -36 to +6 dB and -70 to +6 dB. Track level comes before the sends, so it scales them too, and it belongs on mixer pages
 once those exist. A track's trim comes before everything else it does: on a sound track straight after the voice,
 before the filter and its drive, and on a group, a return or the master before its slots. It runs a quarter of a dB a
-step either side of `80`, to +31.75 dB at `FF` and off at `00`, is set outside patterns and isn't modulated, and
+step either side of `80`, to +31.75 dB at `FF` and off at `00`, is set outside phrases and isn't modulated, and
 glides as the level does (decision 136). Transposed notes clamp to the note range.
 
 Tracks feed a mixer with shared delay and reverb sends, a track in a group through its group's

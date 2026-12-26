@@ -87,10 +87,10 @@ pub(crate) enum Change {
         steps: usize,
         tracks: usize,
     },
-    /// A pattern entered with `!` (decision 474): its line as typed, `x` and all, its `Step`,
+    /// A mini line entered with `!` (decision 474): its line as typed, `x` and all, its `Step`,
     /// whether `L` kept it live, whether it was a kit line, and on an empty FX column the
     /// command it wrote.
-    Pattern {
+    MiniLine {
         text: Box<str>,
         step: u8,
         live: bool,
@@ -1030,13 +1030,13 @@ impl App {
                 let (range, scope) = self.resolve_cover(*cover);
                 self.cycle_mark(range, scope, self.span_of(*cover));
             }
-            Change::Pattern {
+            Change::MiniLine {
                 text,
                 step,
                 live,
                 kit,
                 command,
-            } => self.repeat_pattern(text, (*step, *live, *kit), *command),
+            } => self.repeat_mini_line(text, (*step, *live, *kit), *command),
             // `x` remembers what it clears, as `d` does, so `p` puts it back. On a nudge, a
             // gate's length or a value's fine digits it clears that alone.
             Change::ClearField => {
@@ -1214,8 +1214,8 @@ impl App {
             return;
         };
         self.modes.count = None;
-        // A pattern goes on the cursor's column, on the rows selected or every row.
-        if let Change::Pattern {
+        // A mini line goes on the cursor's column, on the rows selected or every row.
+        if let Change::MiniLine {
             text,
             step,
             live,
@@ -1223,7 +1223,7 @@ impl App {
             command,
         } = change
         {
-            self.repeat_pattern(&text, (step, live, kit), command);
+            self.repeat_mini_line(&text, (step, live, kit), command);
             return;
         }
         if self.modes.mode.is_visual() {
@@ -1282,7 +1282,7 @@ impl App {
                         self.modes.view,
                     );
                 }
-                Change::Paste { .. } | Change::Pattern { .. } => {}
+                Change::Paste { .. } | Change::MiniLine { .. } => {}
             }
             match kept {
                 Some(adjustment) => self.adjusted(&before, adjustment),
@@ -1320,9 +1320,9 @@ impl App {
 
     /// Remember a kept shape for `.`.
     pub(crate) fn remember_shape(&mut self, panel: &ShapePanel) {
-        if let Some(pattern) = &panel.pattern {
-            self.grammar.last_change = Some(Change::Pattern {
-                text: pattern.typed.as_str().into(),
+        if let Some(mini_line) = &panel.mini_line {
+            self.grammar.last_change = Some(Change::MiniLine {
+                text: mini_line.typed.as_str().into(),
                 step: panel.shape.mini.step,
                 live: panel.kept_live,
                 kit: panel.shape.kit.is_some(),

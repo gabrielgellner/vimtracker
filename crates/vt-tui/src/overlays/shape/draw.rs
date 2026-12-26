@@ -366,16 +366,16 @@ fn column_name(ctx: &Ctx, panel: &ShapePanel) -> String {
     }
 }
 
-/// The keys along a pattern's buffer's foot.
-const PATTERN_HINT: &str = "Enter write  L keep live  [s ]s Step  K what goes  Esc cancel";
+/// The keys along a mini line's buffer's foot.
+const MINI_LINE_HINT: &str = "Enter write  L keep live  [s ]s Step  K what goes  Esc cancel";
 
-/// A pattern entered with `!` (decision 474): its buffer alone, under the grid's top, right of
+/// A mini line entered with `!` (decision 474): its buffer alone, under the grid's top, right of
 /// the cursor's track's grid, over the other tracks, or, where there's no room, left of the
 /// column it fills; across tracks, at the foot, so the overview's columns it writes stay in
 /// sight (decision 482); so the rows it writes stay in sight, lit as the token under the cursor writes
 /// them; its title names the column and its `Step`. `column` is the column's left edge on screen
 /// and the right edge of its track's grid.
-pub(crate) fn draw_pattern(
+pub(crate) fn draw_mini_line(
     frame: &mut Frame,
     area: Rect,
     ctx: &Ctx,
@@ -398,12 +398,12 @@ pub(crate) fn draw_pattern(
     let kit = if panel.shape.kit.is_some() {
         " kit line"
     } else {
-        " pattern"
+        " mini line"
     };
     let title = format!("{}{kit}  Step {step} {rows}", column_name(ctx, panel));
     let buffer = Buffer {
         title: &title,
-        hint: PATTERN_HINT,
+        hint: MINI_LINE_HINT,
         field,
         layout: &layout,
         marks: Marks {

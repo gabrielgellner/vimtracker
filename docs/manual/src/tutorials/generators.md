@@ -75,7 +75,7 @@ track, mod slot or shape:
     from where a new track has them. `Speed` is on the Sound page's Play device, `Send A` goes to
     the delay and `Send B` to the reverb, and `Mod 1` is the envelope on the note's volume.
 *   **Phrase:** its length, its order and its FX lanes, as `:len`, `:order` and `:lane` take
-    them, and its notes, as the grid shows them or as a pattern where `x` is a note, `X` an
+    them, and its notes, as the grid shows them or as a line of marks where `x` is a note, `X` an
     accented one, at `7F`, and `.` a rest. A lane of `3/3` is 3 rows, each lasting three steps.
 *   **Shape:** what the shape panel works on, then its `Fill`, `Where` and the settings under
     them. Each is kept live unless the recipe says otherwise.
@@ -1774,14 +1774,14 @@ On tracks 1 and 2, `BD` and `SD`, their Note columns selected together:
 *   `?` after a token, `5?`, plays it half the time; `r` draws again until it falls well.
 *   With track 4's `Cue` on, a line typed again waits for its next lap before it's heard.
 
-**A pattern instead of rows.** The same line can be entered straight onto a column, as plain
-rows, rather than kept as a fill: a pattern counts from the phrase's row 00 and goes round the
+**A mini line instead of rows.** The same line can be entered straight onto a column, as plain
+rows, rather than kept as a fill: a mini line counts from the phrase's row 00 and goes round the
 whole phrase, and with rows selected writes only those. On track 4's Note column, after a `C-2`
 typed in Insert, which `x` stands for:
 
-*   **Pattern:** `Text` `x . x [. 5] 3 . <8 7> [. 3]`, `Step` `2 rows`, written as plain rows.
+*   **Mini line:** `Text` `x . x [. 5] 3 . <8 7> [. 3]`, `Step` `2 rows`, written as plain rows.
     The same riff, its first pass written out, `x` as `C-2`, the octave on the last beat.
-*   **Pattern**, on the same column's rows 08 to 0F alone: `Text` `x . . . 8 . 7 .`, `Step`
+*   **Mini line**, on the same column's rows 08 to 0F alone: `Text` `x . . . 8 . 7 .`, `Step`
     `2 rows`. Counted from row 00, its `8` lands on row 0C, the bar's last beat, rows 00 to
     07 kept as they were.
 

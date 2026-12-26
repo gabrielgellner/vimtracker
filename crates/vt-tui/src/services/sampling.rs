@@ -11,7 +11,7 @@
 //! - **A step's `REC`.** While the song has one and nothing else records, a sample is kept primed
 //!   in the recorder. A `REC` starts it into the entry its track's `SMP` names, the first take
 //!   replacing what the entry held as one undo step, and each after it recording over the same
-//!   file, amended into every version, so a pattern resampling itself keeps one entry.
+//!   file, amended into every version, so a phrase resampling itself keeps one entry.
 //! - **While it records,** chunks for it are made here ahead of what's written, so the audio thread
 //!   never allocates.
 //! - **On stopping,** it's written to the project's `samples/` as a 32-bit float WAV, in mono if

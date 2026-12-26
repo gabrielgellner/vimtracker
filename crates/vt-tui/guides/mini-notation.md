@@ -1,6 +1,6 @@
-# Patterns
+# Mini-notation
 
-A pattern is a line of text that says what plays and where: `C-3 . [. G-2]
+A mini line is a line of text that says what plays and where: `C-3 . [. G-2]
 <D#3 A#2>`. It's TidalCycles' mini-notation, read by steps rather than cycles,
 and it's the same notation everywhere vimtracker takes one: a column entered
 with `!`, the fill `Mini`, a rhythm of your own under any fill, and a kit line
@@ -169,7 +169,7 @@ The one row that can't hold one is a row with all three FX slots taken: its `?`
 is drawn as written, as below, and the status line says so, `Row 04 has no FX
 slot free for its ?`.
 
-**On the other columns, it's drawn in the pattern,** from the fill's seed, the hit
+**On the other columns, it's drawn in the line,** from the fill's seed, the hit
 and its row: on Velocity, Length, Nudge and FX columns there's no note to give a
 chance to, so the `?` is the chance its value is written. The same hits play each pass until it draws again:
 with `Vary` at `Once` the line keeps its draw, and at `Each pass` it draws anew

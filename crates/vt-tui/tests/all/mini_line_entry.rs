@@ -1,8 +1,8 @@
-//! Pattern entry (decision 474, #1127): `!` fills the cursor's column from a line in `Mini`'s
+//! Mini line entry (decision 474, #1127): `!` fills the cursor's column from a line in `Mini`'s
 //! notation, counted from the phrase's row 00 and going round down the whole phrase, written
 //! only on the rows a `v` selection holds; `Enter` writes plain rows as one undo step, `L` keeps
 //! it live, `Esc` puts everything back; `x` on the Note column is the last note typed; `[s` and
-//! `]s` halve and double its `Step`, remembered; `!!` opens on the last pattern and `.` drops it
+//! `]s` halve and double its `Step`, remembered; `!!` opens on the last mini line and `.` drops it
 //! on another column; and across a group's drum tracks it makes a kit line.
 
 use std::sync::Arc;
@@ -46,19 +46,19 @@ fn line(app: &App, track: usize) -> String {
 }
 
 fn panel(app: &App) -> &vt_tui::overlays::shape::ShapePanel {
-    app.overlays.shape.as_ref().expect("the pattern's buffer")
+    app.overlays.shape.as_ref().expect("the mini line's buffer")
 }
 
 /// `!` on the Note column with nothing selected: the buffer opens typing, at `Step 4`, rows
 /// change as it's typed, the line goes round the whole phrase, and `Enter` writes plain rows as
 /// one undo step that `u` takes off whole.
 #[test]
-fn a_pattern_fills_the_whole_phrase_from_row_00_as_one_undo_step() {
+fn a_mini_line_fills_the_whole_phrase_from_row_00_as_one_undo_step() {
     let (mut app, _rt) = app_of(1, 16);
     keys(&mut app, "5j!");
     assert_eq!(app.modes.mode, Mode::Shape);
     let shown = panel(&app);
-    assert!(shown.pattern.is_some());
+    assert!(shown.mini_line.is_some());
     assert_eq!(shown.shape.kind, FillKind::Mini);
     assert_eq!(shown.shape.mini.step, 4, "four rows a token to start");
     assert!(
@@ -92,7 +92,7 @@ fn a_pattern_fills_the_whole_phrase_from_row_00_as_one_undo_step() {
 /// With a `v` selection only its rows are written, still counted from row 00, unlike `S`'s
 /// line, which starts at its selection.
 #[test]
-fn a_selection_is_where_the_pattern_writes_counted_from_row_00() {
+fn a_selection_is_where_the_mini_line_writes_counted_from_row_00() {
     let (mut app, _rt) = app_of(1, 16);
     keys(&mut app, "4jv3j!C-3 D-3<Enter>");
     // Rows 0 to 3 are C-3's place and 4 to 7 D-3's; only 4 to 7 are written.
@@ -102,7 +102,7 @@ fn a_selection_is_where_the_pattern_writes_counted_from_row_00() {
 /// A line longer than the phrase is cut at its end, the phrase's length and loop kept, and the
 /// status line says how many rows didn't fit.
 #[test]
-fn a_pattern_longer_than_the_phrase_is_cut_and_said() {
+fn a_mini_line_longer_than_the_phrase_is_cut_and_said() {
     let (mut app, _rt) = app_of(1, 16);
     keys(&mut app, "!C-3 D-3 E-3 F-3 G-3");
     assert!(
@@ -135,7 +135,7 @@ fn x_is_the_last_note_typed() {
     keys(&mut app, "!x . x C-3");
     assert_eq!(notes(&app, 0)[0], "E-3");
     assert_eq!(notes(&app, 0)[8], "E-3");
-    assert_eq!(panel(&app).pattern.as_ref().unwrap().typed, "x . x C-3");
+    assert_eq!(panel(&app).mini_line.as_ref().unwrap().typed, "x . x C-3");
     keys(&mut app, "<Esc>L");
     let generator = &app.song().tracks[0].phrases[&0].generators()[0];
     assert_eq!(generator.rhythm(), "E-3 . E-3 C-3");
@@ -180,7 +180,7 @@ fn esc_puts_everything_back() {
 
 /// `L` keeps it live, a `Mini` generator over the rows selected, its line counted from row 00.
 #[test]
-fn l_keeps_a_pattern_live_counted_from_row_00() {
+fn l_keeps_a_mini_line_live_counted_from_row_00() {
     let (mut app, _rt) = app_of(1, 16);
     keys(&mut app, "4jv3j!C-3 D-3<Esc>L");
     let phrase = &app.song().tracks[0].phrases[&0];
@@ -200,26 +200,26 @@ fn step_halves_and_doubles_and_is_remembered() {
     assert_eq!(panel(&app).shape.mini.step, 2);
     assert_eq!(notes(&app, 0)[2], "D-3");
     let drawn = screen_cells(&mut app).join("\n");
-    assert!(drawn.contains("Note pattern  Step 2 rows"), "{drawn}");
+    assert!(drawn.contains("Note mini line  Step 2 rows"), "{drawn}");
     keys(&mut app, "]s]s]s");
     assert_eq!(panel(&app).shape.mini.step, 16);
     keys(&mut app, "]s");
     assert_eq!(panel(&app).shape.mini.step, 16, "16 at most");
     keys(&mut app, "[s[s<Enter>");
-    assert_eq!(app.services.live.pattern_step, 4);
+    assert_eq!(app.services.live.mini_line_step, 4);
     keys(&mut app, "!");
     assert_eq!(panel(&app).shape.mini.step, 4);
 }
 
-/// `!!` opens on the last pattern, and `.` drops it on another track's column, as kept.
+/// `!!` opens on the last mini line, and `.` drops it on another track's column, as kept.
 #[test]
-fn bang_bang_and_dot_bring_back_the_last_pattern() {
+fn bang_bang_and_dot_bring_back_the_last_mini_line() {
     let (mut app, _rt) = app_of(2, 16);
     keys(&mut app, "!C-3 . D-3<Enter>");
     keys(&mut app, "W");
     assert_eq!(app.services.cursor.track, 1);
     keys(&mut app, "!!");
-    assert_eq!(panel(&app).pattern.as_ref().unwrap().typed, "C-3 . D-3");
+    assert_eq!(panel(&app).mini_line.as_ref().unwrap().typed, "C-3 . D-3");
     assert_eq!(notes(&app, 1)[8], "D-3", "heard at once");
     keys(&mut app, "<Esc><Esc>");
     assert!(notes(&app, 1).iter().all(|note| note == "."));
@@ -230,7 +230,7 @@ fn bang_bang_and_dot_bring_back_the_last_pattern() {
     assert!(app.overlays.shape.is_none());
 }
 
-/// An empty FX column lists its commands first, as `S` and `Mini` do, and the pattern writes
+/// An empty FX column lists its commands first, as `S` and `Mini` do, and the mini line writes
 /// that command's values.
 #[test]
 fn an_empty_fx_column_asks_for_its_command_first() {
@@ -241,8 +241,8 @@ fn an_empty_fx_column_asks_for_its_command_first() {
     assert!(app.overlays.picker.is_some(), "the commands listed");
     keys(&mut app, "CHA<Enter>");
     assert!(
-        panel(&app).pattern.is_some(),
-        "the pattern's buffer, once chosen"
+        panel(&app).mini_line.is_some(),
+        "the mini line's buffer, once chosen"
     );
     keys(&mut app, "40 80<Enter>");
     let steps = app.song().tracks[0].phrases[&0].steps().to_vec();
@@ -253,7 +253,7 @@ fn an_empty_fx_column_asks_for_its_command_first() {
 
 /// Across a `W` selection of a group's drum tracks, a kit line, each track playing its name.
 #[test]
-fn across_a_group_a_pattern_is_a_kit_line() {
+fn across_a_group_a_mini_line_is_a_kit_line() {
     let (mut app, _rt) = app_of(3, 16);
     let mut song = (**app.song()).clone();
     for (track, name) in song.tracks.iter_mut().zip(["BD", "SN", "HH"]) {
@@ -280,7 +280,7 @@ fn the_buffer_is_drawn_past_its_tracks_grid_over_the_other_tracks() {
     let lines = screen_cells(&mut app);
     let title = lines
         .iter()
-        .position(|line| line.contains("Note pattern  Step 4 rows"))
+        .position(|line| line.contains("Note mini line  Step 4 rows"))
         .expect("the buffer's title");
     // The first row is whole in the grid, its FX columns too, up to the grid's right edge, and
     // the buffer's text starts right of that edge.
@@ -328,7 +328,7 @@ fn the_buffer_is_framed_in_the_focus_colour() {
     let screen = terminal.backend().buffer().clone();
     let y = lines
         .iter()
-        .position(|line| line.contains("Note pattern  Step 4 rows"))
+        .position(|line| line.contains("Note mini line  Step 4 rows"))
         .expect("the buffer's title");
     // Its corner, the first after the grid's own frame.
     let x = lines[y]
@@ -344,10 +344,10 @@ fn the_buffer_is_framed_in_the_focus_colour() {
     );
 }
 
-/// The pattern's buffer completes with Neovim's keys, as every buffer does, and `Tab` plays while
+/// The mini line's buffer completes with Neovim's keys, as every buffer does, and `Tab` plays while
 /// it's typed (decision 477).
 #[test]
-fn the_patterns_buffer_completes_with_ctrl_n_and_tab_plays() {
+fn the_mini_lines_buffer_completes_with_ctrl_n_and_tab_plays() {
     use ratatui::crossterm::event::KeyCode;
     use vt_engine::engine::Transport;
     let (mut app, mut rt) = app_of(1, 16);
@@ -364,9 +364,9 @@ fn the_patterns_buffer_completes_with_ctrl_n_and_tab_plays() {
     assert_eq!(notes(&app, 0)[0], "C-3");
 }
 
-/// Recipes from the patterns guide write what it says they do.
+/// Recipes from the mini-notation guide write what it says they do.
 #[test]
-fn the_patterns_guides_recipes_write_what_it_says() {
+fn the_mini_notation_guides_recipes_write_what_it_says() {
     let on = |rows: &[usize]| -> String {
         (0..16)
             .map(|row| if rows.contains(&row) { "C-3" } else { "." })
@@ -387,10 +387,10 @@ fn the_patterns_guides_recipes_write_what_it_says() {
     assert_eq!(line(&app, 0), on(&[2, 6, 10, 14]));
 }
 
-/// `Enter` writes the pattern after `Esc` has stopped the typing, as it does while typing, so
+/// `Enter` writes the mini line after `Esc` has stopped the typing, as it does while typing, so
 /// `[s` and `]s` can set the `Step` before it's written.
 #[test]
-fn enter_after_esc_writes_the_pattern_too() {
+fn enter_after_esc_writes_the_mini_line_too() {
     let (mut app, _rt) = app_of(1, 16);
     keys(&mut app, "!C-3 D-3<Esc><Enter>");
     assert_eq!(app.modes.mode, Mode::Normal);
@@ -401,7 +401,7 @@ fn enter_after_esc_writes_the_pattern_too() {
     assert_eq!(notes(&app, 0)[2], "D-3", "at the Step it was set to");
 }
 
-/// `u` in the pattern's buffer takes back its last change, a stretch of typing as one, back to
+/// `u` in the mini line's buffer takes back its last change, a stretch of typing as one, back to
 /// the empty line it opened on, and `C-r` puts it back, the rows following the line each time.
 #[test]
 fn u_and_ctrl_r_undo_and_redo_in_the_line() {
@@ -428,7 +428,7 @@ fn u_and_ctrl_r_undo_and_redo_in_the_line() {
     assert_eq!(notes(&app, 0)[0], "C-3");
 }
 
-/// The pattern's line as its buffer holds it.
+/// The mini line as its buffer holds it.
 fn line_text(app: &App) -> String {
     panel(app)
         .tokens
@@ -656,7 +656,7 @@ fn bang_on_a_named_drum_is_a_kit_line_across_its_group() {
     assert_ne!(notes(&app, 4)[8], ".");
 }
 
-/// A selection of the one drum, `vG` then `!`, is a pattern of its own notes, as before, and a
+/// A selection of the one drum, `vG` then `!`, is a mini line of its own notes, as before, and a
 /// drum's name there isn't a note.
 #[test]
 fn a_selection_of_one_drum_is_its_own_notes() {
@@ -676,7 +676,7 @@ fn a_selection_of_one_drum_is_its_own_notes() {
 }
 
 /// A group with fewer than two named drums, a track in no group, and an unnamed drum among
-/// named ones each keep `!` a pattern of the track's own notes, and say nothing of a kit line.
+/// named ones each keep `!` a mini line of the track's own notes, and say nothing of a kit line.
 #[test]
 fn bang_without_two_named_drums_is_the_tracks_own_notes() {
     let one_named = || {

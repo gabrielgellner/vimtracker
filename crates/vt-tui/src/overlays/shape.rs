@@ -151,15 +151,15 @@ pub struct ShapePanel {
     pub(crate) kept: bool,
     /// Whether it was `L` that kept it, live.
     pub(crate) kept_live: bool,
-    /// What makes it a pattern entered with `!`, drawn as its buffer alone (decision 474).
-    pub pattern: Option<PatternEntry>,
+    /// What makes it a mini line entered with `!`, drawn as its buffer alone (decision 474).
+    pub mini_line: Option<MiniLineEntry>,
 }
 
-/// A pattern entered with `!` (decision 474): a `Mini` on the cursor's column whose line counts
+/// A mini line entered with `!` (decision 474): a `Mini` on the cursor's column whose line counts
 /// from the phrase's row 00 and goes round down the whole phrase, written only on the rows
 /// selected, or every row, and edited in its buffer alone.
 #[derive(Debug, Clone)]
-pub struct PatternEntry {
+pub struct MiniLineEntry {
     /// The line as typed, `x` and all, which the buffer shows. The panel's `mini` is the same
     /// with each `x` written out as the last note typed.
     pub typed: String,
@@ -554,11 +554,11 @@ pub(crate) fn choice_picker(
 }
 
 /// What a list of FX commands opens once its command is chosen: the shape panel, or a
-/// pattern's buffer, on rows selected or every row.
+/// mini line's buffer, on rows selected or every row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Opens {
     Shape,
-    Pattern { selected: bool },
+    MiniLine { selected: bool },
 }
 
 /// A selection waiting for its FX command: its rows, its column and what it opens.
@@ -1039,16 +1039,16 @@ impl ShapePanel {
             default_source,
             kept: false,
             kept_live: false,
-            pattern: None,
+            mini_line: None,
         })
     }
 
     /// The panel `!` opens (decision 474): a `Mini` on the selection's column, at the `Step` a
-    /// pattern was last given, counted from the phrase's row 00, with its buffer open on `text`,
+    /// mini line was last given, counted from the phrase's row 00, with its buffer open on `text`,
     /// typing at its end, or on nothing typed yet. Across a group's tracks, a kit line, refused
     /// as `S` refuses one; and `kit`, with no rows selected, on the Note column of a named drum
     /// of a group with two or more, a kit line across the group's named drums (decision 484).
-    fn pattern(
+    fn mini_line(
         mut selection: Selection,
         (field, command): (Field, Option<FxCommand>),
         services: &mut Services,
@@ -1080,14 +1080,14 @@ impl ShapePanel {
             writes: None,
         }
         .show(services.live.insert_note());
-        panel.pattern = Some(PatternEntry {
+        panel.mini_line = Some(MiniLineEntry {
             typed: String::new(),
             note,
             selected,
             rows,
         });
         panel.row = GenParam::MiniText;
-        let step = services.live.pattern_step;
+        let step = services.live.mini_line_step;
         let skip = first.range.first as u16;
         // A degree counts from the root in the last note typed's octave, as `x` is that note;
         // a kit line's tracks each keep their own.
@@ -1132,15 +1132,15 @@ impl App {
         self.open_shape_on(selection, field, None);
     }
 
-    /// Open the panel, or a pattern's buffer, on the selection, now its empty FX column has its
+    /// Open the panel, or a mini line's buffer, on the selection, now its empty FX column has its
     /// command.
     pub(crate) fn pick_shape_command(&mut self, command: FxCommand) {
         match self.overlays.shape_command.take() {
             Some((selection, field, Opens::Shape)) => {
                 self.open_shape_on(selection, field, Some(command));
             }
-            Some((selection, field, Opens::Pattern { selected })) => {
-                let text = std::mem::take(&mut self.overlays.pattern_text);
+            Some((selection, field, Opens::MiniLine { selected })) => {
+                let text = std::mem::take(&mut self.overlays.mini_line_text);
                 self.open_pattern_on(selection, (field, Some(command)), (selected, false), &text);
             }
             None => {}
@@ -1168,19 +1168,19 @@ impl App {
         self.modes.mode = Mode::Shape;
     }
 
-    /// Why a panel or a pattern's buffer didn't open, said; or on an empty FX column, the
+    /// Why a panel or a mini line's buffer didn't open, said; or on an empty FX column, the
     /// commands listed, to choose the one it writes, which opens it.
     fn refused(&mut self, refusal: Refusal, (selection, field, opens): Waiting, text: &str) {
         match refusal {
             Refusal::Reason(reason) => self.services.status = reason.to_owned(),
             Refusal::Said => {}
             Refusal::Command(track) => {
-                if opens != (Opens::Pattern { selected: false }) {
+                if opens != (Opens::MiniLine { selected: false }) {
                     self.leave_selection(selection);
                 }
                 self.services.cursor.field = field;
                 self.overlays.shape_command = Some((selection, field, opens));
-                text.clone_into(&mut self.overlays.pattern_text);
+                text.clone_into(&mut self.overlays.mini_line_text);
                 let (_, items) = self.services.fx_command_items(track, Pick::ShapeCommand);
                 self.show_picker(Picker::new("FX commands", items).searching(""));
                 self.services.status =
@@ -1189,13 +1189,13 @@ impl App {
         }
     }
 
-    /// `!` (decision 474): a pattern's buffer on the cursor's column, on the rows selected or
+    /// `!` (decision 474): a mini line's buffer on the cursor's column, on the rows selected or
     /// on every row of the phrase, opened on nothing typed yet. On the tracks of a `W`
-    /// selection, a pattern on each, or across a group's tracks a kit line. With no rows
+    /// selection, a mini line on each, or across a group's tracks a kit line. With no rows
     /// selected, on a named drum of a group with two or more, a kit line across them
     /// (decision 484).
-    pub(crate) fn open_pattern(&mut self) {
-        if let Some((selection, selected)) = self.pattern_rows() {
+    pub(crate) fn open_mini_line(&mut self) {
+        if let Some((selection, selected)) = self.mini_line_rows() {
             let field = self.services.cursor.field;
             self.open_pattern_on(selection, (field, None), (selected, true), "");
         }
@@ -1204,9 +1204,9 @@ impl App {
     /// The rows `!` writes on and whether they were selected: in a Visual mode the selection's,
     /// on the cursor's column, and otherwise every row of the cursor's phrase. None, said, off
     /// the phrase grid or a phrase.
-    pub(crate) fn pattern_rows(&mut self) -> Option<(Selection, bool)> {
+    pub(crate) fn mini_line_rows(&mut self) -> Option<(Selection, bool)> {
         if self.modes.view != View::Phrase {
-            self.services.status = "! enters a pattern on the phrase grid".to_owned();
+            self.services.status = "! enters a mini line on the phrase grid".to_owned();
             return None;
         }
         let scope = Scope::column(self.services.cursor.field.group());
@@ -1237,17 +1237,17 @@ impl App {
         Some((selection, false))
     }
 
-    /// `.` after a pattern (decision 474): the same line, at the same `Step`, on the cursor's
+    /// `.` after a mini line (decision 474): the same line, at the same `Step`, on the cursor's
     /// column, on the rows selected or every row, kept as it was, plain or live; or where it
     /// doesn't read on this column, why. An empty FX column takes the command it wrote. A kit
     /// line, `kit`, goes across the group's named drums again where no rows are selected.
-    pub(crate) fn repeat_pattern(
+    pub(crate) fn repeat_mini_line(
         &mut self,
         text: &str,
         (step, live, kit): (u8, bool, bool),
         command: Option<FxCommand>,
     ) {
-        let Some((selection, selected)) = self.pattern_rows() else {
+        let Some((selection, selected)) = self.mini_line_rows() else {
             return;
         };
         let field = self.services.cursor.field;
@@ -1257,7 +1257,7 @@ impl App {
                 Field::FxCommand(_) | Field::FxValue(_) | Field::FxFine(_)
             )
         });
-        self.services.live.pattern_step = step;
+        self.services.live.mini_line_step = step;
         if !self.open_pattern_on(selection, (field, command), (selected, kit), text) {
             return;
         }
@@ -1266,16 +1266,16 @@ impl App {
         };
         self.modes.mode = Mode::Normal;
         let reads = panel
-            .pattern
+            .mini_line
             .as_ref()
-            .is_some_and(|pattern| pattern.typed == text.trim());
+            .is_some_and(|mini_line| mini_line.typed == text.trim());
         if !reads {
             let why = std::mem::take(&mut self.services.status);
             self.services
                 .history
                 .replace_current(Arc::clone(&panel.base));
             self.services.publish();
-            self.services.status = format!("The last pattern doesn't read here: {why}");
+            self.services.status = format!("The last mini line doesn't read here: {why}");
             return;
         }
         panel.leave_tokens();
@@ -1283,7 +1283,7 @@ impl App {
         panel.keep(live, &mut self.services);
     }
 
-    /// Open a pattern's buffer on these rows, the line `text` in it; whether it opened.
+    /// Open a mini line's buffer on these rows, the line `text` in it; whether it opened.
     pub(crate) fn open_pattern_on(
         &mut self,
         selection: Selection,
@@ -1291,7 +1291,7 @@ impl App {
         (selected, kit): (bool, bool),
         text: &str,
     ) -> bool {
-        let opened = ShapePanel::pattern(
+        let opened = ShapePanel::mini_line(
             selection,
             (field, command),
             &mut self.services,
@@ -1303,7 +1303,7 @@ impl App {
             Err(refusal) => {
                 self.refused(
                     refusal,
-                    (selection, field, Opens::Pattern { selected }),
+                    (selection, field, Opens::MiniLine { selected }),
                     text,
                 );
                 return false;
@@ -1367,7 +1367,7 @@ pub enum ShapeKey {
     /// `l`: the row's buffer, where it's a text in a grammar: `Weights`' digits, a `List`'s
     /// values, a `Tonnetz`'s moves, a mask's bits or a rhythm's `Text`, on its first token.
     Right,
-    /// `[s`: a `Mini`'s `Step` halved, in the buffer of a pattern entered with `!` too.
+    /// `[s`: a `Mini`'s `Step` halved, in the buffer of a mini line entered with `!` too.
     HalveStep,
     /// `]s`: a `Mini`'s `Step` doubled.
     DoubleStep,
@@ -1489,8 +1489,8 @@ impl Overlay for ShapePanel {
             _ => return Outcome::Passed,
         };
         // The buffer is a dialog: of the panel's keys, only playing, what describes the token
-        // and turning a `Mini`'s `Step` reach past it, and in a pattern's, `L` keeping it live.
-        let pattern = self.pattern.is_some();
+        // and turning a `Mini`'s `Step` reach past it, and in a mini line's, `L` keeping it live.
+        let mini_line = self.mini_line.is_some();
         if self.tokens.is_some()
             && !matches!(
                 key,
@@ -1501,7 +1501,7 @@ impl Overlay for ShapePanel {
                     | ShapeKey::HalveStep
                     | ShapeKey::DoubleStep
             )
-            && !(pattern && key == ShapeKey::KeepLive)
+            && !(mini_line && key == ShapeKey::KeepLive)
         {
             return Outcome::Done;
         }
@@ -1667,9 +1667,11 @@ impl ShapePanel {
         services.publish();
         self.kept = true;
         self.kept_live = live;
-        if let Some(pattern) = &self.pattern {
-            pattern.typed.clone_into(&mut services.live.last_pattern);
-            services.live.pattern_step = self.shape.mini.step;
+        if let Some(mini_line) = &self.mini_line {
+            mini_line
+                .typed
+                .clone_into(&mut services.live.last_mini_line);
+            services.live.mini_line_step = self.shape.mini.step;
         }
         let mut name = column_label(part.column);
         if self.shape.kind == FillKind::Follow {
@@ -1735,7 +1737,7 @@ impl ShapePanel {
         // from which of its tracks has a note on each.
         if self.shape.kind == FillKind::Mini
             && self.mini.is_empty()
-            && self.pattern.is_none()
+            && self.mini_line.is_none()
             && let Some(part) = self.parts.first()
         {
             self.mini = if self.shape.kit.is_some() {
@@ -1774,9 +1776,9 @@ impl ShapePanel {
     /// that it's one, and how to have that drum's notes alone (decision 484).
     fn kit_said(&self, text: &str) -> String {
         let plain = self
-            .pattern
+            .mini_line
             .as_ref()
-            .is_some_and(|pattern| !pattern.selected);
+            .is_some_and(|mini_line| !mini_line.selected);
         match self.shape.kit {
             Some(kit) if plain && text.trim().is_empty() => format!(
                 ". A kit line across G{}'s drums: vG then ! for this drum's notes alone",
@@ -1816,7 +1818,7 @@ impl ShapePanel {
         dropped_said(&self.shape_of(0), &self.own_of(0), part.range.len())
     }
 
-    /// `[s` and `]s`: a `Mini`'s `Step` halved or doubled, which a pattern entered with `!`
+    /// `[s` and `]s`: a `Mini`'s `Step` halved or doubled, which a mini line entered with `!`
     /// remembers for the next.
     fn turn_step(&mut self, up: bool, services: &mut Services) {
         if self.shape.kind != FillKind::Mini {
@@ -1825,8 +1827,8 @@ impl ShapePanel {
         }
         let step = stepped(self.shape.mini.step, up);
         self.change(|panel| panel.shape.mini.step = step, services);
-        if self.pattern.is_some() {
-            services.live.pattern_step = step;
+        if self.mini_line.is_some() {
+            services.live.mini_line_step = step;
         }
         self.say_token(services);
         if self.tokens.is_none() {
@@ -1834,20 +1836,20 @@ impl ShapePanel {
         }
     }
 
-    /// How many rows of a pattern's line, one time through, are past the phrase's end and cut
-    /// there (decision 474): none where it fits, or off a pattern.
+    /// How many rows of a mini line, one time through, are past the phrase's end and cut
+    /// there (decision 474): none where it fits, or off a mini line.
     pub fn rows_cut(&self) -> usize {
-        let Some(pattern) = &self.pattern else {
+        let Some(mini_line) = &self.mini_line else {
             return 0;
         };
         let lap = line_steps(self.own().beats()) as usize * usize::from(self.shape.mini.step);
-        lap.saturating_sub(pattern.rows)
+        lap.saturating_sub(mini_line.rows)
     }
 
-    /// What the status line says of a pattern cut at the phrase's end, where it is.
+    /// What the status line says of a mini line cut at the phrase's end, where it is.
     fn cut_said(&self) -> Option<String> {
         let cut = self.rows_cut();
-        let rows = self.pattern.as_ref()?.rows;
+        let rows = self.mini_line.as_ref()?.rows;
         match cut {
             0 => None,
             1 => Some(format!("1 row didn't fit in the phrase's {rows}")),
@@ -1997,18 +1999,18 @@ impl ShapePanel {
                     return;
                 }
                 if panel.row == GenParam::MiniText {
-                    // In a pattern, each `x` is written out as the last note typed.
-                    let line = match &panel.pattern {
-                        Some(pattern) if panel.shape.kit.is_none() => {
-                            with_insert(text, &pattern.note)
+                    // In a mini line, each `x` is written out as the last note typed.
+                    let line = match &panel.mini_line {
+                        Some(mini_line) if panel.shape.kit.is_none() => {
+                            with_insert(text, &mini_line.note)
                         }
                         _ => text.to_owned(),
                     };
                     match typed_mini(&line, panel.column, panel.parts.len(), &panel.names) {
                         Ok(()) => {
                             panel.mini = line.trim().to_owned();
-                            if let Some(pattern) = &mut panel.pattern {
-                                text.trim().clone_into(&mut pattern.typed);
+                            if let Some(mini_line) = &mut panel.mini_line {
+                                text.trim().clone_into(&mut mini_line.typed);
                             }
                         }
                         Err(why) => said = Some(why),
@@ -2055,18 +2057,18 @@ impl ShapePanel {
         let grammar = row.grammar(self.column)?.grammar();
         let text = self.setting_text(row);
         let field = TokenField::new(grammar, &text, self.column);
-        // A kit line's hits are its tracks' names, and in a pattern `x` is the last note typed.
+        // A kit line's hits are its tracks' names, and in a mini line `x` is the last note typed.
         Some(match row {
             GenParam::MiniText if self.shape.kit.is_some() => field.in_kit(&self.names),
-            GenParam::MiniText if self.pattern.is_some() => field.with_insert(),
+            GenParam::MiniText if self.mini_line.is_some() => field.with_insert(),
             _ => field,
         })
     }
 
-    /// A row's text as its field shows it: in a pattern, the line as typed, `x` and all.
+    /// A row's text as its field shows it: in a mini line, the line as typed, `x` and all.
     fn setting_text(&self, row: GenParam) -> String {
-        match &self.pattern {
-            Some(pattern) if row == GenParam::MiniText => pattern.typed.clone(),
+        match &self.mini_line {
+            Some(mini_line) if row == GenParam::MiniText => mini_line.typed.clone(),
             _ => row
                 .grammar(self.column)
                 .map_or_else(String::new, |grammar| {
@@ -2165,17 +2167,17 @@ impl ShapePanel {
     /// A key that isn't the table's, in the tokens: a token typed in place, a count, what's being
     /// typed, or the list `K` or `C-n` opened.
     fn token_text(&mut self, key: Key, services: &mut Services) -> Outcome {
-        // `!` typed first in a pattern's buffer, so `!!`, opens it on the last pattern.
+        // `!` typed first in a mini line's buffer, so `!!`, opens it on the last mini line.
         if key == Key::char('!')
-            && self.pattern.is_some()
+            && self.mini_line.is_some()
             && self
                 .tokens
                 .as_ref()
                 .is_some_and(|tokens| tokens.field.text().trim().is_empty())
         {
-            let last = services.live.last_pattern.clone();
+            let last = services.live.last_mini_line.clone();
             if last.is_empty() {
-                services.status = "No pattern yet for !! to open".to_owned();
+                services.status = "No mini line yet for !! to open".to_owned();
                 return Outcome::Done;
             }
             self.commit_typing(&last, services);
@@ -2231,14 +2233,14 @@ impl ShapePanel {
                 services.status.clear();
                 self.write_tokens(services);
                 self.leave_tokens();
-                // A pattern's `Enter` writes it, as plain rows.
-                if self.pattern.is_some() {
+                // A mini line's `Enter` writes it, as plain rows.
+                if self.mini_line.is_some() {
                     return self.keep(false, services);
                 }
                 return Outcome::Done;
             }
-            // A pattern's `Esc` puts everything back.
-            Did::Out if self.pattern.is_some() => {
+            // A mini line's `Esc` puts everything back.
+            Did::Out if self.mini_line.is_some() => {
                 services.history.replace_current(Arc::clone(&self.base));
                 services.publish();
                 services.status.clear();

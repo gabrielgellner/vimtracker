@@ -233,7 +233,7 @@ impl App {
                 // While recording, a note goes in where the track is playing, and the cursor
                 // stays.
                 let played = self.played_key(c).map(|midi| self.flagged_note(midi));
-                // The last note typed, which `x` is in a pattern entered with `!`.
+                // The last note typed, which `x` is in a mini line entered with `!`.
                 if let Some(midi) = played {
                     self.services.live.insert_note = Some(midi);
                 }

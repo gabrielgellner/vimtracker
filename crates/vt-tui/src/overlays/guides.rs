@@ -241,8 +241,8 @@ const NOTE_ENTRY: Guide = Guide {
 const EDITING: Guide = Guide {
     source: include_str!("../../guides/editing.md"),
 };
-const PATTERNS: Guide = Guide {
-    source: include_str!("../../guides/patterns.md"),
+const MINI_NOTATION: Guide = Guide {
+    source: include_str!("../../guides/mini-notation.md"),
 };
 const FX: Guide = Guide {
     source: include_str!("../../guides/fx.md"),
@@ -287,7 +287,7 @@ pub(crate) const GUIDES: [Guide; 17] = [
     NAVIGATION,
     NOTE_ENTRY,
     EDITING,
-    PATTERNS,
+    MINI_NOTATION,
     FX,
     CHAINS,
     SOUNDS,
