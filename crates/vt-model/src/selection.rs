@@ -120,11 +120,43 @@ impl StepRange {
     }
 }
 
-/// Which column groups an edit covers.
+/// Which columns of a step an edit covers, as a run of cells in `h l` order. A cell is finer than
+/// a column group: the velocity and the nudge are one each, a gate's length is one beside its
+/// gate, and a value's fine digits are one beside its command and coarse digits. A gate's cell
+/// takes its length with it, and a command's its fine digits, as neither is left without them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scope {
-    pub first: usize,
-    pub last: usize,
+    first: usize,
+    last: usize,
+}
+
+const NOTE_CELL: usize = 0;
+const VELOCITY_CELL: usize = 1;
+const NUDGE_CELL: usize = 2;
+const GATE_CELL: usize = 3;
+const LENGTH_CELL: usize = 4;
+/// The first FX slot's command and coarse digits. Its fine digits are the next cell, and each
+/// slot after it takes two more.
+const FX_CELL: usize = 5;
+
+/// The cell of an FX slot's command and coarse digits.
+fn slot_cell(slot: usize) -> usize {
+    FX_CELL + slot * 2
+}
+
+/// The cell of an FX slot's fine digits.
+fn fine_cell(slot: usize) -> usize {
+    slot_cell(slot) + 1
+}
+
+/// The column group a cell is in.
+fn group_of(cell: usize) -> usize {
+    match cell {
+        NOTE_CELL => 0,
+        VELOCITY_CELL | NUDGE_CELL => VELOCITY_GROUP,
+        GATE_CELL | LENGTH_CELL => GATE_GROUP,
+        cell => FX_GROUP + (cell - FX_CELL) / 2,
+    }
 }
 
 impl Scope {
@@ -134,11 +166,40 @@ impl Scope {
         last: usize::MAX,
     };
 
-    /// One column group.
+    /// One column group, with all its parts.
     pub fn column(group: usize) -> Self {
+        match group {
+            0 => Self::cells(NOTE_CELL, NOTE_CELL),
+            VELOCITY_GROUP => Self::cells(VELOCITY_CELL, NUDGE_CELL),
+            GATE_GROUP => Self::cells(GATE_CELL, LENGTH_CELL),
+            group => Self::cells(slot_cell(group - FX_GROUP), fine_cell(group - FX_GROUP)),
+        }
+    }
+
+    /// What the cursor on a field covers: a velocity, a nudge, a gate's length or a value's fine
+    /// digits alone, and from a gate or an FX command or value, the whole cell.
+    pub fn of(field: Field) -> Self {
+        match field {
+            Field::Note => Self::cells(NOTE_CELL, NOTE_CELL),
+            Field::Velocity => Self::cells(VELOCITY_CELL, VELOCITY_CELL),
+            Field::Nudge => Self::cells(NUDGE_CELL, NUDGE_CELL),
+            Field::Gate => Self::column(GATE_GROUP),
+            Field::GateLength => Self::cells(LENGTH_CELL, LENGTH_CELL),
+            Field::FxCommand(slot) | Field::FxValue(slot) => Self::column(FX_GROUP + slot),
+            Field::FxFine(slot) => Self::cells(fine_cell(slot), fine_cell(slot)),
+        }
+    }
+
+    fn cells(first: usize, last: usize) -> Self {
+        Self { first, last }
+    }
+
+    /// Everything from the start of one to the end of the other, whichever comes first.
+    #[must_use]
+    pub fn joined(self, other: Self) -> Self {
         Self {
-            first: group,
-            last: group,
+            first: self.first.min(other.first),
+            last: self.last.max(other.last),
         }
     }
 
@@ -147,8 +208,90 @@ impl Scope {
         self == Self::WHOLE
     }
 
-    fn covers(self, group: usize) -> bool {
-        (self.first..=self.last).contains(&group)
+    /// The column group it's in, if it's all in one.
+    pub fn group(self) -> Option<usize> {
+        let group = group_of(self.first);
+        (!self.is_whole() && group_of(self.last) == group).then_some(group)
+    }
+
+    /// Whether it starts at the note, so a move of its first column is a note's.
+    pub fn starts_at_note(self) -> bool {
+        self.first == NOTE_CELL
+    }
+
+    /// The field its first cell is.
+    pub fn first_field(self) -> Field {
+        field_of(self.first)
+    }
+
+    /// The field its last cell is on a step with this many FX slots, or the step's last if it
+    /// reaches past it.
+    pub fn last_field(self, slots: usize) -> Field {
+        let end = match slots {
+            0 => LENGTH_CELL,
+            slots => fine_cell(slots - 1),
+        };
+        field_of(self.last.min(end))
+    }
+
+    /// What `>` and `<` do to it where it's one part of a column group alone, which moves as
+    /// `=` and `-` move it there.
+    pub fn own_shift(self) -> Option<Shift> {
+        if self.first != self.last {
+            return None;
+        }
+        match self.first {
+            NUDGE_CELL => Some(Shift::Nudge),
+            LENGTH_CELL => Some(Shift::Length),
+            cell if cell > FX_CELL && !(cell - FX_CELL).is_multiple_of(2) => Some(Shift::Fine),
+            _ => None,
+        }
+    }
+
+    fn covers(self, cell: usize) -> bool {
+        (self.first..=self.last).contains(&cell)
+    }
+
+    /// Whether any part of an FX slot is covered.
+    fn covers_slot(self, slot: usize) -> bool {
+        self.covers(slot_cell(slot)) || self.covers(fine_cell(slot))
+    }
+}
+
+/// The field a cell is, a slot's command for its command and coarse digits.
+fn field_of(cell: usize) -> Field {
+    match cell {
+        NOTE_CELL => Field::Note,
+        VELOCITY_CELL => Field::Velocity,
+        NUDGE_CELL => Field::Nudge,
+        GATE_CELL => Field::Gate,
+        LENGTH_CELL => Field::GateLength,
+        cell if (cell - FX_CELL).is_multiple_of(2) => Field::FxCommand((cell - FX_CELL) / 2),
+        cell => Field::FxFine((cell - FX_CELL) / 2),
+    }
+}
+
+/// A row's gate with this length: its own gate kept, or one pulse of `SGL` to hold a length on
+/// a row with none, which is how it played. An empty cell stays empty without a length.
+fn with_length(gate: Option<Gate>, length: Option<u8>) -> Option<Gate> {
+    match gate {
+        Some(gate) => Some(Gate { length, ..gate }),
+        None if length.is_some() => Some(Gate {
+            length,
+            ..Gate::default()
+        }),
+        None => None,
+    }
+}
+
+/// A slot with these fine digits, if its command has a fine part, and as it was if not.
+fn with_fine(slot: FxSlot, fine: u8) -> FxSlot {
+    match slot.command.filter(|command| command.has_fine()) {
+        Some(command) => FxSlot {
+            value: (slot.value & 0xFF00 | u16::from(fine)).min(command.highest_value()),
+            ..slot
+        },
+        None => slot,
     }
 }
 
@@ -288,7 +431,7 @@ impl Target {
     pub fn resolve(
         self,
         step: usize,
-        group: usize,
+        column: Scope,
         count: Option<usize>,
         extent: Extent,
     ) -> (StepRange, Scope) {
@@ -297,7 +440,7 @@ impl Target {
             last: extent.last_played(),
         };
         match self {
-            Self::Column => (whole, Scope::column(group)),
+            Self::Column => (whole, column),
             Self::Phrase => (whole, Scope::WHOLE),
             Self::Beat => {
                 let beat = BEAT_STEPS as isize;
@@ -313,21 +456,28 @@ impl Target {
     }
 }
 
-/// Clear the covered fields of a step. Clearing either part of an FX slot clears the slot.
+/// Clear the covered fields of a step. Clearing a slot's command or coarse digits clears the
+/// slot, and clearing a gate takes its length too; a length or fine digits alone go back to none.
 pub(crate) fn clear_step(step: &mut Step, scope: Scope) {
-    if scope.covers(0) {
+    if scope.covers(NOTE_CELL) {
         step.note = Note::Empty;
     }
-    if scope.covers(VELOCITY_GROUP) {
+    if scope.covers(VELOCITY_CELL) {
         step.velocity = None;
+    }
+    if scope.covers(NUDGE_CELL) {
         step.nudge = 0;
     }
-    if scope.covers(GATE_GROUP) {
+    if scope.covers(GATE_CELL) {
         step.gate = None;
+    } else if scope.covers(LENGTH_CELL) {
+        step.gate = with_length(step.gate, None);
     }
     for (index, slot) in step.fx.iter_mut().enumerate() {
-        if scope.covers(FX_GROUP + index) {
+        if scope.covers(slot_cell(index)) {
             *slot = FxSlot::default();
+        } else if scope.covers(fine_cell(index)) {
+            *slot = with_fine(*slot, 0);
         }
     }
 }
@@ -336,14 +486,14 @@ pub(crate) fn clear_step(step: &mut Step, scope: Scope) {
 pub fn first_value(step: &Step, scope: Scope) -> Option<FxSlot> {
     let mut slots = step.fx.iter().enumerate();
     slots
-        .find(|(index, slot)| scope.covers(FX_GROUP + index) && slot.is_value())
+        .find(|(index, slot)| scope.covers_slot(*index) && slot.is_value())
         .map(|(_, slot)| *slot)
 }
 
 /// Set the mark on every value a scope covers on a step.
 pub(crate) fn mark_step(step: &mut Step, scope: Scope, mark: Mark) {
     for (index, slot) in step.fx.iter_mut().enumerate() {
-        if scope.covers(FX_GROUP + index) && slot.is_value() {
+        if scope.covers_slot(index) && slot.is_value() {
             slot.mark = mark;
             *slot = slot.with_valid_mark();
         }
@@ -458,14 +608,14 @@ pub fn shift_step(
             by
         };
         let has_note = matches!(step.note, Note::On(_));
-        if scope.covers(VELOCITY_GROUP) && (step.nudge != 0 || has_note) {
+        if scope.covers(NUDGE_CELL) && (step.nudge != 0 || has_note) {
             let most = i32::from(most);
             step.nudge = (i32::from(step.nudge) + by).clamp(-most, most) as i8;
         }
         return;
     }
     if matches!(kind, Shift::Length | Shift::LengthLarge) {
-        if !scope.covers(GATE_GROUP) {
+        if !scope.covers(LENGTH_CELL) {
             return;
         }
         let by = if kind == Shift::LengthLarge {
@@ -493,7 +643,7 @@ pub fn shift_step(
             by
         };
         for (index, slot) in step.fx.iter_mut().enumerate() {
-            if scope.covers(FX_GROUP + index)
+            if scope.covers(fine_cell(index))
                 && let Some(command) = slot.command.filter(|command| command.has_fine())
             {
                 let moved = i32::from(slot.value) + by;
@@ -503,7 +653,7 @@ pub fn shift_step(
         return;
     }
     let large = kind == Shift::Large;
-    if scope.covers(0)
+    if scope.covers(NOTE_CELL)
         && let Note::On(midi) = step.note
     {
         step.note = Note::On(match scale.filter(|_| !large && kind != Shift::Chromatic) {
@@ -518,7 +668,7 @@ pub fn shift_step(
         return;
     }
     let hex_by = if large { by * LARGE_HEX } else { by };
-    if scope.covers(1) {
+    if scope.covers(VELOCITY_CELL) {
         let current = i32::from(step.velocity.unwrap_or(MAX_VELOCITY));
         let moved = (current + hex_by).clamp(0, i32::from(MAX_VELOCITY));
         if step.velocity.is_some() || hex_by < 0 {
@@ -526,7 +676,7 @@ pub fn shift_step(
         }
     }
     // A gate's pulses move one at a time, as there are only 8. An empty cell is one pulse.
-    if scope.covers(GATE_GROUP) {
+    if scope.covers(GATE_CELL) {
         let gate = step.gate.unwrap_or_default();
         let pulses = (i32::from(gate.pulses) + by).clamp(0, i32::from(MAX_PULSES)) as u8;
         if step.gate.is_some() || pulses != gate.pulses {
@@ -534,7 +684,7 @@ pub fn shift_step(
         }
     }
     for (index, slot) in step.fx.iter_mut().enumerate() {
-        if scope.covers(FX_GROUP + index)
+        if scope.covers(slot_cell(index))
             && let Some(command) = slot.command
         {
             slot.value = shift_fx(command, *slot, by, kind);
@@ -555,12 +705,82 @@ pub struct Block {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ColumnMismatch;
 
-fn kind(group: usize) -> usize {
-    group.min(FX_GROUP)
+/// Write a copied step's covered cells on a step, with the cursor in a column group. What's
+/// empty in the copy overwrites too, unless merging, which leaves what is there alone.
+fn write_step(
+    target: &mut Step,
+    source: &Step,
+    scope: Scope,
+    at_group: usize,
+    merge: bool,
+) -> Result<(), ColumnMismatch> {
+    let from = group_of(scope.first);
+    // An FX column goes on any FX column, and any other only on its own.
+    let fx = from >= FX_GROUP && at_group >= FX_GROUP;
+    if !fx && from != at_group {
+        return Err(ColumnMismatch);
+    }
+    let slot_to = |slot: usize| {
+        if fx {
+            (slot + at_group).checked_sub(from)
+        } else {
+            Some(slot)
+        }
+    };
+    let end = match source.fx.len() {
+        0 => LENGTH_CELL,
+        slots => fine_cell(slots - 1),
+    };
+    for cell in scope.first..=scope.last.min(end) {
+        match cell {
+            NOTE_CELL => {
+                if !merge || source.note != Note::Empty {
+                    target.note = source.note;
+                }
+            }
+            VELOCITY_CELL => {
+                if !merge || source.velocity.is_some() {
+                    target.velocity = source.velocity;
+                }
+            }
+            NUDGE_CELL => {
+                if !merge || source.nudge != 0 {
+                    target.nudge = source.nudge;
+                }
+            }
+            GATE_CELL => {
+                if !merge || source.gate.is_some() {
+                    target.gate = source.gate;
+                }
+            }
+            // With its gate, the length came with it.
+            LENGTH_CELL if scope.covers(GATE_CELL) => {}
+            LENGTH_CELL => {
+                if !merge || source.length().is_some() {
+                    target.gate = with_length(target.gate, source.length());
+                }
+            }
+            cell => {
+                let slot = (cell - FX_CELL) / 2;
+                let value = source.fx[slot];
+                let to = slot_to(slot)
+                    .and_then(|to| target.fx.get_mut(to))
+                    .ok_or(ColumnMismatch)?;
+                if cell == slot_cell(slot) {
+                    if !merge || value.command.is_some() {
+                        *to = value;
+                    }
+                } else if !scope.covers(slot_cell(slot)) && (!merge || value.command.is_some()) {
+                    *to = with_fine(*to, value.fine());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
-/// Overwrite one step from a copied step, starting at a column group. Whole-step blocks replace
-/// the whole step.
+/// Overwrite one step from a copied step, with the cursor in a column group. Whole-step blocks
+/// replace the whole step.
 pub(crate) fn paste_step(
     target: &mut Step,
     source: &Step,
@@ -571,23 +791,7 @@ pub(crate) fn paste_step(
         *target = source.clone();
         return Ok(());
     }
-    for group in scope.first..=scope.last {
-        let to = column_to(target, group, scope, at_group)?;
-        match group {
-            0 => target.note = source.note,
-            VELOCITY_GROUP => {
-                target.velocity = source.velocity;
-                target.nudge = source.nudge;
-            }
-            GATE_GROUP => target.gate = source.gate,
-            slot => {
-                if let Some(value) = source.fx.get(slot - FX_GROUP) {
-                    target.fx[to - FX_GROUP] = *value;
-                }
-            }
-        }
-    }
-    Ok(())
+    write_step(target, source, scope, at_group, false)
 }
 
 /// Like [`paste_step`], but what is empty in the copy leaves what is on the step alone.
@@ -597,54 +801,16 @@ pub(crate) fn merge_step(
     scope: Scope,
     at_group: usize,
 ) -> Result<(), ColumnMismatch> {
-    let whole = scope.is_whole();
-    let last = if whole {
-        FX_GROUP + source.fx.len().min(target.fx.len())
-    } else {
-        scope.last
-    };
-    for group in scope.first..=last {
-        let to = if whole {
-            group
-        } else {
-            column_to(target, group, scope, at_group)?
+    if scope.is_whole() {
+        // As far as both have FX columns, each on its own.
+        let shared = source.fx.len().min(target.fx.len());
+        let all = match shared {
+            0 => Scope::cells(NOTE_CELL, LENGTH_CELL),
+            slots => Scope::cells(NOTE_CELL, fine_cell(slots - 1)),
         };
-        match group {
-            0 if source.note != Note::Empty => target.note = source.note,
-            VELOCITY_GROUP => {
-                if source.velocity.is_some() {
-                    target.velocity = source.velocity;
-                }
-                if source.nudge != 0 {
-                    target.nudge = source.nudge;
-                }
-            }
-            GATE_GROUP if source.gate.is_some() => target.gate = source.gate,
-            0 | GATE_GROUP => {}
-            slot => {
-                if let Some(value) = source.fx.get(slot - FX_GROUP)
-                    && value.command.is_some()
-                {
-                    target.fx[to - FX_GROUP] = *value;
-                }
-            }
-        }
+        return write_step(target, source, all, 0, true);
     }
-    Ok(())
-}
-
-/// The column a copied column lands on, if it is the same kind and exists on the step.
-fn column_to(
-    target: &Step,
-    group: usize,
-    scope: Scope,
-    at_group: usize,
-) -> Result<usize, ColumnMismatch> {
-    let to = at_group + (group - scope.first);
-    if kind(group) != kind(to) || (to >= FX_GROUP && to - FX_GROUP >= target.fx.len()) {
-        return Err(ColumnMismatch);
-    }
-    Ok(to)
+    write_step(target, source, scope, at_group, true)
 }
 
 #[cfg(test)]
@@ -674,12 +840,12 @@ mod tests {
 
     #[test]
     fn targets_resolve() {
-        let (range, scope) = Target::Beat.resolve(5, 1, None, Extent::whole(16));
+        let (range, scope) = Target::Beat.resolve(5, Scope::column(1), None, Extent::whole(16));
         assert_eq!((range.first, range.last), (4, 7));
         assert!(scope.is_whole());
-        let (range, _) = Target::Beat.resolve(5, 1, Some(3), Extent::whole(16));
+        let (range, _) = Target::Beat.resolve(5, Scope::column(1), Some(3), Extent::whole(16));
         assert_eq!((range.first, range.last), (4, 15));
-        let (range, scope) = Target::Column.resolve(5, 3, None, Extent::whole(16));
+        let (range, scope) = Target::Column.resolve(5, Scope::column(3), None, Extent::whole(16));
         assert_eq!((range.first, range.last), (0, 15));
         assert_eq!(scope, Scope::column(3));
     }
@@ -896,14 +1062,14 @@ mod tests {
 
     #[test]
     fn targets_cover_the_loop_and_beats_from_its_start() {
-        let (range, _) = Target::Phrase.resolve(0, 0, None, SLID);
+        let (range, _) = Target::Phrase.resolve(0, Scope::column(0), None, SLID);
         assert_eq!((range.first, range.last), (6, 21));
-        let (range, scope) = Target::Column.resolve(25, 1, None, SLID);
+        let (range, scope) = Target::Column.resolve(25, Scope::column(1), None, SLID);
         assert_eq!((range.first, range.last), (6, 21));
         assert_eq!(scope, Scope::column(1));
-        let (range, _) = Target::Beat.resolve(7, 0, None, SLID);
+        let (range, _) = Target::Beat.resolve(7, Scope::column(0), None, SLID);
         assert_eq!((range.first, range.last), (6, 9));
-        let (range, _) = Target::Beat.resolve(4, 0, None, SLID);
+        let (range, _) = Target::Beat.resolve(4, Scope::column(0), None, SLID);
         assert_eq!((range.first, range.last), (2, 5), "a beat above the loop");
     }
 

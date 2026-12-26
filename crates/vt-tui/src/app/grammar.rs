@@ -154,9 +154,11 @@ impl Unit {
         match kind {
             Shift::Nudge => (Self::Nudge, 1),
             Shift::NudgeLarge => (Self::Nudge, LARGE_NUDGE),
-            Shift::Large if scope.first == 0 => (Self::Semitone, 12),
-            Shift::Increment | Shift::Operator if scope.first == 0 && scale_on => (Self::Degree, 1),
-            Shift::Chromatic | Shift::Increment | Shift::Operator if scope.first == 0 => {
+            Shift::Large if scope.starts_at_note() => (Self::Semitone, 12),
+            Shift::Increment | Shift::Operator if scope.starts_at_note() && scale_on => {
+                (Self::Degree, 1)
+            }
+            Shift::Chromatic | Shift::Increment | Shift::Operator if scope.starts_at_note() => {
                 (Self::Semitone, 1)
             }
             Shift::Large | Shift::FineLarge | Shift::LengthLarge => (Self::LargeStep, 1),
@@ -543,7 +545,8 @@ impl App {
             match op {
                 Op::ShiftUp | Op::ShiftDown => {
                     let by = if op == Op::ShiftUp { 1 } else { -1 };
-                    let moved = self.moved(Shift::Operator, by, selection.scope);
+                    let kind = selection.scope.own_shift().unwrap_or(Shift::Operator);
+                    let moved = self.moved(kind, by, selection.scope);
                     self.adjusted(&before, moved);
                 }
                 Op::Clear | Op::Copy => self.leave_visual(selection),
@@ -576,7 +579,7 @@ impl App {
     fn target_range(&self, target: Target, count: Option<usize>) -> (StepRange, Scope) {
         target.resolve(
             self.services.cursor.step,
-            self.services.cursor.field.group(),
+            Scope::of(self.services.cursor.field),
             count,
             self.services.extent(),
         )
@@ -586,22 +589,16 @@ impl App {
     fn resolve_cover(&self, cover: Cover) -> (StepRange, Scope) {
         let step = self.services.cursor.step;
         let extent = self.services.extent();
-        let column = Scope::column(self.services.cursor.field.group());
+        let column = Scope::of(self.services.cursor.field);
         match cover {
             Cover::Cursor => (StepRange::between(step, step), column),
             Cover::Motion(Motion::RowStart, _) => (
                 StepRange::between(step, step),
-                Scope {
-                    first: 0,
-                    last: self.services.cursor.field.group(),
-                },
+                Scope::of(Field::Note).joined(column),
             ),
             Cover::Motion(Motion::RowEnd, _) => (
                 StepRange::between(step, step),
-                Scope {
-                    first: self.services.cursor.field.group(),
-                    last: 2 + self.slots(),
-                },
+                column.joined(Scope::column(2 + self.slots())),
             ),
             Cover::Motion(motion, count) => (
                 StepRange::between(
@@ -635,6 +632,12 @@ impl App {
         self.grammar.operator_count = None;
         let (range, scope) = self.resolve_cover(cover);
         self.apply_operator(op, range, scope, self.span_of(cover));
+        // `d0` and `y0` leave the cursor at the row's start, as Vim's do, where `p` puts what
+        // they took back on its own columns.
+        if matches!(cover, Cover::Motion(Motion::RowStart, _)) && matches!(op, Op::Clear | Op::Copy)
+        {
+            self.services.cursor.field = Field::Note;
+        }
         self.grammar.register = None;
         if op != Op::Copy {
             self.grammar.last_change = Some(Change::Operator { op, cover });
@@ -690,13 +693,15 @@ impl App {
             Op::ShiftUp | Op::ShiftDown => {
                 let by = if op == Op::ShiftUp { 1 } else { -1 };
                 let scale = Some(self.services.scale_here()).filter(|scale| scale.on);
+                // A nudge, a length or fine digits alone move as `=` and `-` move them.
+                let kind = scope.own_shift().unwrap_or(Shift::Operator);
                 self.edit_across(range, tracks, |track, phrase, range| Action::Shift {
                     track,
                     phrase,
                     range,
                     scope,
                     by,
-                    kind: Shift::Operator,
+                    kind,
                     scale,
                 });
             }
@@ -897,6 +902,19 @@ impl App {
         self.modes.mode = Mode::Replace;
     }
 
+    /// Clear what the cursor's field covers on its row.
+    fn clear_here(&mut self) {
+        let (range, scope) = self.resolve_cover(Cover::Cursor);
+        if let Some(phrase) = self.services.phrase_id() {
+            self.services.apply(&Action::Clear {
+                track: self.services.cursor.track,
+                phrase,
+                range,
+                scope,
+            });
+        }
+    }
+
     /// Clear the field under the cursor and start Insert there, as Vim's `s` does. An FX value
     /// keeps its command for the value about to be typed, and the slot does nothing until then.
     /// As with any Insert, `.` doesn't repeat what is typed.
@@ -906,14 +924,14 @@ impl App {
             Field::FxValue(slot) => self.services.current_slot(slot).and_then(|s| s.command),
             // The fine part goes back to 00 and is typed again.
             Field::FxFine(_) => {
-                self.do_change(&Change::ClearField);
+                self.clear_here();
                 self.modes.entry = Entry::default();
                 self.modes.mode = Mode::Insert;
                 return;
             }
             _ => None,
         };
-        self.do_change(&Change::ClearField);
+        self.clear_here();
         self.modes.entry = Entry {
             command,
             ..Entry::default()
@@ -1019,44 +1037,14 @@ impl App {
                 kit,
                 command,
             } => self.repeat_pattern(text, (*step, *live, *kit), *command),
-            // `x` on a value's fine digits sets them back to 00, and keeps the value.
-            Change::ClearField
-                if !self.modes.mode.is_visual()
-                    && matches!(self.services.cursor.field, Field::FxFine(_)) =>
-            {
-                if let Field::FxFine(slot) = self.services.cursor.field {
-                    self.set_fine(slot, 0);
-                }
-            }
-            // `x` on a gate's length takes the row's own away, and keeps the gate.
-            Change::ClearField
-                if !self.modes.mode.is_visual()
-                    && self.services.cursor.field == Field::GateLength =>
-            {
-                self.set_length(None);
-            }
-            // `x` on a velocity or a nudge clears just that one, as they share a column group.
-            Change::ClearField
-                if !self.modes.mode.is_visual() && self.services.cursor.field == Field::Nudge =>
-            {
-                self.set_nudge(0);
-            }
-            Change::ClearField
-                if !self.modes.mode.is_visual()
-                    && self.services.cursor.field == Field::Velocity =>
-            {
-                self.set_field(FieldValue::Velocity(None));
-            }
+            // `x` remembers what it clears, as `d` does, so `p` puts it back. On a nudge, a
+            // gate's length or a value's fine digits it clears that alone.
             Change::ClearField => {
                 let (range, scope) = self.resolve_cover(Cover::Cursor);
-                if let Some(phrase) = self.services.phrase_id() {
-                    self.services.apply(&Action::Clear {
-                        track: self.services.cursor.track,
-                        phrase,
-                        range,
-                        scope,
-                    });
-                }
+                let track = self.services.cursor.track;
+                self.copy_block(range, scope, TrackSpan::between(track, track), false);
+                self.grammar.register = None;
+                self.clear_here();
             }
             Change::Shape {
                 column,
@@ -1309,7 +1297,7 @@ impl App {
         let scope = if mode == Mode::VisualStep {
             Scope::WHOLE
         } else {
-            Scope::column(self.services.cursor.field.group())
+            Scope::of(self.services.cursor.field)
         };
         self.phrase_view.anchor = Some((self.services.cursor.step, scope));
         self.phrase_view.anchor_track = Some(self.services.cursor.track);

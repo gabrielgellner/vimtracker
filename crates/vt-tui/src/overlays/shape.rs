@@ -653,7 +653,7 @@ impl Services {
         if selection.range.len() < 2 {
             return Err(Refusal::Reason("Select at least 2 rows to shape"));
         }
-        if selection.scope.first != selection.scope.last {
+        if selection.scope.group().is_none() {
             return Err(Refusal::Reason(
                 "Shape works on one column at a time. Select with v",
             ));

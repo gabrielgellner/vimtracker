@@ -3056,12 +3056,51 @@ fn equals_and_minus_move_a_gates_length_and_an_empty_one_starts_from_the_tracks_
 }
 
 #[test]
-fn a_gates_length_is_filled_on_notes_and_copied_with_its_cell() {
+fn a_gates_length_is_filled_on_notes_and_copied_alone_or_with_its_gate() {
     let short = "C-3 40 SGL2 40 cut:20 --- ---";
     let filled = "C-3 40 SGL1 60 cut:20 --- ---";
     check(&[A, E, A], "llllvjjr60", &[filled, E, filled]);
-    check(&[short, A], "llllvyjp", &[short, short]);
+    // From the length it's the length alone, which keeps the row's own gate, and a row with
+    // none gets one pulse of `SGL` to hold it.
+    let held = "C-3 40 HLD3 cut:20 --- ---";
+    check(
+        &[short, held, A],
+        "llllvyjpjp",
+        &[
+            short,
+            "C-3 40 HLD3 40 cut:20 --- ---",
+            "C-3 40 SGL1 40 cut:20 --- ---",
+        ],
+    );
+    // An empty length copied takes a row's own away, and `gm` leaves it.
+    check(
+        &[held, short],
+        "llllvyjp",
+        &[held, "C-3 40 SGL2 cut:20 --- ---"],
+    );
+    check(&[held, short], "llllvyjgm", &[held, short]);
+    // It goes on the length wherever in the gate's cell the cursor is.
+    check(
+        &[short, held],
+        "llllvyjhp",
+        &[short, "C-3 40 HLD3 40 cut:20 --- ---"],
+    );
+    // Cleared alone too, by `d` as by `x`, and `>` moves it as `=` does.
+    check(
+        &[short, short],
+        "llllvjd",
+        &["C-3 40 SGL2 cut:20 --- ---"; 2],
+    );
+    check(
+        &[short, short],
+        "lllldj",
+        &["C-3 40 SGL2 cut:20 --- ---"; 2],
+    );
+    check(&[short], "llllv>", &["C-3 40 SGL2 41 cut:20 --- ---"]);
+    // From the gate it's the whole cell, and so is a selection that reaches both parts.
     check(&[short, A], "lllvyjp", &[short, short]);
+    check(&[short, held], "llllvhyjp", &[short, short]);
+    check(&[short, short], "lllvjd", &[A, A]);
     // `K` on the gate chooses the gate, which keeps the length.
     let (mut app, _rt) = app_with(&[short]);
     keys(&mut app, "lllK");
@@ -3274,14 +3313,30 @@ fn a_nudge_goes_as_far_as_its_tracks_step_and_takes_two_digits_where_that_needs_
 }
 
 #[test]
-fn a_nudge_is_filled_on_notes_and_copied_and_cleared_with_the_velocity() {
+fn a_nudge_and_a_velocity_are_filled_copied_and_cleared_each_alone() {
     let filled = "C-3 40 -3 cut:20 --- ---";
     check(&[A, E, A], "llvjjr-3", &[filled, E, filled]);
-    // It's in the velocity's column group, so it goes with it.
+    // They share a column group, and each is its own column of it.
     let nudged = "C-3 50 +6 cut:20 --- ---";
-    check(&[nudged, A], "lvyjp", &[nudged, nudged]);
-    check(&[nudged, A], "llvyjp", &[nudged, nudged]);
-    check(&[nudged, A], "lvjd", &["C-3 -- cut:20 --- ---"; 2]);
+    check(&[nudged, A], "lvyjp", &[nudged, "C-3 50 cut:20 --- ---"]);
+    check(
+        &[nudged, A],
+        "llvyjp",
+        &[nudged, "C-3 40 +6 cut:20 --- ---"],
+    );
+    check(&[nudged, nudged], "lvjd", &["C-3 -- +6 cut:20 --- ---"; 2]);
+    check(&[nudged, nudged], "llvjd", &["C-3 50 cut:20 --- ---"; 2]);
+    check(&[nudged, nudged], "lldj", &["C-3 50 cut:20 --- ---"; 2]);
+    // A copied nudge goes on the nudge with the cursor on the velocity, as it's the only place
+    // for it.
+    check(
+        &[nudged, A],
+        "llvyjhp",
+        &[nudged, "C-3 40 +6 cut:20 --- ---"],
+    );
+    // A selection across both takes both.
+    check(&[nudged, A], "lvlyjp", &[nudged, nudged]);
+    check(&[nudged, nudged], "llvhjd", &["C-3 -- cut:20 --- ---"; 2]);
     // `=` on a selection moves only the nudges.
     check(
         &[nudged, A, E],
@@ -3666,4 +3721,67 @@ fn a_live_column_is_drawn_in_the_shape_panels_colour_and_named_over_the_grid() {
         .unwrap();
     assert_eq!(buffer[(at + 4, row)].fg, vt_tui::widgets::theme::TEAL);
     assert_ne!(buffer[(at, row)].fg, vt_tui::widgets::theme::TEAL);
+}
+
+#[test]
+fn x_remembers_what_it_clears_so_p_puts_it_back() {
+    const S: &str = "C-3 40 +3 HLD3 80 cut:20 vol:30 ---";
+    // On every field: the note, velocity, nudge, gate, length, and an FX command and value.
+    for column in 0..7 {
+        let to = "l".repeat(column);
+        check(&[S], &format!("{to}xp"), &[S]);
+    }
+    // After a row was copied, `p` gives back what `x` took and not the row.
+    check(&[S, B], "jyyklllxp", &[S, B]);
+    // It goes on another row as a copy of that field would.
+    check(
+        &[S, B],
+        "lllxjp",
+        &[
+            "C-3 40 +3 cut:20 vol:30 ---",
+            "D-3 50 HLD3 80 vol:30 --- ---",
+        ],
+    );
+    // A cut never reaches register `0`, which keeps the last copy, and a named one takes it.
+    check(
+        &[S, B],
+        "jlvykx\"0p",
+        &["C-3 50 +3 HLD3 80 cut:20 vol:30 ---", B],
+    );
+    check(&[S, B], "lll\"axjyyk\"ap", &[S, B]);
+    // `s` clears to type over, and remembers nothing.
+    let (mut app, _rt) = app_with(&[S]);
+    keys(&mut app, "s<Esc>p");
+    assert!(app.services.status.contains("Nothing in register"));
+}
+
+#[test]
+fn a_values_fine_digits_are_copied_and_cleared_alone() {
+    let fine = "C-3 40 cut:2040 --- ---";
+    let other = "C-3 40 cut:60 --- ---";
+    check(
+        &[fine, other],
+        "lllllllvyjp",
+        &[fine, "C-3 40 cut:6040 --- ---"],
+    );
+    check(&[fine, fine], "lllllllvjd", &["C-3 40 cut:20 --- ---"; 2]);
+    check(&[fine], "lllllllxp", &[fine]);
+    // From the command or the value it's the whole slot.
+    check(&[fine, other], "llllllvyjp", &[fine, fine]);
+}
+
+#[test]
+fn d0_and_y0_leave_the_cursor_at_the_rows_start_where_p_puts_them_back() {
+    const S: &str = "C-3 40 +3 HLD3 80 cut:20 vol:30 ---";
+    check(&[S], "llld0", &["--- -- cut:20 vol:30 ---"]);
+    check(&[S], "llld0p", &[S]);
+    check(&[S, B], "llly0jp", &[S, "C-3 40 +3 HLD3 80 vol:30 --- ---"]);
+    // From the velocity it stops there, leaving the nudge, and from the nudge it takes both.
+    check(&[S], "ld0", &["--- -- +3 HLD3 80 cut:20 vol:30 ---"]);
+    check(&[S], "lld0", &["--- -- HLD3 80 cut:20 vol:30 ---"]);
+    // `d$` from the nudge leaves the velocity.
+    check(&[S], "lld$", &["C-3 40 --- --- ---"]);
+    let (mut app, _rt) = app_with(&[S]);
+    keys(&mut app, "llld0");
+    assert_eq!(app.services.cursor.field, Field::Note);
 }

@@ -26,6 +26,25 @@ Follow one with a motion or a target, or double it for this whole step:
 | `d$` | Clear this step from this column to the end of the row |
 | `d0` | Clear this step from the start of the row to this column |
 
+`x` clears the field under the cursor. Whatever `d` or `x` clears is kept, as a
+copy is, and `p` puts it back from the cursor's row down, on the columns it came
+from; `gm` does the same and leaves alone what the copy has empty. After `d0` or
+`y0` the cursor is at the row's start, so `p` there puts the row back as it was.
+A copy goes only on its own kind of column, and an FX column on any FX column.
+
+## What a column is
+
+A velocity and its nudge are a column each, though they sit together, and so are
+a gate's length and a value's fine digits. With the cursor on one of them, `x`,
+`d`, `y`, a selection and `ic` cover that one alone: `dj` on the nudge leaves the
+velocities, and a length copied goes on another row's length and keeps that
+row's gate. It goes there with the cursor anywhere in the gate's cell, as it's
+the only place for it.
+
+On a gate they cover the whole cell, its length too, and on an FX command or its
+value the whole slot. A selection that reaches both parts, with `h` or `l`,
+covers both.
+
 ## Selecting
 
 | Keys | Does |

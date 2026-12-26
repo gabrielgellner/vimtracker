@@ -239,17 +239,13 @@ impl PhraseView {
     pub fn selection(&self, mode: Mode, cursor: Cursor) -> Selection {
         let (start, start_scope) = self
             .anchor
-            .unwrap_or((cursor.step, Scope::column(cursor.field.group())));
+            .unwrap_or((cursor.step, Scope::of(cursor.field)));
         let scope = match (mode, self.scope) {
             (_, Some(fixed)) => fixed,
             (Mode::VisualStep, _) => Scope::WHOLE,
-            _ => {
-                let here = cursor.field.group();
-                Scope {
-                    first: start_scope.first.min(here),
-                    last: start_scope.last.max(here),
-                }
-            }
+            // From the field it started on to the cursor's, so a nudge, a length or a value's
+            // fine digits is selected alone until the cursor leaves it.
+            _ => start_scope.joined(Scope::of(cursor.field)),
         };
         let anchor_track = self.anchor_track.unwrap_or(cursor.track);
         Selection {
@@ -785,9 +781,7 @@ impl crate::app::App {
         }
         let selection = self.current_selection();
         let cursor = self.services.cursor;
-        if selection.scope.first != selection.scope.last
-            || selection.scope.first != cursor.field.group()
-        {
+        if selection.scope.group() != Some(cursor.field.group()) {
             return None;
         }
         let song = self.services.song();
