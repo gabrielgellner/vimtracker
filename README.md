@@ -165,7 +165,9 @@ With [just](https://github.com/casey/just) installed, `just` lists the recipes:
 | Recipe | What it does |
 |---|---|
 | `just run [project]` | Build and run the release build |
-| `just test` | Every test |
+| `just dev [project]` | The same, built sooner after an edit, its engine about 15% slower |
+| `just test` | Every test; `just test tui`, `changed` or `quick` for fewer |
+| `just clean-stale` | Remove old builds from `target` |
 | `just install` | Install the working tree's `vimtracker` into `~/.cargo/bin` |
 | `just screenshots` | Remake the manual's screenshots, as SVGs in `docs/manual/src/images` |
 | `just symbols-font` | After adding a Nerd Font symbol to `glyphs.rs`, cut the manual's font down to the symbols again, and write their outlines for the screenshots |

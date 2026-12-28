@@ -22,7 +22,12 @@ On Linux, the audio output needs the ALSA headers (`libasound2-dev` on Debian an
 
 ```sh
 just run my-song      # a release build: a debug build uses far more CPU, even when idle
+just dev my-song      # the same, ready a few times sooner after an edit, its engine about 15% slower
 just test             # every test
+just test tui         # one crate's tests, and those of the crates built on it
+just test changed     # the tests of the crates changed since main
+just test quick       # every test but the slowest; with a crate or changed too
+just clean-stale      # remove builds from target that nothing has written to for a week
 just screenshots      # remake the manual's screenshots
 just symbols-font     # after adding a Nerd Font symbol, cut the manual's font down to them again
 just docs-serve       # the manual in a browser, rebuilt as it changes
@@ -65,8 +70,11 @@ Before a pull request merges, `just ci` runs on the author's machine:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked    # or cargo test --workspace --locked, without nextest
-cargo test --workspace --locked --doc     # nextest doesn't run doctests
 ```
+
+`just test` with a crate, `changed` or `quick` is for the time between: none of them stands in
+for `just ci` before a merge. No crate has a doctest, and none are run, so an example in a doc
+comment isn't checked: write it as a test.
 
 `--locked` fails if `Cargo.lock` is out of date with the manifests. The `ci` workflow runs the
 same checks on GitHub, by hand only.

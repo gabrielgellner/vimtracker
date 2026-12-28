@@ -7,3 +7,45 @@ slow-timeout = { period = "20s" }
 final-status-level = "slow"
 # Every failure, rather than the first.
 fail-fast = false
+
+# `just test quick`: every test but the ones that took 10 s or more when the whole run was last
+# measured (2026-12-28, #1230), 31 tests that were 41% of the run's time. `just ci` runs them all.
+# A test that grows past 10 s goes on the list, and one made quick comes off: the run's slowest
+# are listed with `cargo nextest run --workspace --status-level slow`.
+[profile.quick]
+slow-timeout = { period = "10s" }
+default-filter = """
+not (
+  test(=smoothing::every_slot_effect_glides)
+  | test(=dsp::effects::slot::tests::a_slot_rings_while_its_effect_in_the_pool_holds_anything_it_would_play)
+  | test(=tutorial_songs::every_tutorial_song_renders_as_it_did_before_the_engine_ran_generators)
+  | test(=controls::view::tests::each_way_a_step_sets_what_the_keys_set)
+  | test(=formants::tests::a_shift_keeping_the_formants_matches_the_vowel_sung_at_the_new_pitch)
+  | test(=tests::a_shift_keeps_the_length_and_level_and_moves_the_pitch_by_what_it_asks)
+  | test(=resting::resting_tracks_change_nothing_heard)
+  | test(=resting::resting_tracks_change_nothing_heard_in_a_mix_that_settles)
+  | test(=phrase_order::every_order_offset_moves_through_the_list_and_stops_at_its_ends)
+  | test(=formants::tests::keeping_the_formants_gives_the_same_bits_twice_and_leaves_silence_silent)
+  | test(=tests::a_shift_keeping_the_formants_moves_the_pitch_to_within_a_cent)
+  | test(=dsp::effects::slot::tests::an_effect_in_the_pool_settled_on_a_quiet_row_steps_into_nothing_it_held)
+  | test(=smoothing::every_machine_glides)
+  | test(=link::tests::macros_moved_by_turns_locks_and_lfos_never_allocate_in_the_callback)
+  | test(=note_clicks::random_16ths_carried_without_reset_change_as_cleanly_as_a_tie)
+  | test(=synth::every_synth_sounds_with_no_sample_and_goes_through_its_settings)
+  | test(=smoothing::the_track_mix_filter_and_modulation_glide)
+  | test(=note_clicks::random_16ths_carried_with_reset_dip_to_silence_without_a_click)
+  | test(=link::tests::slides_never_allocate_in_the_callback)
+  | test(=accumulators::renders_with_accumulators_repeat)
+  | test(=dsp::effects::slot::tests::every_pooled_effect_settles_on_what_moved_while_it_was_quiet)
+  | test(=overlays::guides::tests::paragraphs_wrap_to_the_window_and_lose_no_words)
+  | test(=synth::every_other_voice_is_as_loud_as_its_velocity)
+  | test(=dsp::filters::comb::tests::it_rings_on_the_notes_harmonics_at_every_rate_and_tone)
+  | test(=link::tests::swing_moving_every_block_never_allocates_in_the_callback)
+  | test(=link::tests::the_dice_loop_moving_every_block_never_allocates_in_the_callback)
+  | test(=live_stretch::independent_transposes_from_an_octave_down_to_an_octave_up_keep_the_length)
+  | test(=goldens::golden_every_effect_stays_the_same)
+  | test(=sample_page::a_scroll_places_only_the_marks_in_view)
+  | test(=generators::a_held_setting_plays_what_writing_it_would_on_every_column)
+  | test(=sample_page::each_mark_is_placed_with_its_tip_on_its_lines_pixel_at_every_zoom)
+)
+"""
