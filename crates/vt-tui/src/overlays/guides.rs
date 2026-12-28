@@ -802,7 +802,8 @@ mod tests {
                 .flat_map(|line| words(line.trim_start_matches('#')))
                 .collect();
             for width in [ROOM, 96] {
-                let shown: Vec<String> = guide
+                // A set: looking each word up in a list was a guide's words squared (#1233).
+                let shown: std::collections::HashSet<String> = guide
                     .lines(width)
                     .iter()
                     .flat_map(|line| words(&text(line)))

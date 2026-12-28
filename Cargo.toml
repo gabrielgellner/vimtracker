@@ -84,6 +84,12 @@ opt-level = 2
 [profile.dev.package.realfft]
 opt-level = 2
 
+# The windowed sinc resample under a pitch shift and a sample's load. Unoptimised it was most of
+# `vt-stretch`'s tests' time (#1234). Optimising every dependency was measured too, and gave
+# nothing more.
+[profile.dev.package.rubato]
+opt-level = 2
+
 # Signalsmith Stretch's wrapper, whose C++ its build script compiles at 2 whatever the profile.
 [profile.dev.package.vt-stretch]
 opt-level = 2
