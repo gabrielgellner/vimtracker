@@ -85,6 +85,25 @@ const SLOT_SIZE: usize = {
     let last = EffectKind::COUNT - 1;
     EFFECT_STARTS[last] + EFFECTS[last].params.len()
 };
+/// Whose each of a slot's settings is, as a place in `EffectKind::ALL`, so `owner` finds it at
+/// once rather than going through the effects, as [`VOICE_OF`] does for the voices. An engine
+/// asks for every setting's owner as it's made and as it's reset, which was half of a short
+/// render's time (#1235).
+const EFFECT_OF: [u8; SLOT_SIZE] = {
+    let mut owners = [0; SLOT_SIZE];
+    let mut at = 0;
+    while at < EffectKind::COUNT {
+        let effect = EffectKind::ALL[at];
+        let mut place = effect_start(effect);
+        let end = place + effect.params().len();
+        while place < end {
+            owners[place] = at as u8;
+            place += 1;
+        }
+        at += 1;
+    }
+    owners
+};
 const MODS_START: usize = SLOTS_START + INSERTS * SLOT_SIZE;
 const BYPASS_START: usize = MODS_START + MOD_SLOTS * MOD.len();
 const SAMPLER_START: usize = BYPASS_START + INSERTS * SLOT_OWN.len();
@@ -483,12 +502,8 @@ impl SettingId {
         if at < MODS_START {
             let within = at - SLOTS_START;
             let (slot, within) = (within / SLOT_SIZE, within % SLOT_SIZE);
-            for effect in EffectKind::ALL {
-                let start = effect_start(effect);
-                if within < start + effect.params().len() {
-                    return (Owner::Slot { slot, effect }, within - start);
-                }
-            }
+            let effect = EffectKind::ALL[EFFECT_OF[within] as usize];
+            return (Owner::Slot { slot, effect }, within - effect_start(effect));
         }
         let within = at - MODS_START;
         (Owner::Mod(within / MOD.len()), within % MOD.len())
