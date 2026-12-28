@@ -1716,23 +1716,26 @@ mod tests {
                             let expected = set(control, track, here, &before, to, None)
                                 .and_then(|action| edit(&before, &action).ok())
                                 .unwrap_or_else(|| Arc::clone(&before));
-                            let (got, wanted) = (
-                                format!("{:?}", app.services.song().tracks[track]),
-                                format!("{:?}", expected.tracks[track]),
-                            );
-                            let from = got
-                                .chars()
-                                .zip(wanted.chars())
-                                .position(|(a, b)| a != b)
-                                .unwrap_or(0)
-                                .saturating_sub(40);
-                            assert!(
-                                got == wanted,
-                                "{key} on {control:?} at {}: {} against {}",
-                                shown.value,
-                                &got[from..(from + 120).min(got.len())],
-                                &wanted[from..(from + 120).min(wanted.len())]
-                            );
+                            // Written out only when they differ: a track's `Debug` is long, and
+                            // writing two for each key was nearly all of this test's time (#1233).
+                            if app.services.song().tracks[track] != expected.tracks[track] {
+                                let (got, wanted) = (
+                                    format!("{:?}", app.services.song().tracks[track]),
+                                    format!("{:?}", expected.tracks[track]),
+                                );
+                                let from = got
+                                    .chars()
+                                    .zip(wanted.chars())
+                                    .position(|(a, b)| a != b)
+                                    .unwrap_or(0)
+                                    .saturating_sub(40);
+                                panic!(
+                                    "{key} on {control:?} at {}: {} against {}",
+                                    shown.value,
+                                    &got[from..(from + 120).min(got.len())],
+                                    &wanted[from..(from + 120).min(wanted.len())]
+                                );
+                            }
                             assert_eq!(app.services.song().limiter, expected.limiter);
                             if app.services.song() != &before {
                                 press(&mut app, "u");
