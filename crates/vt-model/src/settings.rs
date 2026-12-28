@@ -873,6 +873,24 @@ mod tests {
     /// Every setting says what it does, for the line that describes the one under the cursor
     /// (#969): each of the registry's, each generator setting and each mod slot's under every
     /// type that has it. A new setting without its words fails here.
+    /// `owner` finds a slot's setting through a table (#1235): each effect's setting in each
+    /// slot comes back as that slot, that effect and that place.
+    #[test]
+    fn every_slot_setting_is_owned_by_its_slot_and_effect_at_its_place() {
+        let mut seen = 0;
+        for slot in 0..crate::insert::INSERTS {
+            for effect in EffectKind::ALL {
+                for at in 0..effect.params().len() {
+                    let id = SettingId::slot(slot, effect, at).unwrap();
+                    assert_eq!(id.owner(), (Owner::Slot { slot, effect }, at));
+                    seen += 1;
+                }
+            }
+        }
+        let slots = SettingId::all().filter(|id| matches!(id.owner().0, Owner::Slot { .. }));
+        assert_eq!(slots.count(), seen, "no place in a slot is anyone else's");
+    }
+
     #[test]
     fn every_setting_says_what_it_does() {
         use crate::modulation::{ModField, ModKind};
