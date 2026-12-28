@@ -6,6 +6,10 @@ default:
 run *args:
     cargo run --release -p vt-tui --bin vimtracker -- {{args}}
 
+# The same on a build that's ready a few times sooner after an edit, its engine about 15% slower
+dev *args:
+    cargo run --profile fast -p vt-tui --bin vimtracker -- {{args}}
+
 # Drive the release build in a kitty window of its own: just live start, keys, text, screen, stop
 live *args:
     scripts/live.sh {{args}}
@@ -54,19 +58,108 @@ costs *args:
 # `cargo test` runs one test binary at a time, and since each crate's integration tests became one
 # binary (#719) it takes about a quarter longer than nextest, not three times as long.
 #
-# Run every test, under cargo-nextest when it's installed and cargo test when it isn't
-test:
+# A crate's name runs its tests and those of the crates built on it, as a change to it can break
+# them: model, engine, stretch, roto or tui. `changed` chooses the crates from the files changed
+# since main, and runs nothing when none of them can move a test. `quick` leaves out the slowest
+# tests, listed in .config/nextest.toml. They combine: just test quick changed. None of the
+# crates has a doctest, so none are run (#1231).
+#
+# Run every test, or fewer: just test, just test tui, just test changed, just test quick
+test *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    quick=""
+    crates=""
+    # A crate with every crate built on it.
+    with_dependents() {
+        case "$1" in
+            model) echo "vt-model vt-engine vt-tui" ;;
+            stretch) echo "vt-stretch vt-engine vt-tui" ;;
+            engine) echo "vt-engine vt-tui" ;;
+            roto) echo "vt-roto vt-tui" ;;
+            tui) echo "vt-tui" ;;
+        esac
+    }
+    for arg in {{args}}; do
+        case "$arg" in
+            quick) quick=1 ;;
+            model | stretch | engine | roto | tui) crates="$crates $(with_dependents "$arg")" ;;
+            changed)
+                # Committed since main, changed in the working tree, and new files.
+                base=$(git merge-base HEAD origin/main 2> /dev/null || git merge-base HEAD main)
+                files=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+                [ -n "$files" ] || { echo "Nothing has changed since main."; exit 0; }
+                crates="$crates none"
+                while IFS= read -r file; do
+                    case "$file" in
+                        crates/vt-*/*)
+                            name=${file#crates/vt-}
+                            crates="$crates $(with_dependents "${name%%/*}")"
+                            ;;
+                        # The tests read the manual's songs and pages, and the tui's the compare tools.
+                        docs/manual/*) crates="$crates vt-model vt-engine vt-tui" ;;
+                        tools/*) crates="$crates vt-tui" ;;
+                        # The manifests, the compiler, the tests' own settings and the samples.
+                        Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/* | .config/* | samples/*)
+                            crates="$crates all"
+                            ;;
+                        # Nothing a test reads: the designs, the scripts, the justfile.
+                        *) ;;
+                    esac
+                done <<< "$files"
+                ;;
+            *)
+                echo "just test takes quick, changed, or a crate: model, engine, stretch, roto, tui. Not '$arg'."
+                exit 2
+                ;;
+        esac
+    done
+    scope="--workspace"
+    case " $crates " in
+        *" all "*) ;;
+        *" vt-"*)
+            scope=""
+            for crate in vt-model vt-stretch vt-engine vt-roto vt-tui; do
+                case " $crates " in *" $crate "*) scope="${scope:+$scope }-p $crate" ;; esac
+            done
+            ;;
+        *" none "*)
+            echo "No test reads what's changed since main, so none are run."
+            exit 0
+            ;;
+    esac
+    named=${scope//-p /}
+    echo "Testing${quick:+, without the slowest}: ${named/--workspace/every crate}"
     if command -v cargo-nextest > /dev/null; then
-        cargo nextest run --workspace --locked
-        # nextest doesn't run doctests.
-        cargo test --workspace --locked --doc
+        cargo nextest run $scope --locked ${quick:+--profile quick}
     else
-        echo "cargo-nextest isn't installed, so the tests run under cargo test, a binary at a time."
-        echo "nextest takes about four fifths of the time: cargo install cargo-nextest --locked"
-        cargo test --workspace --locked
+        echo "cargo-nextest isn't installed, so the tests run under cargo test, a binary at a time,"
+        echo "and quick is every test. nextest takes about four fifths of the time:"
+        echo "cargo install cargo-nextest --locked"
+        cargo test $scope --locked --lib --bins --tests --examples
     fi
+
+# Cargo never removes an old build, so `target` only grows: 40 GB by 2026-12-28, nearly all of it
+# old builds of the workspace's own crates and their incremental state (#1232). cargo-sweep 0.8
+# doesn't find them in the layout cargo 1.100 writes, so this goes by each build's newest file.
+# The dependencies' builds are left, as each has only a few. A build removed that was still in
+# use is made again by the next `cargo build`.
+#
+# Remove our crates' builds that nothing has written to for a week, or for so many days: just clean-stale 3
+clean-stale days="7":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    before=$(du -sh target | cut -f1)
+    removed=0
+    for build in target/*/build/vt-*/* target/*/incremental/*; do
+        [ -d "$build" ] || continue
+        if [ -z "$(find "$build" -type f -mtime -{{days}} -print -quit)" ]; then
+            rm -rf "$build"
+            removed=$((removed + 1))
+        fi
+    done
+    echo "Removed $removed old builds: target was $before, and is now $(du -sh target | cut -f1)."
 
 # What a pull request must pass before it merges, run here rather than on GitHub: formatting,
 # clippy with warnings as errors, then every test

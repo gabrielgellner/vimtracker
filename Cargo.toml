@@ -88,6 +88,13 @@ opt-level = 2
 [profile.dev.package.vt-stretch]
 opt-level = 2
 
+# `just dev`: a release build that rebuilds incrementally, a few times sooner after an edit, for
+# trying a change. Its engine plays about 15% slower than the release build's (#1228), so CPU
+# figures, the bench and `just run` stay on release.
+[profile.fast]
+inherits = "release"
+incremental = true
+
 # A release build with symbols, for a profiler.
 [profile.profiling]
 inherits = "release"
