@@ -1363,8 +1363,8 @@ fn k_chooses_an_fx_command_and_an_empty_slot_waits_for_its_value() {
     assert_eq!(app.modes.mode, Mode::Picker);
     assert_eq!(
         app.overlays.picker.as_ref().unwrap().items().len(),
-        135,
-        "on a sample track with nothing in its slots: empty, its own 43, SMP, SLI, STA, SLEN, PLY, SREV and SLP, the lanes' 21, the mod slots' 16, their 12 lists and 15 times and rates, the 8 macros and 12 events, `REC` among them"
+        136,
+        "on a sample track with nothing in its slots: empty, its own 43, SMP, SLI, STA, SLEN, PLY, SREV, SLP and SKEY, the lanes' 21, the mod slots' 16, their 12 lists and 15 times and rates, the 8 macros and 12 events, `REC` among them"
     );
     keys(&mut app, "cut<Enter>");
     assert_eq!(app.modes.mode, Mode::Replace);

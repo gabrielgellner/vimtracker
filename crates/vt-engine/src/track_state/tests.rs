@@ -400,6 +400,7 @@ fn note_with_attack(attack_ms: u16) -> NoteOn {
         gain: 1.0,
         entry: None,
         slice: 0,
+        keyed: false,
         span: None,
         cut: Cut::default(),
         accent: false,

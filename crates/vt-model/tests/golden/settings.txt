@@ -1617,3 +1617,4 @@
 1616 lane2.reverse
 1617 lane3.reverse
 1618 sampler.loop
+1619 sampler.keys

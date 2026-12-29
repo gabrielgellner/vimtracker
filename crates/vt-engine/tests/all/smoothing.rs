@@ -223,6 +223,7 @@ const TABLE: &[Owned] = &[
             ("play", PER_NOTE),
             ("reverse", PER_NOTE),
             ("loop", PER_NOTE),
+            ("keys", PER_NOTE),
         ],
     },
     // The slot effects.

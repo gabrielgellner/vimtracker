@@ -182,7 +182,7 @@ const SAMPLER: DeviceLayout = live(
                 s("cents"),
             ],
         ),
-        knobs("Loop", [s("loop"), __, __, __, __, __, __, __]),
+        knobs("Loop", [s("loop"), s("keys"), __, __, __, __, __, __]),
     ],
 );
 /// A Looper's own is how long a new loop records, the track's as `Reset` is (#289).

@@ -132,6 +132,7 @@ impl Engine {
             gain,
             entry: None,
             slice: 0,
+            keyed: false,
             span,
             cut: Cut::default(),
             accent: false,
@@ -245,13 +246,22 @@ impl Engine {
         if !owner.is_sound() {
             return None;
         }
-        let (sample, entry, slice, span, cut, synth) = match owner.machine {
+        let (sample, entry, slice, span, cut, synth, keyed) = match owner.machine {
             Machine::Sampler => {
                 let state = self.tracks.get(track)?;
                 let number = state.sample_number();
                 let playable = self.current.bank[usize::from(number)].as_deref()?;
                 let cut = state.sample_cut();
                 let slice = state.slice_number(playable, owner.setting(SettingId::SLICE));
+                // With `Keys` on `Slices` the note chooses the slice, a slice a semitone up from
+                // `C-3`, counted from the one `Slice` is on, and none below it.
+                let keyed = state.slice_keys();
+                let slice = if keyed {
+                    (i16::from(slice) + i16::from(note) - i16::from(SLICE_KEYS_NOTE)).clamp(0, 255)
+                        as u8
+                } else {
+                    slice
+                };
                 (
                     playable.sample,
                     Some(number),
@@ -259,9 +269,10 @@ impl Engine {
                     Some(playable.span(slice, cut.mode == PlayMode::Thru, cut.turned)),
                     cut,
                     None,
+                    keyed,
                 )
             }
-            Machine::Plaits(voice) => (0, None, 0, None, Cut::default(), Some(voice)),
+            Machine::Plaits(voice) => (0, None, 0, None, Cut::default(), Some(voice), false),
             // A Looper's notes play nothing: its rows carry its `LPR`s.
             Machine::Looper => return None,
         };
@@ -278,12 +289,31 @@ impl Engine {
             gain,
             entry,
             slice,
+            keyed,
             span,
             cut,
             accent,
             shape,
             release_after: None,
         })
+    }
+
+    /// A sounding note given another pitch, as a retrigger's accumulator and an arpeggio give it:
+    /// where its note chooses its slice, the slice that note chooses now, and otherwise as it is.
+    pub(super) fn keyed_to(&self, track: usize, on: NoteOn) -> NoteOn {
+        if !on.keyed {
+            return on;
+        }
+        match self.note_on(track, on.note, on.velocity, on.shape) {
+            Some(fresh) => NoteOn {
+                sample: fresh.sample,
+                entry: fresh.entry,
+                slice: fresh.slice,
+                span: fresh.span,
+                ..on
+            },
+            None => on,
+        }
     }
 
     /// Hear a row while not playing: every audible track's note at this step of the section, with
@@ -408,3 +438,7 @@ impl Engine {
 /// away from it, whatever the track's `VRNG`. An accented note plays at it too, as all an accent
 /// adds to the level is the voice's own accent circuit's.
 const ACID_GAIN: f32 = 99.0 / 127.0;
+
+/// The note that plays the slice a sampler's `Slice` is on while its `Keys` is on `Slices`: `C-3`,
+/// the note a sample plays as recorded on, each semitone above it the next slice (#1245).
+const SLICE_KEYS_NOTE: u8 = 60;

@@ -792,6 +792,7 @@ step can lock any of them:
 | `Play` | `PLY` | `One-shot`, `Loop`, `Ping-pong`, `Thru`, `Tempo` or `Sustain` |
 | `Reverse` | `SREV` | `On` plays the note the other way from the sample's own |
 | `Loop` | `SLP` | Where a looping note goes back to: `00` the sample's own |
+| `Keys` | `SKEY` | `Chromatic`, or `Slices`: each note plays its own slice |
 
 `Play` chooses how a note goes through the sample:
 
@@ -1585,6 +1586,37 @@ another slice for one note.
 
 Past the last slice it plays the last, and a sample with no slices plays whole. An LFO or an
 envelope can sweep through them, a slice for each step of depth.
+
+### A slice on each note
+
+The track's `Keys`, under the sample's `Tune` and `Cents`, says what a note's pitch does. On
+`Chromatic`, as a track starts, a note plays the slice higher or lower. On `Slices` the note
+chooses the slice, as Simpler's Slice mode and tracker-ce's Beat Slice put a slice on each key:
+
+| Note | Plays |
+|---|---|
+| `C-3` | The slice the track's `Slice` is on, `00` as a track starts |
+| `C#3` | The next slice |
+| `D-3` | The one after, and so on up |
+| Below `C-3` | The slices before it, and no lower than the first |
+
+Each slice plays as recorded, whatever the note: the sample's `Tune` and `Cents`, a slice's own
+`:slice tune` and the track's `Pitch` still move it.
+
+So a break cut in 16 plays back in order from `C-3` up to `D#4`, and a phrase of notes is a chop:
+
+| Row | Plays |
+|---|---|
+| `C-3` | The first hit |
+| `D#3` | The fourth |
+| `C-3` | The first again |
+| `F-3` | The sixth |
+
+Anything that writes or moves notes now moves the chops: a note generator, a chain's transpose, an
+`ARP` with `Retrig` on, and notes played from the keys.
+
+The track's `Slice` and an `SLI` on a row are where the notes count from, so `SLI 08` on a row has
+`C-3` play the ninth slice there. A step can turn it on and off with `SKEY`.
 
 | Command | Does |
 |---|---|

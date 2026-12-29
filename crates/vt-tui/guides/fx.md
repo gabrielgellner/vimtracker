@@ -99,7 +99,7 @@ A list's value can't glide, so `~` goes between lock and hold.
 | `PNCH` | A voice's setting, by its own label, like Punch on `Kick` |
 | `ACC` | A voice's Accent, how hard it's struck |
 | `SMP` | A sampler's sample, by its number in the bank. `00` is none |
-| `SLI` | A sampler's slice. `STA`, `SLEN`, `PLY`, `SREV` and `SLP` too |
+| `SLI` | A sampler's slice. `STA`, `SLEN`, `PLY`, `SREV`, `SLP`, `SKEY` too |
 | `2FDBK` | A slot's setting, by the slot's digit and its label, below |
 | `PTCH` | Pitch: `80` as played, a semitone a step, cents in the fine part |
 | `LEN` | Gate, for rows with no length of their own. `80` is half |
@@ -281,7 +281,8 @@ The `Type` of a `Comp`, the `Mode` of an `LPG` or `Comb` and a `Source` aren't s
 
 ### Where the values start
 
-`ACC`, `SMP`, `SLI`, `STA`, `SLEN`, `PLY`, `SREV` and `SLP` are in **Sounds, samples and kits**.
+`ACC`, `SMP`, `SLI`, `STA`, `SLEN`, `PLY`, `SREV`, `SLP` and `SKEY` are in **Sounds, samples and
+kits**.
 `LEV`, `VOL`, `SNA` and `SNB` are on the level scale in **Phrases and chains**.
 
 The others start from the values on the track page, `Space 5`, each time playback starts from the
