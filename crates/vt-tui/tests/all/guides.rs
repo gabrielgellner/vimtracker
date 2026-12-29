@@ -66,6 +66,57 @@ fn space_question_opens_on_the_guide_for_the_page_showing() {
     assert_eq!(guide_opened_from(" 0"), "The sample editor");
 }
 
+/// The guide `?` opens from where the keys before it went, and the line at its top.
+fn question_opens_from(keys: &str) -> (String, String) {
+    let (mut app, _realtime) = app();
+    press(&mut app, keys);
+    press(&mut app, "?");
+    assert_eq!(app.modes.mode, Mode::Guide, "from {keys:?}");
+    let view = &app.overlays.guide;
+    let guide = view.open.unwrap();
+    let top = &guide.lines(view.width)[view.scroll];
+    let top = top.spans.iter().map(|span| &*span.content).collect();
+    (guide.title().to_owned(), top)
+}
+
+#[test]
+fn question_opens_the_guide_for_what_the_cursor_is_on_at_its_section() {
+    let opens = |keys: &str, guide: &str, top: &str| {
+        assert_eq!(
+            question_opens_from(keys),
+            (guide.to_owned(), top.to_owned()),
+            "from {keys:?}"
+        );
+    };
+    opens("", "Navigation", "Moving around a phrase");
+    opens(" 2", "Phrases and chains", "The chain view");
+    opens(" 1", "Phrases and chains", "Songs");
+    opens(" 4", "The Sound page, output and groups", "The mixer");
+    opens(" 5", "Sounds, samples and kits", "The sampler's settings");
+    opens(" 6", "The Mod page, envelopes and LFOs", "Envelopes");
+    opens(" 7", "The FX page and its effects", "The slots");
+    opens(" 8", "Gen, the Macros page and presets", "Gen");
+    opens(" 7L", "Gen, the Macros page and presets", "Macros");
+    opens(" 9", "Saving and rendering", "The project page");
+    opens(" 9L", "The meter", "The audio page");
+    opens(" 0", "The sample editor", "The sample editor");
+}
+
+#[test]
+fn question_closes_back_to_the_page_and_again_in_the_guide_lists_them() {
+    let (mut app, _realtime) = app();
+    press(&mut app, " 6?q");
+    assert_eq!(app.modes.mode, Mode::Normal);
+    assert_eq!(app.overlays.guide.open, None);
+    press(&mut app, "??");
+    assert_eq!(app.modes.mode, Mode::Picker);
+    let picker = app.overlays.picker.as_ref().unwrap();
+    assert_eq!(
+        picker.current().unwrap().label,
+        "The Mod page, envelopes and LFOs"
+    );
+}
+
 #[test]
 fn question_in_a_guide_goes_back_to_the_list_on_that_guide() {
     let (mut app, _realtime) = app();

@@ -700,6 +700,19 @@ impl App {
         self.modes.mode = Mode::Guide;
     }
 
+    /// The guide `?` opens and the heading it opens at, for the view and what the cursor is on
+    /// in it.
+    fn guide_at_cursor(&self) -> (guides::Guide, &'static str) {
+        let track = self.services.track_here();
+        guides::here(
+            self.modes.view,
+            self.track_page.page,
+            self.track_page.control(track),
+            self.services.cursor.field,
+            track,
+        )
+    }
+
     fn guide_here(&self) -> guides::Guide {
         guides::for_view(self.modes.view, self.track_page.page)
     }
@@ -752,6 +765,14 @@ impl App {
             Cmd::Guides => match &self.overlays.shape {
                 Some(panel) => self.show_fill_guide(panel.shape.kind),
                 None => self.show_picker(guides::picker(self.guide_here())),
+            },
+            Cmd::GuideHere => match &self.overlays.shape {
+                Some(panel) => self.show_fill_guide(panel.shape.kind),
+                None => {
+                    let (guide, heading) = self.guide_at_cursor();
+                    self.overlays.guide.show_at(guide, heading);
+                    self.modes.mode = Mode::Guide;
+                }
             },
             Cmd::SearchGuides => self.show_picker(guides::search(self.overlays.guide.width)),
             Cmd::ToggleMacroPanel => self.toggle_macro_panel(),
