@@ -294,8 +294,8 @@ pub struct Binding {
 /// Play and play from the start, which work in every mode (decision 477): in the Visual modes
 /// and after an operator too, where the rest of every view's keys don't.
 const TRANSPORT: &[(&str, Cmd, &str)] = &[
-    ("Tab", Cmd::PauseOrResume, "Play, or pause in place"),
-    ("S-Tab", Cmd::PlayFromStart, "Play from the start"),
+    ("Space x", Cmd::PauseOrResume, "Play, or pause in place"),
+    ("Space X", Cmd::PlayFromStart, "Play from the start"),
 ];
 
 const EVERY_VIEW: &[(&str, Cmd, &str)] = &[
@@ -303,8 +303,8 @@ const EVERY_VIEW: &[(&str, Cmd, &str)] = &[
     ("C-r", Cmd::Redo, "Redo"),
     (":", Cmd::EnterCommand, "Command"),
     ("i", Cmd::EnterInsert, "Insert"),
-    ("Tab", Cmd::PauseOrResume, "Play, or pause in place"),
-    ("S-Tab", Cmd::PlayFromStart, "Play from the start"),
+    ("Space x", Cmd::PauseOrResume, "Play, or pause in place"),
+    ("Space X", Cmd::PlayFromStart, "Play from the start"),
     ("Space c", Cmd::PlayFromCursor, "Play from the cursor"),
     ("Space q q", Cmd::Quit, "Quit"),
     (

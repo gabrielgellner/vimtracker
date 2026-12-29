@@ -77,9 +77,7 @@ fn command(app: &mut App, line: &str) {
 }
 
 fn play(app: &mut App) {
-    let tab = Key::new(KeyCode::Tab);
-    app.key(tab, Instant::now());
-    app.key_released(tab, Instant::now());
+    tap(app, " x");
 }
 
 /// The sample files in a project's `samples/` folder.

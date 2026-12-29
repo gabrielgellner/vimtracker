@@ -295,13 +295,10 @@ impl Overlay for GenTokens {
     }
 
     /// What's typed, a token typed in place, a count or a key of the list `K` or `C-n` opened;
-    /// `Tab` and `Shift-Tab` play, typing or not (decision 477), and any other key does nothing,
-    /// as the buffer is a dialog.
+    /// any other key does nothing, as the buffer is a dialog.
     fn text(&mut self, key: Key, ctx: &mut CtxMut) -> Outcome {
         let typing = self.tokens.completes();
         match key.code {
-            KeyCode::Tab => return Outcome::Do(Cmd::PauseOrResume),
-            KeyCode::BackTab => return Outcome::Do(Cmd::PlayFromStart),
             KeyCode::Char(c) if !typing && !self.tokens.types(c) && !c.is_ascii_digit() => {
                 return Outcome::Done;
             }

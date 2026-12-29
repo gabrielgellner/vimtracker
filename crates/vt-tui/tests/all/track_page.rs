@@ -2433,7 +2433,7 @@ fn the_keys_of_a_field_jump_are_in_the_binding_table() {
         .iter()
         .take_while(|line| !line.is_empty())
         .collect();
-    for row in ["Land on the nearest match", "Play, or pause in place"] {
+    for row in ["Land on the nearest match", "Close"] {
         assert!(rows.iter().any(|line| line.contains(row)), "{row}");
     }
 }

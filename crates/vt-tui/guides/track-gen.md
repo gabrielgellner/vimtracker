@@ -553,7 +553,7 @@ dimmed:
 | `x` | Take it to `00` |
 | `u` `Ctrl-r` | Take the last change back, or do it again |
 | `W` `B` | The next or previous track |
-| `Tab` | Play, or pause |
+| `Space x` | Play, or pause |
 | `Esc` | Back to the page, its cursor where it was, the panel showing |
 | `Space t` | Hide it, and back to the page |
 

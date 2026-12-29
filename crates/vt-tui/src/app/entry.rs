@@ -62,12 +62,6 @@ impl App {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
-        // You can start and pause while writing, as `Tab` and `Shift-Tab` are never typed.
-        match key.code {
-            KeyCode::Tab => return self.run(Cmd::PauseOrResume),
-            KeyCode::BackTab => return self.run(Cmd::PlayFromStart),
-            _ => {}
-        }
         if self.modes.view == View::Phrase && key.alt {
             match key.code {
                 KeyCode::Char('1') => self.change_grid(false),

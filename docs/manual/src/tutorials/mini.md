@@ -22,7 +22,7 @@ reach a page or a setting.
 
 They're in `docs/manual/src/tutorials/songs`, a folder each, and open as the other chapters'
 do: `just run docs/manual/src/tutorials/songs/mini-lines` from a checkout, or `:e` and the
-folder. Each is read-only; `:w` and a folder saves a copy to change. `Tab` plays.
+folder. Each is read-only; `:w` and a folder saves a copy to change. `Space x` plays.
 
 Both are in C minor at 120 BPM, and their rows below are the phrase grid's note, velocity and
 gate, then the FX.

@@ -308,7 +308,7 @@ The phrase view enters notes in the scale of the section under the cursor, and t
 
 | Keys | Plays |
 |---|---|
-| `Shift-Tab` | The song from the top |
+| `Space X` | The song from the top |
 | `Space c` in the song view | From the section |
 | `Space c` in a phrase or chain | From that step of this track's chain |
 

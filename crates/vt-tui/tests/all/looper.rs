@@ -107,9 +107,7 @@ impl Rig {
     }
 
     fn play(&mut self) {
-        let tab = Key::new(KeyCode::Tab);
-        self.app.key(tab, Instant::now());
-        self.app.key_released(tab, Instant::now());
+        tap(&mut self.app, " x");
     }
 
     fn command(&mut self, line: &str) {

@@ -40,7 +40,7 @@ folder. It's read-only; `:w` and a folder saves a copy to change.
 | 3, `BD` | A `Kick` | Every beat |
 | 4, `HH` | A `Hat` | The off-beats |
 
-Track 2 starts muted, so `Tab` plays the mod alone. `Space m` on a track mutes or unmutes it:
+Track 2 starts muted, so `Space x` plays the mod alone. `Space m` on a track mutes or unmutes it:
 swap the two to hear the other, or unmute both to hear them together.
 
 Each track's first macro is `Change`, on its own `Mutate`, at `20%`: one knob that means the same

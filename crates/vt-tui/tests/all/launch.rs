@@ -1,7 +1,6 @@
 //! The launch grid: realigning tracks and arming mutes with `Space a` and `Space g m` while
 //! playing.
 
-use ratatui::crossterm::event::KeyCode;
 use vt_engine::engine::Transport;
 use vt_model::constants::MAX_GROUPS;
 
@@ -19,7 +18,7 @@ fn space_a_realigns_the_cursors_track_on_the_launch_grid_while_playing() {
     tap(&mut app, " a");
     assert_eq!(app.services.status, "Realign works while playing");
 
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     tap(&mut app, " a");
     assert_eq!(
@@ -69,7 +68,7 @@ fn space_g_m_mutes_the_cursors_track_on_the_launch_grid_while_playing() {
     tap(&mut app, " gm");
     assert!(!app.services.live.levels[0].mute);
 
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     tap(&mut app, " gm");
     assert_eq!(
@@ -130,7 +129,7 @@ fn space_g_m_mutes_the_cursors_track_on_the_launch_grid_while_playing() {
 #[test]
 fn mutes_armed_on_two_tracks_land_together_and_space_capital_m_takes_them_back() {
     let (mut app, mut rt) = app();
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     tap(&mut app, " gm");
     app.services.cursor.track = 1;
@@ -163,7 +162,7 @@ fn mutes_armed_on_two_tracks_land_together_and_space_capital_m_takes_them_back()
 #[test]
 fn space_a_on_a_return_says_it_has_no_chain() {
     let (mut app, mut rt) = app();
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     let returns = app.song().sound_tracks() + MAX_GROUPS;
     app.services.cursor.track = returns;
@@ -174,7 +173,7 @@ fn space_a_on_a_return_says_it_has_no_chain() {
 #[test]
 fn space_a_works_in_every_view_and_space_k_lists_it_beside_space_capital_a() {
     let (mut app, mut rt) = app();
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     for view in ["1", "2", "3", "4", "6", "7", "8", "9", "0"] {
         press(&mut app, &format!(" {view}"));
@@ -206,7 +205,7 @@ fn space_a_realigns_every_track_on_the_launch_grid_while_playing() {
     tap(&mut app, " A");
     assert_eq!(app.services.status, "Realign works while playing");
 
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     tap(&mut app, " A");
     assert_eq!(
@@ -245,7 +244,7 @@ fn space_a_realigns_every_track_on_the_launch_grid_while_playing() {
 fn a_realign_says_it_waits_for_the_bar_when_launches_wait_for_a_chain() {
     let (mut app, mut rt) = app();
     command(&mut app, "launch chain");
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     tap(&mut app, " A");
     assert_eq!(
@@ -257,7 +256,7 @@ fn a_realign_says_it_waits_for_the_bar_when_launches_wait_for_a_chain() {
 #[test]
 fn space_a_works_in_every_view_and_space_k_lists_it() {
     let (mut app, mut rt) = app();
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     for view in ["1", "2", "3", "4", "6", "7", "8", "9", "0"] {
         press(&mut app, &format!(" {view}"));

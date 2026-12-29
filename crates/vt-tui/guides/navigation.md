@@ -351,24 +351,23 @@ the guesses dim.
 
 ## The command line
 
-`:` opens the command line at the bottom. `Ctrl-n` completes what you're typing, with Neovim's
-completion keys: command names, `:set` keys and their values, each command's own words, such as
-`:launch 4bar` and `:track add`, kit names, and paths for `:e`, `:w`, `:new`, `:sample`, `:render`
-and `:kit`.
+`:` opens the command line, in a box over the middle of the page. What could finish the word you're
+typing is listed under it as you type, with nothing chosen, so `Enter` still runs what you typed.
+`Tab` completes it, as `Ctrl-n` does with Neovim's completion keys: command names, `:set` keys and
+their values, each command's own words, such as `:launch 4bar` and `:track add`, kit names, and
+paths for `:e`, `:w`, `:new`, `:sample`, `:render` and `:kit`.
 
 Paths go one folder at a time, and `~` is your home folder.
 
-`Tab` and `Shift-Tab` play and play from the start here too, as on every page; they complete
-nothing.
-
 | Keys | Does |
 |---|---|
-| `Ctrl-n` `Ctrl-p` | Complete, or list the matches and fill in what they share |
-| `Ctrl-n` `Ctrl-p` | With the list open, move through it. Typing narrows it |
+| `Tab` `Shift-Tab` | Fill in what the matches share and go into the list |
+| `Tab` `Shift-Tab` | In the list, the next match and the one before |
+| `Ctrl-n` `Ctrl-p` | The same as `Tab` and `Shift-Tab`. Typing narrows the list |
 | `Ctrl-y` | Take the match from the list, or complete as `Ctrl-n` does |
 | `Ctrl-e` | Close the list and put back what was typed |
-| `Enter` | Take the match from the list, or run the line |
-| `Esc` | Close the list and keep what's typed, or leave the line |
+| `Enter` | Take the chosen match, or with none chosen run the line |
+| `Esc` | Close a list you went into, or leave the line |
 | `Up` `Down` | Earlier commands, those starting with what is typed |
 | `Ctrl-r` | A new random name, on a `:w`, `:new` or `:render` line |
 

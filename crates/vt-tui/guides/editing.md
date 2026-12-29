@@ -797,7 +797,7 @@ its own, `··`, keeps it unless filled.
 ### The panel's keys
 
 The panel uses the track page's keys: `j` `k`, `-` `=` `_` `+` and Cmd with `h` `l` `j` `k` for
-them, `i` to type, `K` to choose from a list and `x` for the default. `Tab` still plays and
+them, `i` to type, `K` to choose from a list and `x` for the default. `Space x` still plays and
 pauses.
 
 `.` applies the same shape to another selection:
@@ -1625,7 +1625,7 @@ A mark typed first after `a` joins the token rather than standing apart, so `a` 
 ### The buffer is a dialog
 
 A key the buffer doesn't have does nothing, `j` and `k` too, until `Esc` or `Enter` closes it;
-`Tab` still plays, and on the shape panel `Space d` says what the token under the cursor does.
+on the shape panel `Space d` says what the token under the cursor does.
 
 Each change is heard as it's made, and on Gen and the Mod page the changes are one undo step
 when it closes.
@@ -1705,7 +1705,7 @@ goes in, or what every match starts with and the list of them, which narrows as 
 | `Ctrl-y` or `Enter` | Puts one in |
 | `Ctrl-e` | Closes it and puts back what you typed |
 
-`Tab` plays all the while, typing or not.
+`Tab` does nothing while you type: play with `Space x` before or after.
 
 What's listed comes from the track:
 

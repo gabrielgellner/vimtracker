@@ -48,7 +48,7 @@ song fixes.
 
 They're in `docs/manual/src/tutorials/songs`, a folder each, and open as the other chapters' do:
 `just run docs/manual/src/tutorials/songs/break-sliced` from a checkout, or `:e` and the folder.
-Each is read-only; `:w` and a folder saves a copy to change. `Tab` plays.
+Each is read-only; `:w` and a folder saves a copy to change. `Space x` plays.
 
 Each is in C minor at 125 BPM, the break's tempo. Track 1, `BR`, is a `Sampler` on bank entry
 `01`, the break. The rows below are the phrase grid's note, velocity, gate and the gate's length,

@@ -45,8 +45,6 @@ let go, so a chord is heard, though a row holds one note.
 | `o` `l` | Wider or narrower grid, as `Option-2` and `Option-1` |
 | `;` | Auto-jump on or off. The status line shows `Jump` |
 | `Backspace` | Clear this note. With auto-jump, back a grid step first |
-| `Tab` | Play or pause, and stay in Insert |
-| `Shift-Tab` | Play from the start, and stay in Insert |
 | `Esc` | Back to Normal mode |
 
 ### Note names
@@ -187,7 +185,7 @@ the cursor, which stays put. Notes sound as you play them, chords too.
 | Keys | Does |
 |---|---|
 | `Space r` | Arm or disarm recording, while playing in the phrase view |
-| `Tab` | Pausing disarms it, and so does leaving the phrase view |
+| `Space x` | Pausing disarms it, and so does leaving the phrase view |
 
 `Space R`, with a capital, records the sound rather than the notes: the master, a
 track or the input into a new sample. **Recording** in the sample editor guide has it.

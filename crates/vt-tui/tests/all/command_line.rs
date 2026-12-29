@@ -187,27 +187,57 @@ fn ctrl_y_accepts_a_match_and_ctrl_e_puts_back_what_was_typed() {
     );
 }
 
-/// `Tab` and `Shift-Tab` play on the command line, as on every page, and complete nothing.
+/// The matches for the word are listed as it's typed, with none chosen, so `Enter` runs what's
+/// typed; `Tab` completes it and goes into the list, `Shift-Tab` back through it, and neither
+/// plays (decision 538).
 #[test]
-fn tab_plays_on_the_command_line() {
+fn matches_list_as_the_line_is_typed_and_tab_goes_into_them() {
     use vt_engine::engine::Transport;
     let (mut app, mut rt) = app();
-    press(&mut app, ":s");
-    tap_special(&mut app, KeyCode::Tab);
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
-    assert_eq!(
-        (app.modes.mode, app.overlays.command.line.as_str()),
-        (Mode::Command, "s")
+    press(&mut app, ":");
+    let menu = app.overlays.command.menu.as_ref().unwrap();
+    assert!(menu.shown_typing, "every command, on a line just opened");
+    press(&mut app, "s");
+    let menu = app.overlays.command.menu.as_ref().unwrap();
+    assert!(menu.shown_typing);
+    let listed = menu.picker.items().len();
+    assert!(listed > 1);
+    assert!(
+        menu.picker
+            .items()
+            .iter()
+            .all(|item| item.label.starts_with('s'))
     );
-    assert!(app.overlays.command.menu.is_none(), "nothing is listed");
+    assert_eq!(app.overlays.command.line, "s", "typing changes nothing");
+
     tap_special(&mut app, KeyCode::Tab);
     block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Paused);
+    assert_ne!(app.services.reported.transport, Transport::Playing);
+    let menu = app.overlays.command.menu.as_ref().unwrap();
+    assert!(!menu.shown_typing, "Tab went into the list");
+    assert_eq!(menu.picker.selected, 0);
+    tap_special(&mut app, KeyCode::Tab);
+    assert_eq!(
+        app.overlays.command.menu.as_ref().unwrap().picker.selected,
+        1
+    );
     tap_special(&mut app, KeyCode::BackTab);
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
+    tap_special(&mut app, KeyCode::BackTab);
+    assert_eq!(
+        app.overlays.command.menu.as_ref().unwrap().picker.selected,
+        listed - 1,
+        "round to the last"
+    );
     assert_eq!(app.modes.mode, Mode::Command);
+
+    // With none chosen, Enter runs what's typed and Esc leaves the line.
+    special(&mut app, KeyCode::Esc);
+    special(&mut app, KeyCode::Esc);
+    press(&mut app, ":s");
+    assert!(app.overlays.command.menu.as_ref().unwrap().shown_typing);
+    special(&mut app, KeyCode::Esc);
+    assert_eq!(app.modes.mode, Mode::Normal);
+    assert!(app.overlays.command.menu.is_none());
 }
 
 #[test]
@@ -326,32 +356,20 @@ fn the_keys_of_the_command_line_are_in_the_binding_table() {
     }
 }
 
-/// `Tab` plays in every mode, as decision 477 has it: in the Visual modes, after an operator,
-/// and over a list, a guide or the keys, which keep their place, as well as on the pages.
+/// `Space x` plays wherever the leader works: on the pages, in the Visual modes and after an
+/// operator, which keep their place. `Tab` plays nowhere (decision 538).
 #[test]
-fn tab_plays_in_every_mode() {
+fn space_x_plays_in_the_modes_with_a_leader_and_tab_plays_nowhere() {
     use vt_engine::engine::Transport;
     for (keys, mode) in [
         ("", Mode::Normal),
         ("v", Mode::VisualField),
         ("V", Mode::VisualStep),
-        ("d", Mode::OperatorPending),
-        (" ?", Mode::Picker),
-        (" ?\r", Mode::Guide),
-        (" k", Mode::Help),
-        (" /", Mode::Picker),
-        ("i", Mode::Insert),
     ] {
         let (mut app, mut rt) = app();
-        for c in keys.chars() {
-            if c == '\r' {
-                tap_special(&mut app, KeyCode::Enter);
-            } else {
-                press(&mut app, &c.to_string());
-            }
-        }
+        press(&mut app, keys);
         assert_eq!(app.modes.mode, mode, "after {keys:?}");
-        tap_special(&mut app, KeyCode::Tab);
+        tap(&mut app, " x");
         block(&mut rt, &mut app);
         assert_eq!(
             app.services.reported.transport,
@@ -359,11 +377,34 @@ fn tab_plays_in_every_mode() {
             "{mode:?}"
         );
         assert_eq!(app.modes.mode, mode, "{mode:?} stays");
-        tap_special(&mut app, KeyCode::Tab);
+        tap(&mut app, " x");
         block(&mut rt, &mut app);
         assert_eq!(
             app.services.reported.transport,
             Transport::Paused,
+            "{mode:?}"
+        );
+        tap(&mut app, " X");
+        block(&mut rt, &mut app);
+        assert_eq!(app.services.reported.transport, Transport::Playing);
+    }
+    for (keys, mode) in [
+        ("", Mode::Normal),
+        ("v", Mode::VisualField),
+        (" ?", Mode::Picker),
+        (" k", Mode::Help),
+        ("i", Mode::Insert),
+        (":", Mode::Command),
+    ] {
+        let (mut app, mut rt) = app();
+        press(&mut app, keys);
+        assert_eq!(app.modes.mode, mode, "after {keys:?}");
+        tap_special(&mut app, KeyCode::Tab);
+        tap_special(&mut app, KeyCode::BackTab);
+        block(&mut rt, &mut app);
+        assert_ne!(
+            app.services.reported.transport,
+            Transport::Playing,
             "{mode:?}"
         );
     }

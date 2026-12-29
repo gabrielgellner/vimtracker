@@ -20,7 +20,7 @@ there: [The Looper](../guides/looper.md) says how each part works,
 
 They're in `docs/manual/src/tutorials/songs`, a folder each, and open as the other chapters'
 do: `just run docs/manual/src/tutorials/songs/looper` from a checkout, or `:e` and the folder.
-Each is read-only; `:w` and a folder saves a copy to change. `Tab` plays.
+Each is read-only; `:w` and a folder saves a copy to change. `Space x` plays.
 
 **They need Ableton Live's Core Library.** A Looper records audio, and a song can't be
 rendered from an input, so these start from a loop already recorded. Its material is two of

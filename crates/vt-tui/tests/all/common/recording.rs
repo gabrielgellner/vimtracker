@@ -66,7 +66,7 @@ pub fn special_at(app: &mut App, at: f64, code: KeyCode) {
 
 /// Play from the start, as `Shift-Tab` does, and come back with the clock at 0.
 pub fn play_from_the_top(app: &mut App, realtime: &mut Realtime) -> f64 {
-    special_at(app, 0.0, KeyCode::BackTab);
+    tap_at(app, 0.0, " X");
     let mut out = vec![0.0; 2];
     realtime.process(&mut out);
     let at = 1.0 / FRAMES_PER_STEP;
