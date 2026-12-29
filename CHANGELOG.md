@@ -2,6 +2,132 @@
 
 All notable changes to this project are written here, from the commit history.
 
+## [0.5.0] - 2026-12-29
+
+### Bug Fixes
+
+- A \| in a table row is a | in its cell, so [a|b|c] has its row ([`e0db4ef`](https://github.com/gabrielgellner/vimtracker/commit/e0db4ef354edd3adc7e70472ba86b7aa6e6a00a8))
+- An empty line says how to type one, and x finds nothing here ([`8fd6de5`](https://github.com/gabrielgellner/vimtracker/commit/8fd6de5cb5af4ba340ff8f0dbfa9c74f460b83e6))
+- K on a list setting's lock lists its choices by name ([`0b94d45`](https://github.com/gabrielgellner/vimtracker/commit/0b94d45196b348d71b2757d4442ad60d027d785a))
+- A list setting chosen from the FX commands list lists its choices ([`a85ff87`](https://github.com/gabrielgellner/vimtracker/commit/a85ff87c1362c47f920ae094c2d827d0a0c66def))
+- A command chosen over another lists its choices, whatever value the slot held ([`ed2e9a2`](https://github.com/gabrielgellner/vimtracker/commit/ed2e9a2cbfaf5ad7b8ec44777fc242b4dcdf0001))
+- A test's freeze step names reverse, after #282 added it ([`8f404f4`](https://github.com/gabrielgellner/vimtracker/commit/8f404f415e098463dab6118442a4ac6e3ad66858))
+- A test's freeze step names reverse, after #282 added it ([`f36bc03`](https://github.com/gabrielgellner/vimtracker/commit/f36bc03fbc00242916db47ab47364a79a3ed4b8c))
+- Keep a loop's length at any rate, and play an opened song's loop as it starts ([`44c8b95`](https://github.com/gabrielgellner/vimtracker/commit/44c8b952d018311de1cfc71b62b5e9cc98b0e065))
+- Name Live library files by their place, and locate missing samples ([`f8d5716`](https://github.com/gabrielgellner/vimtracker/commit/f8d57168e29709208f3f2502f19ac3d96166978f))
+- Live stretch lengthening locks its grains to the onsets, so no hit plays twice (decision 510) ([`13bb6b1`](https://github.com/gabrielgellner/vimtracker/commit/13bb6b10d546480ac6dc20b6801b3c0d3d7a7d48))
+- Audit every setting's smoothing with a jump test, and glide those that stepped ([`6bfffa5`](https://github.com/gabrielgellner/vimtracker/commit/6bfffa576c10483fee9783e94abf58a019173cd7))
+- Glide Kick Tone and Snare Snappy while the drum rings, and take a row's lock at once (decision 520) ([`06843e0`](https://github.com/gabrielgellner/vimtracker/commit/06843e0bf5a286a5e49b45ae369532f8e8d345c4))
+- Take Console9's φ from the standard library, the same f64 ([`73c9204`](https://github.com/gabrielgellner/vimtracker/commit/73c9204dd54be9982fe1e2c3ee69b2acbda6b578))
+- Beats slices start with a pre-roll, read whole frames, end before the next attack ([`c212d27`](https://github.com/gabrielgellner/vimtracker/commit/c212d2771eca4568c8237f561270f7bbb55dda1d))
+- Beats doesn't cut a sound in two at an onset found inside it ([`3909808`](https://github.com/gabrielgellner/vimtracker/commit/3909808f203e9f6f4374a7350abfe0fb5bbbaed2))
+- :sample completes its own words before paths ([`16f9c52`](https://github.com/gabrielgellner/vimtracker/commit/16f9c520d55a1baf310847104b0c315fc8604236))
+- A kit or folder that won't open says why on the status line ([`37bd91c`](https://github.com/gabrielgellner/vimtracker/commit/37bd91cf9bff3b1df12a5268cb6ff4555daf5b5c))
+- X remembers what it clears, and a nudge, a length and fine digits are columns of their own ([`19b22ab`](https://github.com/gabrielgellner/vimtracker/commit/19b22ab38deda69e3b2bfef998010294cf67c955))
+- Space 8 is always Gen as the whole page, and the panel is the window keys' own ([`2c62900`](https://github.com/gabrielgellner/vimtracker/commit/2c629001088235cf3609d06cc4783f32c89bf6eb))
+
+### Changes
+
+- A blind stretch and shift comparison against Rubber Band and Live's warp modes ([`914a298`](https://github.com/gabrielgellner/vimtracker/commit/914a298a6b2cf6793f4347a418592bcd6bd9777e))
+- Beats against Live's Beats, blind, with Live's Beats settings through Simpler ([`a8965c0`](https://github.com/gabrielgellner/vimtracker/commit/a8965c09719645278fafbefe9faad309641230ab))
+- A blind round on the reverbs' Mod, snares for flams and held notes for vibrato (#1077) ([`9ddbeae`](https://github.com/gabrielgellner/vimtracker/commit/9ddbeae252ed3aa16bfb029701cbe2c51903a100))
+
+### Documentation
+
+- Renumber #282's decision to 492 after #735 took 491 ([`4b492b8`](https://github.com/gabrielgellner/vimtracker/commit/4b492b8e829788a8107878f180a1afe6ae29aaaa))
+- A blank line before decision 494, as before every other ([`bff2712`](https://github.com/gabrielgellner/vimtracker/commit/bff27128f9b075be0970b976192e95e2083fb3c1))
+- Looper and Mini line tutorials, with their songs ([`1aaa804`](https://github.com/gabrielgellner/vimtracker/commit/1aaa8040463ee5c4b504e8632f6bbd7b84c2d65b))
+- A sample editor tutorial, from a break to a resampled loop ([`934c30d`](https://github.com/gabrielgellner/vimtracker/commit/934c30d8eb80ec268fa9d5f887a5a398069cd40d))
+- Decision 494 points to 496 for a loop played at another rate ([`61ecd33`](https://github.com/gabrielgellner/vimtracker/commit/61ecd33c40de9aa6852b43978252ba5b9798a438))
+- Fit the auto-warp and :warp take tables to the guide window ([`ec89f03`](https://github.com/gabrielgellner/vimtracker/commit/ec89f03cfecc003794e1f2fb9ec56b079dfb9689))
+- Renumber decisions 514-517 to 513-516, after 512 ([`e656856`](https://github.com/gabrielgellner/vimtracker/commit/e6568566441887d59ad49d728203fb61acb0f495))
+- Decisions 518 and 519, flush-to-zero left off on evidence and the smoothing audit ([`47eb1ed`](https://github.com/gabrielgellner/vimtracker/commit/47eb1ed4535d6d9fa2d2ddcd55f57df178a83906))
+- Decisions 523 and 524, the guides, and the Beats fill listening set (#1200) ([`b0fef79`](https://github.com/gabrielgellner/vimtracker/commit/b0fef798d7fec9a441bc91cad3f0a3e192c2f74d))
+- Decision 518, Comp's four analog types (#338) ([`161d8a2`](https://github.com/gabrielgellner/vimtracker/commit/161d8a292e2e8b8887a68e62eab1776c38f1c782))
+- Renumber Comp's analog types to decision 520, after 519 ([`87044b5`](https://github.com/gabrielgellner/vimtracker/commit/87044b5acd745f62cdc203f49c68d62943c2b5ea))
+- Decision 521 gets the comp types' blind round ([`374f1a9`](https://github.com/gabrielgellner/vimtracker/commit/374f1a947841455c2f077aeea86c6e9ec5d21731))
+- Decisions 522 and 524 get their blind rounds (#1200) ([`143ae13`](https://github.com/gabrielgellner/vimtracker/commit/143ae132663669a43913505f41d81b672849e6b0))
+- Catch up with the warps, stretch, Console and sequencing work (#1186 to #1211) ([`8a478ac`](https://github.com/gabrielgellner/vimtracker/commit/8a478ac6f8530150c4a1731e2632fe5610980783))
+- Record the beats-markers round in decision 526 ([`d8dfd0b`](https://github.com/gabrielgellner/vimtracker/commit/d8dfd0b3623c5bd1d2ccf44412c98006ea6e2a3c))
+- Plate's Mod row fits the window; the return page's scope follows Reverb's new Mod (#1077) ([`51f240a`](https://github.com/gabrielgellner/vimtracker/commit/51f240abe8e6573e2d619b91be4f1c31e1c837ea))
+- Record the reverb Mod round in decision 528 ([`0591d6b`](https://github.com/gabrielgellner/vimtracker/commit/0591d6b938418c3a3188dd041a04b5139e23e215))
+- Record the Distort Hot round in decision 527 ([`7373a4c`](https://github.com/gabrielgellner/vimtracker/commit/7373a4ce6c411bafae159bbec48b264a0eb9ed99))
+- Say phrase where pattern meant one ([`201f151`](https://github.com/gabrielgellner/vimtracker/commit/201f1514a06ebc2523898bb3a48cc3ffcc5de621))
+- Lay the Gen guide out as headed sections and tables ([`d3d4922`](https://github.com/gabrielgellner/vimtracker/commit/d3d49223b65783e3bdf05af785df301018609182))
+- Lay every guide out as headed sections and tables ([`1b1b69f`](https://github.com/gabrielgellner/vimtracker/commit/1b1b69f7f0ed49f40a2f398570f3da289ec2e3a1))
+- The Turing Machine built twice, as a mod slot and as a live generator ([`ec7bddf`](https://github.com/gabrielgellner/vimtracker/commit/ec7bddf8a5dc3a0b072a4610aafc3936b4da0803))
+
+### Features
+
+- D and C to the end, brackets that close themselves, and Euclid typing ([`6e8fe73`](https://github.com/gabrielgellner/vimtracker/commit/6e8fe739a899c096a0d97b644f392ef37299322e))
+- U and C-r undo and redo in a field of tokens ([`be450eb`](https://github.com/gabrielgellner/vimtracker/commit/be450eb9ff00edebba166698224bdc7565457af9))
+- Thin, how CDLT thins a track, at random, by chance, by beat or spread ([`c6f6af1`](https://github.com/gabrielgellner/vimtracker/commit/c6f6af1265b162f78b1febfccb4161220a97c421))
+- A ? on the Note column is its row's CHA, so Thin and CDLT reach it ([`ab14b51`](https://github.com/gabrielgellner/vimtracker/commit/ab14b51bcf7782dad743335a39e41d64415df4d9))
+- Every ? on the Note column is its row's CHA, triplets and kit lines too ([`c9c2749`](https://github.com/gabrielgellner/vimtracker/commit/c9c2749500098aa41bd56b3257741ffc726adfd0))
+- [a|b|c] picks one choice at random each time round ([`01bda90`](https://github.com/gabrielgellner/vimtracker/commit/01bda9016fad5fe67d1b9d5c545c8f1de6e24f62))
+- A kit line's buffer goes at the foot, the overview lit as it's typed ([`9d7d158`](https://github.com/gabrielgellner/vimtracker/commit/9d7d158da8fd60a6d76af8ea314bcff9498c13ed))
+- On one drum, ! and a drum's name say how to make a kit line ([`120ebb9`](https://github.com/gabrielgellner/vimtracker/commit/120ebb97cd7b5f57bd80b2b1a11549a0704eb44d))
+- ! on a named drum opens the kit line across its group ([`bb1f771`](https://github.com/gabrielgellner/vimtracker/commit/bb1f77105f6c4a3aed00aaa105843ed4a2506b71))
+- A section's tempo, a BPM column after Start (decision 485) ([`ec9b438`](https://github.com/gabrielgellner/vimtracker/commit/ec9b4386cc98d539ba9745aea636a448e18c54a2))
+- A phrase's own speed replaces its track's wherever it's chained ([`cbc9bd0`](https://github.com/gabrielgellner/vimtracker/commit/cbc9bd0a5fc9fe98341b63496709ed8a03305b3e))
+- The phrase's speed on the Roto, in :speed's completions and the Gen screenshots ([`a4e0970`](https://github.com/gabrielgellner/vimtracker/commit/a4e0970e506f0d65101928ab13c3208c4084b043))
+- The phrase's Order and Speed as cursor stops in the phrase view's header ([`6f28368`](https://github.com/gabrielgellner/vimtracker/commit/6f28368bdbfae4a56a42e7e7019110136111f2d7))
+- Kits carry edits, a library of per-file defaults, and seeding in order ([`416d6d4`](https://github.com/gabrielgellner/vimtracker/commit/416d6d41afc69d624aaff9c05e9c959cd585333d))
+- Cut, copy and paste on the sample page as segments over unchanged files ([`2366782`](https://github.com/gabrielgellner/vimtracker/commit/2366782e4724c7fbdcf6089721c1e92ea867da37))
+- Recipes, a render cache in memory and on disk, and freeze through slot effects ([`7575499`](https://github.com/gabrielgellner/vimtracker/commit/75754994ac259b6f16930fab451ac5cf5c73c295))
+- Input monitoring, threshold arming, recorder trigs and a fade at the write head ([`fcd9e32`](https://github.com/gabrielgellner/vimtracker/commit/fcd9e323f9cdb9da04d1239adc5042bb812b1c02))
+- ! freezes a region through a chain, previewed with ; and kept with Enter ([`ba646f1`](https://github.com/gabrielgellner/vimtracker/commit/ba646f166ded193f1c357c67f8beb13328b59c9a))
+- Resample, bake, export and clean, the only commands that write audio ([`de12a1b`](https://github.com/gabrielgellner/vimtracker/commit/de12a1bc0491de7a9fec925d2f4aa476ea664278))
+- A Looper machine recording the input in layers, with LPR on steps and :looper keep ([`c797827`](https://github.com/gabrielgellner/vimtracker/commit/c7978277912e6f9f21095bdf4c0c3616ac303459))
+- Lazy loading, the start first, late voices and one memory budget ([`b46784c`](https://github.com/gabrielgellner/vimtracker/commit/b46784c85cff6634c080886877ad70f9197ee153))
+- Reverse Off, Sound or Effect, for the classic reverse reverb ([`2887de7`](https://github.com/gabrielgellner/vimtracker/commit/2887de7ac7b5a8e5873383fe42b83ea462fb0e9d))
+- List every missing file and search a folder for them all ([`a5a7e5d`](https://github.com/gabrielgellner/vimtracker/commit/a5a7e5d7a8b537edccd9461bd5f8323a81c2a5bb))
+- Shuffle and random by beat or bar ([`acea407`](https://github.com/gabrielgellner/vimtracker/commit/acea407ec805034274580b54f95534dd6517ab8c))
+- :snap, an A/B snapshot of the song ([`78ca39d`](https://github.com/gabrielgellner/vimtracker/commit/78ca39deb7ae1429d6d52f5ab4c81c01d593616f))
+- New notes get CND FILL while fill is on ([`5e11a4c`](https://github.com/gabrielgellner/vimtracker/commit/5e11a4cb30e807cc6685cb88760f5fc272c97233))
+- CND GAP, where the track to the left starts no note ([`d6bbd4d`](https://github.com/gabrielgellner/vimtracker/commit/d6bbd4d64ec32eb7c3b4462dc22d20142fa2cc58))
+- Velocity humanise beside the timing one ([`c336cd2`](https://github.com/gabrielgellner/vimtracker/commit/c336cd23c75906c880e7dd8da8981dba24fb3612))
+- Offline stretch and shift with Signalsmith Stretch, as recipe steps ([`e7db971`](https://github.com/gabrielgellner/vimtracker/commit/e7db971da39cc4d954ae4400107c7da0a733834e))
+- High is a stretch's default quality, from the blind round (decision 507) ([`ecc7a29`](https://github.com/gabrielgellner/vimtracker/commit/ecc7a29b48178b88b324ee52e9e9d414455b331c))
+- A shift is a stretch and a resample, formants kept by the stretch (decision 508) ([`86d6d46`](https://github.com/gabrielgellner/vimtracker/commit/86d6d4651f21b04914a61a694698f401bcb8a9a7))
+- Live time-stretch per voice, the Deluge's stretcher as the Stretch warp (decision 509) ([`0a7f3dc`](https://github.com/gabrielgellner/vimtracker/commit/0a7f3dc4aef2cdbce8bfbed25cf48466b7d4b12c))
+- Spectral warp, Signalsmith Stretch live per voice (decision 511) ([`2fe66eb`](https://github.com/gabrielgellner/vimtracker/commit/2fe66ebc1a6fdf0d0f9604499ab7410b5e39a4cc))
+- Warp markers pin a loop's sounds to steps under Tempo (decision 512) ([`61ce54c`](https://github.com/gabrielgellner/vimtracker/commit/61ce54cfd83868d1536e30edcb00971832cbbe6b))
+- Spectral stretches a mono file through one channel (decision 514) ([`c4517e1`](https://github.com/gabrielgellner/vimtracker/commit/c4517e147af3d6b29b9a0ebc4056b61fdec4b1dd))
+- Spectral's preset per entry, Quality on the settings row (decision 515) ([`efc759a`](https://github.com/gabrielgellner/vimtracker/commit/efc759ab877d4c0f8ecd9ce382fbac2889b38832))
+- Auto-warp a loop joining the bank, and :warp auto (decision 516) ([`ef666c2`](https://github.com/gabrielgellner/vimtracker/commit/ef666c204dae91e8c7ddcac05db75563cacf1fc4))
+- Warp leftovers: beats above the ruler, :warp take over the groove's steps, previews follow markers (decision 517) ([`58517c7`](https://github.com/gabrielgellner/vimtracker/commit/58517c7dc6511f5bb24c3760d30cc5a6888ea961))
+- Keep a shift's formants with a true-envelope stage (decision 513) ([`69686a5`](https://github.com/gabrielgellner/vimtracker/commit/69686a5b99f08e9f1af7ca703e1c3ce9f36e4d1b))
+- A warp marker's own warp and tune, and Beats fill candidates (#1200) ([`608d52e`](https://github.com/gabrielgellner/vimtracker/commit/608d52ea39f2af8df9782866e5cd02030c9fbe1a))
+- Pin warp and Pin tune on the slice's row, and Beats' Fill on the entry's (#1200) ([`67265e4`](https://github.com/gabrielgellner/vimtracker/commit/67265e44252a86afcdf7b965188dd5da933e14b5))
+- Sum the master through Airwindows' Console9, a choice on the master's Sum (#175) ([`1190175`](https://github.com/gabrielgellner/vimtracker/commit/1190175e336be9f507826706bb5ec3ed4069f352))
+- :set sum, the song's settings in the smoothing table, the costs of Console, its docs and decision 522 ([`510d433`](https://github.com/gabrielgellner/vimtracker/commit/510d43397fa38b00e2b69cbc3357b0e17e3b9799))
+- Comp gets VCA, FET, Diode and Tube, each fitted to an Arturia model of its hardware (#338) ([`d159de3`](https://github.com/gabrielgellner/vimtracker/commit/d159de3455ccf48754eceefa1331f2e8c3a5a689))
+- Distort's Hot, a Tube Screamer driven as Live's Pedal drives it ([`0d2431e`](https://github.com/gabrielgellner/vimtracker/commit/0d2431e94aaae52964e4d87e2495766b71887376))
+- Reverbs' Mod moves reads quickly and shallowly, on fewer lines ([`7570be7`](https://github.com/gabrielgellner/vimtracker/commit/7570be7798d32f882db5cca7216aea553313ab8a))
+
+### Miscellaneous
+
+- :set lists sum among its keys ([`2e64059`](https://github.com/gabrielgellner/vimtracker/commit/2e64059f16a179607dc4a686ce06557545363406))
+- The compressor no longer claims its sides stay the same (#338) ([`449d993`](https://github.com/gabrielgellner/vimtracker/commit/449d993d038bd4f5269f083eb6ceb4861ff91afb))
+- The analog compressor types' settings join the smoothing table, all gliding (#338) ([`358cf31`](https://github.com/gabrielgellner/vimtracker/commit/358cf3181207b72bc058bcb6678235acb9075696))
+- Just dev, scoped and quick test runs, and just clean-stale ([`e56f1d5`](https://github.com/gabrielgellner/vimtracker/commit/e56f1d5b3355603f238ab46d3f3100b00600412d))
+- Three slow tests made quick, and the resampler optimised in dev builds ([`e00c068`](https://github.com/gabrielgellner/vimtracker/commit/e00c0680e92a6e5685728c7cb853f010e291d982))
+
+### Performance
+
+- A slot setting's owner comes from a table, not a walk through the effects ([`1b56ee3`](https://github.com/gabrielgellner/vimtracker/commit/1b56ee3fa05fd9ade70d0b48b00c723fb5f88680))
+- The glide count's debug check no longer reads every setting every block ([`f424089`](https://github.com/gabrielgellner/vimtracker/commit/f424089aff7596589b47dd340c9be7f313275d35))
+- A setting's owner and entry are read from tables built with the program ([`9eb1b68`](https://github.com/gabrielgellner/vimtracker/commit/9eb1b68317a79ebff59c87f5a98a16add22fc9fe))
+
+### Refactoring
+
+- A line of mini-notation is a mini line, not a pattern ([`90c09fb`](https://github.com/gabrielgellner/vimtracker/commit/90c09fb1a7cee1699051efacab6457f7fb96e6eb))
+
+### Styling
+
+- Format the Euclid-after-a-group test ([`c39a798`](https://github.com/gabrielgellner/vimtracker/commit/c39a798a79f6bf3dcfa03e7ddc089057cf1650ca))
+
 ## [0.4.0] - 2026-11-22
 
 ### Bug Fixes
@@ -1387,6 +1513,8 @@ All notable changes to this project are written here, from the commit history.
 
 - Create the Rust workspace (#24) ([`985da0f`](https://github.com/gabrielgellner/vimtracker/commit/985da0fd95c3dc876a503a6f617b576feffa4fd3))
 - Add CI, publish the manual to Pages, and make releases with git-cliff ([`592e43e`](https://github.com/gabrielgellner/vimtracker/commit/592e43e104e9fccd08b8c6d18978fbf271c442df))
+
+[0.5.0]: https://github.com/gabrielgellner/vimtracker/compare/v0.4.0...v0.5.0
 
 [0.4.0]: https://github.com/gabrielgellner/vimtracker/compare/v0.3.0...v0.4.0
 
