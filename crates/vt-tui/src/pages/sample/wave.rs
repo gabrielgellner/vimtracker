@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ratatui::style::Color;
 use vt_model::analysis::{Analysis, MinMax, Pyramid};
-use vt_model::bank::{BankEntry, Points};
+use vt_model::bank::{BankEntry, Loop, Points};
 use vt_model::sample::SampleData;
 use vt_model::samples::Rates;
 use vt_model::settings::{PlayMode, SettingId};
@@ -384,7 +384,8 @@ pub(crate) fn drawn_points(points: &Points) -> Points {
 
 /// What a sampler's thumbnail on the Sound page shows: the whole of the slice its `Slice` is on,
 /// in the file's frames, with where its `Start` starts a note and where its `Length` ends one, in
-/// the order it plays, so a reversed slice's start is near its end. It's drawn by [`Drawing`],
+/// the order it plays, so a reversed slice's start is near its end, and where its `Loop` sends a
+/// looping note back to, in the loop's colour. It's drawn by [`Drawing`],
 /// as the sample page's waveform is, with the start's teal line and the end's red one, the sound
 /// between them in the text's colour and the rest dim.
 #[derive(Debug, Clone)]
@@ -398,6 +399,9 @@ pub(crate) struct Thumbnail {
     /// Where a note starts playing and where it stops, in the file's frames.
     pub start: u64,
     pub end: u64,
+    /// Where a looping note goes back to, in the file's frames, if the track's own `Loop` says:
+    /// it's above `00` and `Play` is `Loop` or `Ping-pong` (#1244).
+    pub loop_at: Option<u64>,
 }
 
 impl PartialEq for Thumbnail {
@@ -405,12 +409,13 @@ impl PartialEq for Thumbnail {
         Arc::ptr_eq(&self.analysis, &other.analysis)
             && self.frames.is_some() == other.frames.is_some()
             && (&self.slice, self.start, self.end) == (&other.slice, other.start, other.end)
+            && self.loop_at == other.loop_at
     }
 }
 
 impl Thumbnail {
     /// The thumbnail of what a sampler track plays of a bank entry, from its `Slice`, `Play`,
-    /// `Start`, `Length` and `Reverse` as they're set, cut as the engine cuts a note's span:
+    /// `Start`, `Length`, `Reverse` and `Loop` as they're set, cut as the engine cuts a note's span:
     /// `Start` and `Length` are shares of the slice from where it starts in play order, `Reverse`
     /// plays that part from its other end, and `Thru` plays on past the slice to the entry's end.
     pub(crate) fn of(
@@ -433,7 +438,8 @@ impl Thumbnail {
         let turned = track.setting(SettingId::SAMPLE_REVERSE) >= 1;
         let reverse = own != turned;
         let whole_entry = points.slice_frames(0, length).start..points.end_in(length);
-        let slice = match PlayMode::from_index(track.setting(SettingId::PLAY)) {
+        let mode = PlayMode::from_index(track.setting(SettingId::PLAY));
+        let slice = match mode {
             PlayMode::Thru if reverse => whole_entry.start..slice.end,
             PlayMode::Thru => slice.start..whole_entry.end,
             _ => slice,
@@ -453,12 +459,24 @@ impl Thumbnail {
             (start, (start + playing).min(slice.end))
         };
         let (start, end) = if turned { (end, start) } else { (start, end) };
+        // The track's own loop, a share of what plays from where it starts, as the engine has it.
+        let looping = matches!(mode, PlayMode::Loop | PlayMode::PingPong);
+        let loop_share = share(SettingId::SAMPLE_LOOP);
+        let loop_at = (looping && loop_share > 0.0).then(|| {
+            let along = (start.abs_diff(end) as f64 * loop_share).round() as u64;
+            if start <= end {
+                start + along
+            } else {
+                start - along
+            }
+        });
         Self {
             analysis,
             frames,
             slice,
             start,
             end,
+            loop_at,
         }
     }
 
@@ -475,6 +493,13 @@ impl Thumbnail {
         let points = Points {
             start: self.start.min(self.end),
             end: Some(self.start.max(self.end)),
+            // One line where the note goes back to, in the loop's colour: the loop's other end
+            // is the end of what plays, which has its own.
+            loop_: self.loop_at.map(|at| Loop {
+                start: at,
+                end: at,
+                crossfade: 0,
+            }),
             ..Points::default()
         };
         let span = self.slice.end - self.slice.start;
@@ -545,7 +570,7 @@ impl Lane {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vt_model::bank::{ContentHash, Loop};
+    use vt_model::bank::ContentHash;
     use vt_model::sample::Decoded;
 
     /// A second of a slow sine at 48 kHz, in stereo with the right channel at half the left.
@@ -845,5 +870,48 @@ mod tests {
         let (shown, _) = thumbnail(&entry, &[turned[0], turned[2], (SettingId::PLAY, 3)]);
         assert_eq!(shown.slice, 0..36_000);
         assert_eq!((shown.start, shown.end), (36_000, 0));
+    }
+
+    #[test]
+    fn a_thumbnail_shows_where_the_tracks_loop_sends_a_looping_note_back_to() {
+        let entry = BankEntry::of_file("sine.wav", ContentHash(1));
+        let cut = [
+            (SettingId::SAMPLE_START, 0x40),
+            (SettingId::SAMPLE_LENGTH, 0x80),
+            (SettingId::SAMPLE_LOOP, 0x80),
+        ];
+        // Played once, there's no loop to show, nor with the track's at `00`.
+        let (shown, picture) = thumbnail(&entry, &cut);
+        assert_eq!(shown.loop_at, None);
+        assert!(!picture.pixels.contains(&LOOP));
+        let (shown, _) = thumbnail(&entry, &[cut[0], cut[1], (SettingId::PLAY, 1)]);
+        assert_eq!(shown.loop_at, None);
+        // Going round, it's half way through what plays, a line in the loop's colour.
+        for play in [1, 2] {
+            let looping = [cut[0], cut[1], cut[2], (SettingId::PLAY, play)];
+            let (shown, picture) = thumbnail(&entry, &looping);
+            let played = (shown.end - shown.start) as f64;
+            let at = shown.start + (played * 128.0 / 255.0).round() as u64;
+            assert_eq!(shown.loop_at, Some(at));
+            let x = x_at(&shown, at);
+            assert!(column(&picture, x).iter().all(|pixel| *pixel == LOOP));
+            // The start's and the end's lines are still theirs.
+            let start = x_at(&shown, shown.start);
+            assert!(column(&picture, start).iter().all(|pixel| *pixel == START));
+            let end = x_at(&shown, shown.end);
+            assert!(column(&picture, end).iter().all(|pixel| *pixel == END));
+        }
+        // Turned round, it's counted back from where the note starts, its later end.
+        let turned = [
+            cut[0],
+            cut[1],
+            cut[2],
+            (SettingId::PLAY, 1),
+            (SettingId::SAMPLE_REVERSE, 1),
+        ];
+        let (shown, _) = thumbnail(&entry, &turned);
+        assert!(shown.start > shown.end);
+        let back = ((shown.start - shown.end) as f64 * 128.0 / 255.0).round() as u64;
+        assert_eq!(shown.loop_at, Some(shown.start - back));
     }
 }
