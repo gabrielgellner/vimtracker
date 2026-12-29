@@ -240,9 +240,9 @@ pub struct Track {
     /// its order walks to, from none at `00` to every step at `FF` (decision 391).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub jump: u8,
-    /// Where held `ORD` starts: how far through the list of orders from its phrases' own each
-    /// plays in, `80` as written (decision 400).
-    #[serde(default = "centre", skip_serializing_if = "is_centre")]
+    /// Where held `ORD` starts: `00` for each of its phrases' own order, or an order every one
+    /// plays in, its place in [`Order::ALL`](crate::order::Order::ALL) one on (decision 534).
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub order: u8,
     /// Where held `REV` starts: whether its phrases' walks go the other way up, `01` for on.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -905,7 +905,8 @@ impl Track {
     /// `ORD`, `REV`, `ORDX` and `ORDY` (decision 400).
     pub fn walk(&self) -> WalkMove {
         WalkMove {
-            order: self.order,
+            order: self.order.min(Order::ALL.len() as u8),
+            order_by: 0,
             reverse: self.reverse != 0,
             x: self.order_x,
             y: self.order_y,
@@ -977,7 +978,7 @@ impl Default for Track {
             velocity_delta: centre(),
             quantise: 0,
             jump: 0,
-            order: centre(),
+            order: 0,
             reverse: 0,
             order_x: 0,
             order_y: 0,

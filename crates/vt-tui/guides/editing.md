@@ -2056,17 +2056,19 @@ every phrase it plays, and `:order` stays each phrase's own:
 
 | Setting | Does |
 |---|---|
-| `Order` | Places on through the list from the phrase's own: `+0` its own |
+| `Order` | `Own`, each phrase's own, or an order for every phrase |
 | `Reverse` | The walk the other way up: `up-down` as `down-up` |
 | `Order X` | The first number: a jump's, an arp's notes, the snake, X's rate |
 | `Order Y` | The second number: an arp's step, Y's rate |
 
-From `forward`, `Order` `+1` is `reverse` and `+2` `up-down`, and it stops at either end of the
-list. `Order X` and `Order Y` at `Own` keep the phrase's own numbers.
+`Order` at `Own` plays each phrase as it's written. A named order, `Reverse` or `Hopscotch`, is
+played in place of each phrase's own. `Order X` and `Order Y` at `Own` keep the phrase's own
+numbers.
 
 They're read before the row plays, as `JMP` is: an `ORD` on a row moves the step that walks to
 that row, a lane of it reaches the steps it's at, and a macro, a mod slot or an LFO can turn
-them.
+them. A mod slot or an LFO on `Order` moves it places on through the list, from the phrase's own
+while it's `Own`, and stops at either end.
 
 The walk is still worked out from the place in the pass, so a pass keeps its length, the order
 changes on the next step, and a render repeats; `shuffle` and `random` are still dealt each

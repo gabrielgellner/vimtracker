@@ -250,7 +250,7 @@ they move every phrase it plays, and each phrase keeps its own `:order`.
 
 | Setting | Does | Step lock |
 |---|---|---|
-| `Order` | Places on through the list of orders | `ORD` |
+| `Order` | `Own`, or an order for every phrase | `ORD` |
 | `Reverse` | Turns the walk the other way up | `REV` |
 | `Order X`, `Order Y` | The order's two numbers | `ORDX`, `ORDY` |
 | `Length` | Rows more or fewer than the loop's | `PLEN` |
@@ -267,8 +267,17 @@ At the end of its title, dim, the device says the order this phrase plays in: `�
 its own Jump 3`, or `· here Jump 3, as written`. With a window it adds it, `· here Forward, 4
 rows from 3, its own Forward`.
 
-**Order** is places on from the phrase's own order, `+0` as written, centred as `Pitch` is. From
-`forward`, `+1` is `reverse` and `+2` `up-down`. It stops at either end of the list, as the
+**Order** is `Own` as a track starts: each phrase plays in the order it was written with. Any
+other choice names an order, and every phrase the track plays is walked in it, whatever its own
+`:order` says, as the Metropolix's Order is chosen for a track.
+
+| `Order` | Each phrase plays in |
+|---|---|
+| `Own` | Its own order |
+| `Hopscotch` | Hopscotch, whatever its own |
+
+`K` lists them by name. A mod slot, an LFO or a macro on it moves the order places on through
+the list from there, from each phrase's own while it's `Own`, and stops at either end, as the
 Metropolix's order CV does.
 
 **Reverse** turns the walk the other way up, so `forward` plays from the last row and `up-down`

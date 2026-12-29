@@ -146,8 +146,6 @@ pub enum Units {
     /// the end where each stands aside: the bottom for the high-pass, the top for the low-pass.
     LowCut,
     HighCut,
-    /// Places in the list of orders either side of `80`, one a step, as `ORD` moves a phrase's.
-    Orders,
     /// A track's swing, from 50.0% at `00` up a tenth of a percent a step, as
     /// [`swing_tenths`](crate::groove::swing_tenths) gives it.
     Swing,
@@ -342,7 +340,7 @@ impl Kind {
     pub fn has_fine(self) -> bool {
         matches!(
             self,
-            Self::Continuous { units, .. } if !matches!(units, Units::Decibels | Units::Rows | Units::Orders | Units::Swing | Units::VelocityRange)
+            Self::Continuous { units, .. } if !matches!(units, Units::Decibels | Units::Rows | Units::Swing | Units::VelocityRange)
         )
     }
 
@@ -479,7 +477,6 @@ impl Kind {
                 },
                 Units::Rows if middle => rows_text((coarse.round() as i32 - 128).clamp(-128, 127)),
                 Units::Rows => rows_text(coarse.round() as i32),
-                Units::Orders => orders_text((coarse.round() as i32 - 128).clamp(-128, 127)),
                 Units::VelocityRange => format!("{:.0} dB", velocity_range_db(coarse as f32)),
                 Units::Swing => {
                     let tenths = swing_tenths(coarse.round().clamp(0.0, 255.0) as u8);
@@ -511,14 +508,6 @@ fn side(coarse: f64) -> f64 {
 pub fn rows_text(rows: i32) -> String {
     let unit = if rows.abs() == 1 { "row" } else { "rows" };
     format!("{rows:+} {unit}")
-}
-
-/// How far on in the list of orders `ORD` moves a phrase's own: `Own` at none, else `+2 on`.
-pub fn orders_text(places: i32) -> String {
-    match places {
-        0 => "Own".to_owned(),
-        places => format!("{places:+} on"),
-    }
 }
 
 /// A time as it reads best: `0.25 ms`, `12 ms` or `1.00 s`.

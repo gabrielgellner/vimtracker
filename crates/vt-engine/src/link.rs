@@ -1011,7 +1011,7 @@ mod tests {
             for (at, track) in next.tracks.iter_mut().take(8).enumerate() {
                 let phrase = Arc::make_mut(track.phrases.get_mut(&0).unwrap());
                 phrase.set_order(Order::ALL[(round + at) % Order::ALL.len()]);
-                track.order = (0x70 + (round * 3 + at) % 0x20) as u8;
+                track.order = ((round * 3 + at) % 0x20) as u8;
                 track.reverse = ((round + at) % 2) as u8;
                 track.order_x = ((round * 5 + at) % 17) as u8;
                 track.order_y = ((round * 7 + at) % 17) as u8;

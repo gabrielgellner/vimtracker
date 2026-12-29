@@ -454,15 +454,18 @@ impl Order {
 /// Where `PLEN` is at rest: the loop's own rows.
 pub const WINDOW_AS_WRITTEN: u8 = 0x80;
 
-/// Where `ORD` is at rest: each phrase's own order.
-pub const ORDER_AS_WRITTEN: u8 = 0x80;
+/// Where `ORD` is at rest: `Own`, each phrase's own order. Past it, a place in [`Order::ALL`],
+/// one on, the order every phrase the track plays is walked in.
+pub const ORDER_OWN: u8 = 0;
 
 /// The most `ORDX` and `ORDY` choose, past `00` for the phrase's own.
 pub const MOST_ORDER_NUMBER: u8 = 16;
 
 /// How a track moves the walks of its phrases from their own, as its settings have it as a row is
-/// about to play (decision 400): `order` goes so many places on through [`Order::ALL`] from the
-/// phrase's own `:order`, `80` for none, as the Metropolix's order CV does; `reverse` turns its
+/// about to play (decision 400): `order` is `00` for each phrase's own `:order`, or an order in
+/// its place for every phrase, [`Order::ALL`]'s one place on, as the Metropolix's Order is
+/// chosen; `order_by` is how many places on through the list modulation moves that, as its order
+/// CV does (decision 534); `reverse` turns its
 /// rows the other way up, as its Direction does; and `x` and `y` are numbers in place of the
 /// order's own, `00` for its own. `length` and `start` are the window of rows the order walks
 /// (decision 401): `length` so many rows more or fewer than the loop's, `80` for none, its rows
@@ -472,6 +475,7 @@ pub const MOST_ORDER_NUMBER: u8 = 16;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkMove {
     pub order: u8,
+    pub order_by: i8,
     pub reverse: bool,
     pub x: u8,
     pub y: u8,
@@ -483,7 +487,8 @@ pub struct WalkMove {
 impl Default for WalkMove {
     fn default() -> Self {
         Self {
-            order: ORDER_AS_WRITTEN,
+            order: ORDER_OWN,
+            order_by: 0,
             reverse: false,
             x: 0,
             y: 0,
@@ -530,6 +535,18 @@ pub const CHAIN_ORDER_NAMES: [&str; Order::ALL.len()] = [
     "Snake checker",
     "Cartesian 1 3",
 ];
+
+/// The names a track's `Order` (`ORD`) chooses from: `Own`, each phrase's own, then every order
+/// as a chain's has them (decision 534).
+pub const TRACK_ORDER_NAMES: [&str; Order::ALL.len() + 1] = {
+    let mut names = ["Own"; Order::ALL.len() + 1];
+    let mut at = 0;
+    while at < Order::ALL.len() {
+        names[at + 1] = CHAIN_ORDER_NAMES[at];
+        at += 1;
+    }
+    names
+};
 
 /// How a track walks its chain's phrases, as its settings have it as a turn of the chain starts:
 /// `order` a place in [`Order::ALL`], `00` forward as written, its turns walked as an order walks
@@ -618,16 +635,21 @@ impl WalkMove {
         }
     }
 
-    /// The order a phrase whose own is `own` plays in: so many places on through the list, kept
-    /// at either end of it, with its numbers. Moved onto another kind, it has that kind's numbers
-    /// as the list gives them, unless `x` or `y` gives its own.
+    /// The order a phrase whose own is `own` plays in: its own, or the track's in its place,
+    /// then so many places on through the list as modulation moves it, kept at either end, with
+    /// its numbers. On another kind than its own, it has that kind's numbers as the list gives
+    /// them, unless `x` or `y` gives its own.
     pub fn order_of(self, own: Order) -> Order {
-        let by = i32::from(self.order) - i32::from(ORDER_AS_WRITTEN);
-        let moved = match by {
-            0 => own,
+        let last = Order::ALL.len() - 1;
+        let chosen = match self.order {
+            ORDER_OWN => own,
+            place => Order::ALL[(usize::from(place) - 1).min(last)],
+        };
+        let moved = match self.order_by {
+            0 => chosen,
             by => {
-                let last = Order::ALL.len() as i32 - 1;
-                Order::ALL[(own.listed() as i32 + by).clamp(0, last) as usize]
+                let at = chosen.listed() as i32 + i32::from(by);
+                Order::ALL[at.clamp(0, last as i32) as usize]
             }
         };
         moved.numbered(self.x, self.y)
@@ -1625,28 +1647,48 @@ mod tests {
     }
 
     #[test]
-    fn a_walk_moves_through_the_list_from_the_phrases_own_and_numbers_it() {
-        let by = |order: u8| WalkMove {
+    fn a_walk_plays_the_phrases_own_order_or_the_tracks_and_numbers_it() {
+        let by = |order_by: i8| WalkMove {
+            order_by,
+            ..WalkMove::default()
+        };
+        // `Own` is the phrase's; a named one is in its place, whatever the phrase's.
+        assert_eq!(WalkMove::default().order_of(Order::Jump(5)), Order::Jump(5));
+        let named = |order: u8| WalkMove {
             order,
             ..WalkMove::default()
         };
-        assert_eq!(WalkMove::default().order_of(Order::Jump(5)), Order::Jump(5));
-        assert_eq!(by(0x81).order_of(Order::Forward), Order::Reverse);
+        assert_eq!(named(1).order_of(Order::Jump(5)), Order::Forward);
+        assert_eq!(named(2).order_of(Order::Jump(5)), Order::Reverse);
         assert_eq!(
-            by(0x7F).order_of(Order::Forward),
+            named(0xFF).order_of(Order::Forward),
+            Order::Cartesian(Cartesian::START),
+            "kept to the list"
+        );
+        assert_eq!(TRACK_ORDER_NAMES[0], "Own");
+        assert_eq!(TRACK_ORDER_NAMES[2], "Reverse");
+        // Modulation moves it places on through the list, from the phrase's own or the track's.
+        assert_eq!(by(1).order_of(Order::Forward), Order::Reverse);
+        let both = WalkMove {
+            order_by: 1,
+            ..named(2)
+        };
+        assert_eq!(both.order_of(Order::Forward), Order::UpDown);
+        assert_eq!(
+            by(-1).order_of(Order::Forward),
             Order::Forward,
             "kept at the start"
         );
         assert_eq!(
-            by(0xFF).order_of(Order::Forward),
+            by(127).order_of(Order::Forward),
             Order::Cartesian(Cartesian::START),
             "and at the end"
         );
         // Onto another kind with the list's numbers; a snake is its own place.
-        assert_eq!(by(0x7F).order_of(Order::Hopscotch), Order::Jump(JUMP_START));
-        assert_eq!(by(0x81).order_of(Order::Jump(5)), Order::Hopscotch);
+        assert_eq!(by(-1).order_of(Order::Hopscotch), Order::Jump(JUMP_START));
+        assert_eq!(by(1).order_of(Order::Jump(5)), Order::Hopscotch);
         assert_eq!(
-            by(0x81).order_of(Order::Snake(Snake::Zigzag)),
+            by(1).order_of(Order::Snake(Snake::Zigzag)),
             Order::Snake(Snake::Columns)
         );
         let numbered = |x, y| WalkMove {

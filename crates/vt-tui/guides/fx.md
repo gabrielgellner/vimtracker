@@ -113,7 +113,7 @@ A list's value can't glide, so `~` goes between lock and hold.
 | `DLP` | Dice loop: `00` off, `01` to `10` steps, `11` 32, `12` 64 |
 | `DMU` | Dice mutate: `00` a locked loop, `FF` fresh dice |
 | `DJMP` | Dice jump: the chance of another step's dice in the loop |
-| `ORD` | The order, places on in the list from the phrase's own: `80` its own |
+| `ORD` | The order by name, in place of the phrase's own: `00` its own |
 | `REV` | The walk the other way up, `01`, or as written, `00` |
 | `ORDX` | The order's first number: `00` the phrase's own, `01` to `10` |
 | `ORDY` | The order's second number: `00` the phrase's own, `01` to `10` |
@@ -1156,14 +1156,14 @@ does, read before the row lands, as `JMP` is: a lock on a row moves the step tha
 
 | Command | Does |
 |---|---|
-| `ORD` | Goes so many places on through the list of orders |
+| `ORD` | Names the order, `00` the phrase's own |
 | `REV` | Turns the walk the other way up |
 | `ORDX` and `ORDY` | The order's numbers, `00` its own |
 | `PLEN` | Rows more or fewer than the loop's, `80` as written |
 | `PSTA` | The row the window starts on |
 | `CUE` `01` | Has a new window wait for its loop |
 
-`ORD` counts from the phrase's own order, `80` as written.
+`ORD` names an order from the list, chosen with `K`: `01` is `Forward` and `02` `Reverse`.
 
 `PLEN` and `PSTA` are the window of rows the order walks, read the same way.
 
