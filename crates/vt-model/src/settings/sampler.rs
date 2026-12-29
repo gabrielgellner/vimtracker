@@ -47,7 +47,7 @@ pub const SLICE_CHOICES: [&str; 256] = {
 /// How a sampler's note plays its sample: through once, round its loop, back and forth in it, on
 /// through the slices after its own, or round its loop in time with the song, as [`PlayMode`]
 /// says.
-pub const PLAY_CHOICES: [&str; 5] = ["One-shot", "Loop", "Ping-pong", "Thru", "Tempo"];
+pub const PLAY_CHOICES: [&str; 6] = ["One-shot", "Loop", "Ping-pong", "Thru", "Tempo", "Sustain"];
 
 /// How a sampler's note plays its sample, its `Play`. A loop is the entry's own if it has one,
 /// or else the whole of what plays.
@@ -68,6 +68,11 @@ pub enum PlayMode {
     /// the Octatrack's and Simpler's synced loops play. Its warp says how it gets there. An entry
     /// that doesn't say how long it is loops at its own speed.
     Tempo,
+    /// Round its loop as `Loop` does while the note is held, and from the note's end on out of
+    /// the loop to the end of what plays, under the envelope's release, as an Akai's loop until
+    /// release and Sampler's sustain loop do (#1246). A loop that reaches the end of what plays
+    /// has nothing after it, and goes on round.
+    Sustain,
 }
 
 impl PlayMode {
@@ -78,7 +83,8 @@ impl PlayMode {
             1 => Self::Loop,
             2 => Self::PingPong,
             3 => Self::Thru,
-            _ => Self::Tempo,
+            4 => Self::Tempo,
+            _ => Self::Sustain,
         }
     }
 }
@@ -137,7 +143,7 @@ pub(super) const SAMPLER: [Entry; 7] = [
     share("length", "Length", "SLEN", 0xFF)
         .means("how much of the sample or slice plays from Start"),
     Entry {
-        meaning: "how a note plays it: once, round its loop, back and forth, on or to tempo",
+        meaning: "how a note plays it: once, round its loop, back and forth, on, to tempo or held",
         key: "play",
         name: "Play",
         label: Some("PLY"),

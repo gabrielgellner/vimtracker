@@ -79,6 +79,8 @@ pub(crate) struct Cut {
     pub loop_at: f64,
     pub mode: PlayMode,
     pub turned: bool,
+    /// Whether the note has ended, so under `Sustain` it's out of its loop (#1246).
+    pub let_go: bool,
 }
 
 impl Default for Cut {
@@ -89,6 +91,7 @@ impl Default for Cut {
             loop_at: 0.0,
             mode: PlayMode::OneShot,
             turned: false,
+            let_go: false,
         }
     }
 }
@@ -212,13 +215,21 @@ impl Region {
                     }
                     _ => (from, to),
                 };
-                looping(
-                    from,
-                    to,
-                    crossfade,
-                    mode == PlayMode::PingPong,
-                    cycle.is_some(),
-                )
+                // Let go under `Sustain`, it plays on out of the loop, if there's sound after
+                // it: a loop that reaches the end of what plays goes on round, or the release
+                // would have nothing to play.
+                let left = mode == PlayMode::Sustain && cut.let_go && !span.stretch;
+                if left && to + 1.0 < end {
+                    None
+                } else {
+                    looping(
+                        from,
+                        to,
+                        crossfade,
+                        mode == PlayMode::PingPong,
+                        cycle.is_some(),
+                    )
+                }
             }
         };
         Self {
@@ -255,7 +266,8 @@ impl Region {
 /// and forth it's twice the wave, stretched its loop is the stretcher's to join, and with a loop
 /// of the track's own, `SLP`, it goes round that and not the cycle.
 pub(crate) fn plays_cycle(span: &Span, cut: Cut) -> bool {
-    span.cycle.is_some() && cut.mode == PlayMode::Loop && !span.stretch && cut.loop_at <= 0.0
+    let round = matches!(cut.mode, PlayMode::Loop | PlayMode::Sustain);
+    span.cycle.is_some() && round && !span.stretch && cut.loop_at <= 0.0
 }
 
 /// How much faster than its note a note plays a span, at the program's rate: its tune, and played
@@ -544,6 +556,19 @@ impl Reader {
             .and_then(|tempo| tempo.clock)
             .map_or(self.place, |clock| clock.place);
         self.region.frame(place)
+    }
+
+    /// The note has ended. Under `Sustain` it leaves its loop from where it is and plays on to
+    /// the end of what plays, a crossfade under way carrying on; under any other `Play` nothing
+    /// changes (#1246).
+    pub(crate) fn let_go(&mut self) {
+        if self.cut.mode != PlayMode::Sustain || self.cut.let_go || self.stretches() {
+            return;
+        }
+        self.cut.let_go = true;
+        if let Some(span) = self.span {
+            self.region.looping = Region::new(span, self.cut).looping;
+        }
     }
 
     /// What its track's `Start`, `Length` and `Play` make of its span.

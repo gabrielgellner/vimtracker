@@ -186,8 +186,8 @@ with the cursor has the brighter frame.
 
 A sampler's Machine shows the slice it plays in a box on its right, with a teal line where `Start`
 puts a note's start and a red one where `Length` ends it, so with `Reverse` on the teal line is the
-later one. With `Play` on `Loop` or `Ping-pong` and the track's `Loop` above `00`, a blue line is
-where a note goes back to, and it goes round from there to the red one.
+later one. With `Play` on `Loop`, `Ping-pong` or `Sustain` and the track's `Loop` above `00`, a
+blue line is where a note goes back to, and it goes round from there to the red one.
 
 The Output's box is a meter of the track right after `Trim`, before the filter, so `Trim` can be set
 by eye: `L` and `R` bars from -60 dB to +6 dB, each side's peak, with a faint mark at the highest it
