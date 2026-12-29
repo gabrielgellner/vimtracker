@@ -56,6 +56,7 @@ fn songs_folder() -> PathBuf {
 fn songs() -> Vec<(&'static str, Song)> {
     let songs = vec![
         ("turing-machine", turing_machine()),
+        ("turing-two-ways", turing_two_ways()),
         ("deja-vu", deja_vu()),
         ("euclid", euclid()),
         ("fugue", fugue()),
@@ -323,6 +324,76 @@ fn turing_machine() -> Song {
     }
     four_on_the_floor(&mut song, 1);
     off_beat_hats(&mut song, 2);
+    song
+}
+
+/// The Turing Machine twice, for the chapter on a mod against a generator: track 1 is
+/// `turing-machine`'s own, a written rhythm of one note and a Steps slot moving each note's pitch;
+/// track 2 has an empty phrase and a `Random` kept live on its Note column, drawn again a little
+/// each pass. Each has `Change` on its first macro, on its own `Mutate`. Track 2 starts muted, so
+/// one is heard at a time.
+fn turing_two_ways() -> Song {
+    let mut song = song("turing-two-ways", 118, 0, ScaleKind::Minor, 4);
+    song.seed = 0x7A;
+    let mut rows = hits("x.xx.x.xx.xx.xx.", "C-2");
+    rows[0] = "C-2 7F --- --- ---".to_owned();
+    rows[8] = "C-2 7F --- --- ---".to_owned();
+    voice(&mut song, 0, "MOD", SynthVoice::Acid, &texts(&rows));
+    voice(&mut song, 1, "GEN", SynthVoice::Acid, &[REST; 16]);
+    for track in 0..2 {
+        set(&mut song, track, "acid.cutoff", 0x58);
+        set(&mut song, track, "acid.resonance", 0xB0);
+        set(&mut song, track, "acid.envmod", 0xA0);
+        set(&mut song, track, "acid.decay", 0x60);
+        song.tracks[track].level = 0xC4;
+        song.tracks[track].send_a = 0xA0;
+    }
+    // The mod: eight steps, one a note, each moving the note by up to an octave in the scale.
+    steps_on_pitch(
+        &mut song,
+        0,
+        3,
+        StepsMode::Note,
+        true,
+        0x0C,
+        &[0x00, 0x00, 0x40, 0x00, -0x55, 0xAA, 0x00, 0x95],
+        20,
+    );
+    knob(
+        &mut song,
+        0,
+        "Change",
+        "mod4.mutate",
+        (0x0000, 0x6400),
+        0x3300,
+    );
+    four_on_the_floor(&mut song, 2);
+    off_beat_hats(&mut song, 3);
+    // The generator: notes within the same two octaves, on ten rows of the bar, a new variation
+    // each pass drawing a fifth of them again.
+    let mut line = shape(
+        FillKind::Random,
+        note("C-1"),
+        note("C-3"),
+        Where::Euclid {
+            hits: 10,
+            rotate: 0,
+        },
+    );
+    line.seed = 5;
+    line.vary = 1;
+    line.mutate = 20;
+    let notes = empty_notes(&song);
+    let mut song = generate(song, 1, notes, 16, line);
+    gen_knob(
+        &mut song.tracks[1],
+        0,
+        "Change",
+        (GenColumn::Note, GenParam::Mutate),
+        (0, 100),
+        20,
+    );
+    song.tracks[1].saved_mute = true;
     song
 }
 
@@ -2538,6 +2609,50 @@ fn every_tutorial_song_renders_as_it_did_before_the_engine_ran_generators() {
         assert!(rms > 0.02, "{name} is nearly silent: RMS {rms}");
         assert!(peak < 0.99, "{name} reaches full scale: peak {peak}");
     }
+}
+
+/// In `turing-two-ways`, the mod's phrase holds its rhythm on one note, as the slot moves what's
+/// heard and never what's written, and the generator's holds the line it wrote: ten notes in C
+/// minor between `C-1` and `C-3`. Each track's first macro is `Change`, on its own `Mutate`.
+#[test]
+fn the_two_turing_machines_keep_their_lines_in_different_places() {
+    let song = turing_two_ways();
+    let notes = |track: usize| -> Vec<u8> {
+        first_phrase(&song.tracks[track])
+            .steps()
+            .iter()
+            .filter_map(|step| match step.note {
+                Note::On(number) => Some(number),
+                _ => None,
+            })
+            .collect()
+    };
+    let written = notes(0);
+    assert_eq!(written.len(), 10);
+    assert!(written.iter().all(|&number| number == note("C-2")));
+    assert!(first_phrase(&song.tracks[0]).generators().is_empty());
+
+    let drawn = notes(1);
+    assert_eq!(drawn.len(), 10, "Euclid's ten hits");
+    let (low, high) = (note("C-1"), note("C-3"));
+    for &number in &drawn {
+        assert!((low..=high).contains(&number), "{number} is out of range");
+        assert!(
+            song.saved_scale.contains(number),
+            "{number} isn't in C minor"
+        );
+    }
+    let mut pitches = drawn;
+    pitches.sort_unstable();
+    pitches.dedup();
+    assert!(pitches.len() >= 4, "a line, not a note: {pitches:?}");
+    let shape = first_shape(&song.tracks[1]);
+    assert_eq!((shape.vary, shape.mutate), (1, 20));
+
+    for track in 0..2 {
+        assert_eq!(song.tracks[track].macros[0].name.as_deref(), Some("Change"));
+    }
+    assert!(song.tracks[1].saved_mute && !song.tracks[0].saved_mute);
 }
 
 /// In `marbles-t`, the hat and the percussion toss one coin, so every row is one's or the
