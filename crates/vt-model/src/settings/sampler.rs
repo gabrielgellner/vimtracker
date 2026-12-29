@@ -103,12 +103,12 @@ const fn share(key: &'static str, name: &'static str, label: &'static str, defau
 /// How many settings the sampler has.
 pub const SAMPLER_SETTINGS: usize = SAMPLER.len();
 
-/// How many of them sit before the macros in the table; those added since, `Reverse`, sit at its
+/// How many of them sit before the macros in the table; those added since, `Reverse` and `Loop`, sit at its
 /// end, so no setting's place moves.
 pub(super) const EARLY_SAMPLER: usize = 5;
 
 /// The sampler's own, which it keeps whatever it plays. `Length` isn't `LEN`, which is `Gate`'s.
-pub(super) const SAMPLER: [Entry; 6] = [
+pub(super) const SAMPLER: [Entry; 7] = [
     Entry {
         meaning: "which of the bank's samples plays",
         key: "sample",
@@ -163,4 +163,10 @@ pub(super) const SAMPLER: [Entry; 6] = [
         default: 0,
         place: Place::Own,
     },
+    // Where a looping note goes back to, as the Digitakt's `LOOP` is beside its `STRT` and `LEN`:
+    // a share of what plays, the loop running from there to its end. At `00` the sample's own
+    // loop is the one, or with none all that plays, as before there was one (#1244).
+    share("loop", "Loop", "SLP", 0).means(
+        "where in what plays a looping note goes back to: 00 is the sample's own loop, or all of it",
+    ),
 ];

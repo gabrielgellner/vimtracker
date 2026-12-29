@@ -791,6 +791,7 @@ step can lock any of them:
 | `Length` | `SLEN` | How much plays from there. `FF` is all of it |
 | `Play` | `PLY` | `One-shot`, round its `Loop`, `Ping-pong`, `Thru`, or `Tempo` |
 | `Reverse` | `SREV` | `On` plays the note the other way from the sample's own |
+| `Loop` | `SLP` | Where a looping note goes back to: `00` the sample's own |
 
 `Play` chooses how a note goes through the sample:
 
@@ -801,6 +802,25 @@ step can lock any of them:
 | `Tempo` | Loops in time with the song: see **Loop to tempo** |
 
 On a sample with no loop of its own, `Loop` and `Ping-pong` go round all that plays.
+
+`Loop` gives the track a loop of its own, as an Elektron's `LOOP` beside its `STRT` and `LEN`. It's
+a share of what plays, as `Start` is: the note plays from `Start`, and on reaching the end of
+`Length` goes back to `Loop`, round and round.
+
+| `Loop` | With `Play` on `Loop` or `Ping-pong` |
+|---|---|
+| `00` | The sample's own loop, or with none all that plays |
+| `80` | The second half of what plays |
+| `F0` | Its last sixteenth, a buzz on a short sound |
+
+A step locks it with `SLP`, and an LFO or an envelope can move it, read as each note starts. Rising
+over a bar of notes, the loop tightens on each one.
+
+The track's loop takes the place of the sample's while it's above `00`, and joins over a
+millisecond or so, never the sample's crossfade. It plays at the pitch it was recorded, however
+short, so a tightening loop rises in pitch as it does on the hardware: only the sample's own loop is
+ever **A wave as an oscillator**. `One-shot` and `Thru` don't loop, and `Tempo` keeps the sample's
+loop, whose length it's timed by.
 
 `Start` and `Length` are shares of the slice, or of the whole, counted from where the sample starts
 playing, so on a reversed sample they count back from its end. An LFO or an envelope can move them,

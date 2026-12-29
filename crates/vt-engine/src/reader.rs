@@ -73,6 +73,10 @@ const BEAT_FADE_SECONDS: f64 = 0.004;
 pub(crate) struct Cut {
     pub start: f64,
     pub length: f64,
+    /// Where in what plays a looping note goes back to, as a share of it, the track's `SLP`: its
+    /// loop runs from there to the end of what plays. At none, the sample's own loop is the one,
+    /// or with none all that plays.
+    pub loop_at: f64,
     pub mode: PlayMode,
     pub turned: bool,
 }
@@ -82,6 +86,7 @@ impl Default for Cut {
         Self {
             start: 0.0,
             length: 1.0,
+            loop_at: 0.0,
             mode: PlayMode::OneShot,
             turned: false,
         }
@@ -180,6 +185,13 @@ impl Region {
                     (start, end.min(last), f64::from(found.crossfade))
                 });
                 let (from, to, crossfade) = match own {
+                    // The track's own loop, from its share of what plays to the end of it, in
+                    // place of the sample's. `Tempo` keeps the sample's, whose length it's timed
+                    // by, and a loop is always two frames at least, so a note goes round.
+                    _ if cut.loop_at > 0.0 && mode != PlayMode::Tempo => {
+                        let from = start + (end - start) * cut.loop_at.clamp(0.0, 1.0);
+                        (from.min(end - 2.0).max(start), end, 0.0)
+                    }
                     Some((from, to, crossfade)) if from < to && to > start => {
                         (from, to.min(end), crossfade)
                     }
@@ -240,9 +252,10 @@ impl Region {
 
 /// Whether a note plays a span as one cycle of a wave, an oscillator: the span is a cycle and the
 /// note goes round it forwards, `Play` on `Loop`. Played once it's the sound as recorded, back
-/// and forth it's twice the wave, and stretched its loop is the stretcher's to join.
+/// and forth it's twice the wave, stretched its loop is the stretcher's to join, and with a loop
+/// of the track's own, `SLP`, it goes round that and not the cycle.
 pub(crate) fn plays_cycle(span: &Span, cut: Cut) -> bool {
-    span.cycle.is_some() && cut.mode == PlayMode::Loop && !span.stretch
+    span.cycle.is_some() && cut.mode == PlayMode::Loop && !span.stretch && cut.loop_at <= 0.0
 }
 
 /// How much faster than its note a note plays a span, at the program's rate: its tune, and played
@@ -1739,6 +1752,69 @@ mod tests {
                 out[at]
             );
         }
+    }
+
+    #[test]
+    fn the_tracks_own_loop_runs_from_its_share_of_what_plays_to_its_end() {
+        let data = ramp(1000);
+        let cut = |loop_at: f64, mode: PlayMode| Cut {
+            mode,
+            loop_at,
+            ..Cut::default()
+        };
+        // Half way into frames 200 to 600: once through from 200, then round 400 to 600.
+        let out = read(
+            Reader::new(Some(span(200, 600)), cut(0.5, PlayMode::Loop)),
+            &data,
+            1500,
+        );
+        assert_eq!(out.len(), 1500, "it goes round, so it never ends");
+        assert!((out[100] - 300.0).abs() < 1e-3, "{}", out[100]);
+        let (low, high) = out[450..]
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(low, high), v| {
+                (low.min(*v), high.max(*v))
+            });
+        assert!(low >= 399.0 && high <= 600.0, "{low} to {high}");
+        // It takes the place of the sample's own loop.
+        let own = Span {
+            loop_: Some(LoopSpan {
+                start: 250,
+                end: 300,
+                crossfade: 0,
+            }),
+            ..span(200, 600)
+        };
+        let out = read(
+            Reader::new(Some(own), cut(0.5, PlayMode::Loop)),
+            &data,
+            1500,
+        );
+        let low = out[450..].iter().fold(f32::MAX, |low, v| low.min(*v));
+        assert!(low >= 399.0, "{low}");
+        // At none, the sample's own is the one.
+        let out = read(
+            Reader::new(Some(own), cut(0.0, PlayMode::Loop)),
+            &data,
+            1500,
+        );
+        let high = out[450..].iter().fold(f32::MIN, |high, v| high.max(*v));
+        assert!(high <= 300.0, "{high}");
+        // At the very end it still goes round, a loop of two frames.
+        let out = read(
+            Reader::new(Some(span(200, 600)), cut(1.0, PlayMode::Loop)),
+            &data,
+            1500,
+        );
+        assert_eq!(out.len(), 1500);
+        assert!(out[1000..].iter().all(|v| *v >= 597.0), "it holds the end");
+        // Once through, it's ignored.
+        let out = read(
+            Reader::new(Some(span(200, 600)), cut(0.5, PlayMode::OneShot)),
+            &data,
+            1500,
+        );
+        assert!(out.len() <= 401, "{}", out.len());
     }
 
     #[test]

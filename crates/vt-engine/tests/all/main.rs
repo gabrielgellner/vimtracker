@@ -103,6 +103,7 @@ mod tails;
 mod tempo;
 mod thin;
 mod timing;
+mod track_loop;
 mod track_reset;
 mod tracking;
 mod trim;

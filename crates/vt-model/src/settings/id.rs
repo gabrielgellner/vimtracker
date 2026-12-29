@@ -120,7 +120,13 @@ const LATER_SAMPLER_START: usize = LATER_LANE_START + FX_SLOTS;
 /// Each FX column's lane's settings added after the sampler's, a place for each column of one,
 /// then of the next, in the lane's order: `Jump` (decision 415), `Hold` (decision 422), `Order`
 /// and `Reverse` (decision 431).
-const LATEST_LANE_START: usize = LATER_SAMPLER_START + SAMPLER.len() - EARLY_SAMPLER;
+const LATEST_LANE_START: usize = LATER_SAMPLER_START + LATER_SAMPLER;
+/// How many of the sampler's settings sit between the lanes' two later runs: `Reverse`.
+const LATER_SAMPLER: usize = 1;
+/// The sampler's settings added after all of those, `Loop` (#1244), at the table's end.
+const LATEST_SAMPLER_START: usize = LATEST_LANE_START + LATEST_LANE * FX_SLOTS;
+/// How many of the sampler's settings come before those.
+const EARLIER_SAMPLER: usize = EARLY_SAMPLER + LATER_SAMPLER;
 /// A lane's `Start`, and its `Jump`, the first of those added after the sampler's.
 const LANE_START_AT: usize = EARLY_LANE;
 const LANE_JUMP_AT: usize = EARLY_LANE + 1;
@@ -311,9 +317,12 @@ impl SettingId {
     /// Whether a sampler's note plays its part of the sample the other way from the sample's own:
     /// `0` as the sample plays, `1` turned round (decision 412).
     pub const SAMPLE_REVERSE: Self = Self(LATER_SAMPLER_START as u16);
+    /// Where in what it plays a sampler's looping note goes back to, as a share of it: `00` its
+    /// sample's own loop, or with none all that plays (#1244).
+    pub const SAMPLE_LOOP: Self = Self(LATEST_SAMPLER_START as u16);
 
     /// How many settings there are.
-    pub const COUNT: usize = LATEST_LANE_START + LATEST_LANE * FX_SLOTS;
+    pub const COUNT: usize = LATEST_SAMPLER_START + SAMPLER.len() - EARLIER_SAMPLER;
 
     /// Every setting, in the table's order.
     pub fn all() -> impl Iterator<Item = Self> {
@@ -382,8 +391,12 @@ impl SettingId {
     pub const fn sampler(setting: usize) -> Option<Self> {
         if setting < EARLY_SAMPLER {
             Some(Self((SAMPLER_START + setting) as u16))
-        } else if setting < SAMPLER.len() {
+        } else if setting < EARLIER_SAMPLER {
             Some(Self((LATER_SAMPLER_START + setting - EARLY_SAMPLER) as u16))
+        } else if setting < SAMPLER.len() {
+            Some(Self(
+                (LATEST_SAMPLER_START + setting - EARLIER_SAMPLER) as u16,
+            ))
         } else {
             None
         }
@@ -484,6 +497,9 @@ impl SettingId {
     /// [`owner`](Self::owner), worked out from where it is, for the table `owner` reads.
     const fn find_owner(self) -> (Owner, usize) {
         let at = self.index();
+        if at >= LATEST_SAMPLER_START {
+            return (Owner::Sampler, EARLIER_SAMPLER + at - LATEST_SAMPLER_START);
+        }
         if at >= LATEST_LANE_START {
             let within = at - LATEST_LANE_START;
             return (
