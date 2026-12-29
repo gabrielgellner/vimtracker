@@ -2622,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "vt-engine"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "hound",
  "realfft",
@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "vt-model"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "hound",
  "realfft",
@@ -2649,7 +2649,7 @@ dependencies = [
 
 [[package]]
 name = "vt-roto"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "midir",
  "serialport",
@@ -2660,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "vt-stretch"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "cc",
  "realfft",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "vt-tui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "base64 0.23.1",
  "clap",

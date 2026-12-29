@@ -2,6 +2,20 @@
 
 All notable changes to this project are written here, from the commit history.
 
+## [0.6.0] - 2026-12-29
+
+### Features
+
+- A sample looped over one cycle of a wave plays as an oscillator ([`54da5c3`](https://github.com/gabrielgellner/vimtracker/commit/54da5c37befdc7306239431fb57641c3f7ad0523))
+- A track's own loop, Loop, that a step or an LFO moves ([`9f2c7a5`](https://github.com/gabrielgellner/vimtracker/commit/9f2c7a5e908f86f907ef31a5aeea63fcd39e4055))
+- The track's loop is drawn on the sampler's waveform ([`b9edd33`](https://github.com/gabrielgellner/vimtracker/commit/b9edd33e9be68c13fef0d534a12519fb557d8387))
+- A track's Order is Own or a named order, not places on through the list ([`27fff8f`](https://github.com/gabrielgellner/vimtracker/commit/27fff8f666a1c309083f06f8e4d18467f0918a67))
+- Play gets Sustain, a loop left at the note's end for the sample's tail ([`b517b42`](https://github.com/gabrielgellner/vimtracker/commit/b517b422d8b0faefdaa3339b1852fa99649a62d1))
+- Keys on Slices has each note play a slice of its own ([`12105b2`](https://github.com/gabrielgellner/vimtracker/commit/12105b2bc149ad1b7385a414be8a945699b63e43))
+- ? opens the guide for what the cursor is on, at its section ([`609a7fb`](https://github.com/gabrielgellner/vimtracker/commit/609a7fb6e06fb592875d04a5fa4f1cde6237c259))
+- Play on Space x, and the : line as a popup that lists matches as you type ([`24a1a36`](https://github.com/gabrielgellner/vimtracker/commit/24a1a366900c05729c4337a782aec139550d4b86))
+- The leader plays and records from Insert on the phrase view ([`6743d83`](https://github.com/gabrielgellner/vimtracker/commit/6743d833bd08d24d06e5fda2634d6bd8ff5a6b88))
+
 ## [0.5.0] - 2026-12-29
 
 ### Bug Fixes
