@@ -1,7 +1,8 @@
-//! The `:` command line: typing, completing with Neovim's keys, `C-n` and `C-p` through the list
-//! of matches, `C-y` taking one and `C-e` closing it (decision 477), `Up` and `Down` going back
-//! through what was run before, as Vim's history does, and `C-r` rolling a new random name on a
-//! name line. `Tab` plays, as on every page.
+//! The `:` command line, a popup over the middle of the page: typing, with the matches for the
+//! word listed under it as it's typed, none chosen (decision 538); `Tab` and `C-n`, `Shift-Tab`
+//! and `C-p` completing the word and going through the matches, `C-y` taking one and `C-e`
+//! closing the list (decision 477); `Up` and `Down` going back through what was run before, as
+//! Vim's history does; and `C-r` rolling a new random name on a name line.
 
 pub(crate) mod completion;
 pub(crate) mod history;
@@ -13,6 +14,9 @@ use std::time::Instant;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
 
 use crate::app::App;
 use crate::input::bindings::Cmd;
@@ -24,6 +28,7 @@ use crate::overlays::command::history::CommandHistory;
 use crate::overlays::picker::exploring::{rolled_line, taken_in};
 use crate::pages::{Ctx, CtxMut, Outcome};
 use crate::services::config::home_folder;
+use crate::widgets::{popup, theme};
 
 /// The `:` line as typed so far, the list of matches above it, and the lines run before.
 #[derive(Default)]
@@ -49,10 +54,6 @@ pub enum CommandKey {
     Run,
     /// Leave the line, or close the list of matches, keeping what's typed.
     Close,
-    /// Play, or pause in place, as `Tab` does on every page.
-    Play,
-    /// Play from the start.
-    PlayFromStart,
     /// An older line run before, or up the list.
     Older,
     /// A newer line run before, or down the list.
@@ -89,13 +90,13 @@ impl Overlay for CommandLine {
         ),
         (
             "Tab",
-            Cmd::InCommand(CommandKey::Play),
-            "Play, or pause in place",
+            Cmd::InCommand(CommandKey::NextMatch),
+            "Complete the word, or the next match",
         ),
         (
             "S-Tab",
-            Cmd::InCommand(CommandKey::PlayFromStart),
-            "Play from the start",
+            Cmd::InCommand(CommandKey::PreviousMatch),
+            "Complete the word, or the match before",
         ),
         (
             "Up",
@@ -143,8 +144,10 @@ impl Overlay for CommandLine {
         let Cmd::InCommand(key) = cmd else {
             return Outcome::Passed;
         };
-        let menu_was_open = self.menu.is_some();
-        if menu_was_open && self.menu_key(key) {
+        // A list shown as the line is typed takes no key but `C-e`: the rest mean what they do
+        // with none open, so `Enter` runs what's typed and `Tab` completes it.
+        let chosen_from = self.menu.as_ref().is_some_and(|menu| !menu.shown_typing);
+        if self.menu_key(key) {
             return Outcome::Done;
         }
         let outcome = match key {
@@ -153,8 +156,6 @@ impl Overlay for CommandLine {
                 Outcome::Close
             }
             CommandKey::Run => self.run(ctx),
-            CommandKey::Play => return Outcome::Do(Cmd::PauseOrResume),
-            CommandKey::PlayFromStart => return Outcome::Do(Cmd::PlayFromStart),
             CommandKey::NextMatch | CommandKey::Accept => {
                 self.complete(false, ctx);
                 Outcome::Done
@@ -191,8 +192,12 @@ impl Overlay for CommandLine {
                 Outcome::Done
             }
         };
-        if menu_was_open {
-            self.narrow_menu(ctx);
+        if matches!(
+            key,
+            CommandKey::Older | CommandKey::Newer | CommandKey::Erase
+        ) && matches!(outcome, Outcome::Done)
+        {
+            self.list_matches(chosen_from, ctx);
         }
         outcome
     }
@@ -211,29 +216,59 @@ impl Overlay for CommandLine {
 
     /// A character is typed into the line, and any other key does nothing.
     fn text(&mut self, key: Key, ctx: &mut CtxMut) -> Outcome {
-        let menu_was_open = self.menu.is_some();
+        let chosen_from = self.menu.as_ref().is_some_and(|menu| !menu.shown_typing);
         if let KeyCode::Char(c) = key.code
             && !key.ctrl
         {
             self.history.stop();
             self.line.push(c);
-        }
-        if menu_was_open {
-            self.narrow_menu(ctx);
+            self.list_matches(chosen_from, ctx);
         }
         Outcome::Done
     }
 
-    /// The list of matches, over the status line the `:` line is in, under the word they finish.
-    /// The line itself is the status line's.
+    /// The line in a box over the middle of the page, as wide as a guide's text, and the list of
+    /// matches under it. With a short page the box stays whole and the list takes what's left.
     fn draw(&mut self, frame: &mut Frame, area: Rect, _ctx: &Ctx) {
+        let width = LINE_WIDTH.min(area.width.saturating_sub(4)).max(20);
+        let middle = popup::centred(area, width, 3);
+        // A little above the middle, so the list under it has the room.
+        let window = Rect {
+            y: middle.y.saturating_sub(LIST_ROOM / 2).max(area.y),
+            ..middle
+        };
+        let border = popup::border().title(Span::styled(
+            " Command ",
+            Style::new().add_modifier(Modifier::BOLD),
+        ));
+        let inside = popup::draw(frame, window, border);
+        // The end of a line longer than the box stays in sight, with the cursor.
+        let room = usize::from(inside.width).saturating_sub(3);
+        let count = self.line.chars().count();
+        let shown: String = self.line.chars().skip(count.saturating_sub(room)).collect();
+        let line = Line::from(vec![
+            Span::styled(":", Style::new().fg(theme::PEACH)),
+            Span::raw(shown),
+            Span::styled(" ", Style::new().add_modifier(Modifier::REVERSED)),
+        ]);
+        frame.render_widget(Paragraph::new(line), inside);
         if let Some(menu) = &mut self.menu {
-            // Under the names it finishes, after the `:`.
-            let column = 1 + menu.column(&self.line);
-            crate::overlays::picker::draw::draw_menu(frame, area, column, &mut menu.picker);
+            crate::overlays::picker::draw::draw_menu_under(
+                frame,
+                window.bottom().saturating_sub(1),
+                // Its border under the box's.
+                window.x + 3,
+                &mut menu.picker,
+                !menu.shown_typing,
+            );
         }
     }
 }
+
+/// How wide the `:` line's box is, where the page has the room.
+const LINE_WIDTH: u16 = 76;
+/// How many rows the list under the box can take: ten matches and its border.
+const LIST_ROOM: u16 = 12;
 
 impl CommandLine {
     /// Close the list and stop going through the history, as the line is left.
@@ -266,6 +301,13 @@ impl CommandLine {
         let Some(menu) = self.menu.as_mut() else {
             return false;
         };
+        if menu.shown_typing {
+            if key == CommandKey::Dismiss {
+                self.menu = None;
+                return true;
+            }
+            return false;
+        }
         match key {
             CommandKey::Newer | CommandKey::NextMatch => menu.step(1),
             CommandKey::Older | CommandKey::PreviousMatch => menu.step(-1),
@@ -280,10 +322,7 @@ impl CommandLine {
                 self.line = replaced(&self.line, menu.start, &menu.typed);
                 self.menu = None;
             }
-            CommandKey::Erase
-            | CommandKey::RollName
-            | CommandKey::Play
-            | CommandKey::PlayFromStart => return false,
+            CommandKey::Erase | CommandKey::RollName => return false,
         }
         true
     }
@@ -309,14 +348,18 @@ impl CommandLine {
         )
     }
 
-    /// `C-n`, `C-y` or `C-p` with no list open: put the only match in place, or fill in the part
-    /// every match shares and list them, with the first highlighted, or the last for `C-p`.
+    /// `Tab`, `C-n`, `C-y`, `Shift-Tab` or `C-p` with no match chosen: put the only match in
+    /// place, or fill in the part every match shares and list them, with the first highlighted,
+    /// or the last for `Shift-Tab` and `C-p`.
     fn complete(&mut self, backwards: bool, ctx: &CtxMut) {
         self.history.stop();
         let found = self.completions(ctx);
         match found.candidates.as_slice() {
-            [] => {}
-            [only] => self.line = replaced(&self.line, found.start, &only.text),
+            [] => self.menu = None,
+            [only] => {
+                self.line = replaced(&self.line, found.start, &only.text);
+                self.menu = None;
+            }
             _ => {
                 let typed = self.line[found.start.min(self.line.len())..].to_owned();
                 self.line = replaced(&self.line, found.start, found.common());
@@ -324,6 +367,7 @@ impl CommandLine {
                     picker: found.picker(),
                     start: found.start,
                     typed,
+                    shown_typing: false,
                 };
                 if backwards {
                     menu.step(-1);
@@ -357,6 +401,32 @@ impl CommandLine {
             picker,
             start: found.start,
             typed: self.line[found.start.min(self.line.len())..].to_owned(),
+            shown_typing: false,
+        });
+    }
+
+    /// After the line changes: a list a match was being chosen from narrows to what still
+    /// matches, and otherwise the matches for the word are listed with none chosen, or nothing
+    /// once there are none or the word is the only match already.
+    pub(crate) fn list_matches(&mut self, chosen_from: bool, ctx: &CtxMut) {
+        if chosen_from {
+            self.narrow_menu(ctx);
+            if self.menu.is_some() {
+                return;
+            }
+        }
+        let found = self.completions(ctx);
+        let typed = self.line[found.start.min(self.line.len())..].to_owned();
+        let said = match found.candidates.as_slice() {
+            [] => true,
+            [only] => only.text == typed,
+            _ => false,
+        };
+        self.menu = (!said).then(|| CommandMenu {
+            picker: found.picker(),
+            start: found.start,
+            typed,
+            shown_typing: true,
         });
     }
 
@@ -382,6 +452,19 @@ impl CommandLine {
 }
 
 impl App {
+    /// List the matches for the `:` line as it is, with none chosen, as when it's just opened.
+    pub(crate) fn list_command_matches(&mut self) {
+        self.overlays.command.presets = self
+            .track_page
+            .presets_here(self.modes.view, &self.services);
+        let ctx = CtxMut {
+            services: &mut self.services,
+            modes: &self.modes,
+            wheel: &mut self.wheel,
+        };
+        self.overlays.command.list_matches(false, &ctx);
+    }
+
     /// Give the `:` line a key. Once it's left by `Esc` or run, the sections selected for it are
     /// done with, as Vim's `:'<,'>` ends Visual, and a line the history couldn't keep says so if
     /// what it ran said nothing.

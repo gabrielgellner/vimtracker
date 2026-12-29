@@ -1734,7 +1734,7 @@ fn semicolon_held_plays_until_let_go_and_tapped_plays_out() {
 }
 
 #[test]
-fn space_c_plays_from_the_cursor_to_the_end_and_tab_stays_the_songs() {
+fn space_c_plays_from_the_cursor_to_the_end_and_space_x_stays_the_songs() {
     let (mut app, mut realtime) = on_page();
     keys(&mut app, "} l");
     let from = cursor(&app);
@@ -1752,12 +1752,12 @@ fn space_c_plays_from_the_cursor_to_the_end_and_tab_stays_the_songs() {
     assert_eq!(realtime.engine().previews_sounding(), 1);
     play(&mut realtime, &mut app, 1200);
     assert_eq!(realtime.engine().previews_sounding(), 0);
-    keys(&mut app, "Tab");
+    keys(&mut app, "Space x");
     play(&mut realtime, &mut app, 100);
     assert_eq!(
         app.services.reported.transport,
         Transport::Playing,
-        "Tab plays the song"
+        "Space x plays the song"
     );
 }
 

@@ -25,10 +25,31 @@ pub fn draw_popup(frame: &mut Frame, area: Rect, app: &App, now: Instant) {
     if rows.is_empty() {
         return;
     }
-    let lines: Vec<Line> = rows
+    let texts: Vec<String> = rows
         .iter()
-        .map(|(keys, description)| Line::raw(format!("{keys:<6} {description}")))
+        .map(|(keys, description)| format!("{keys:<6} {description}"))
         .collect();
+    // More rows than the screen has go in two columns, the second half beside the first, so no
+    // key is left off.
+    let room = usize::from(area.height.saturating_sub(2)).max(1);
+    let lines: Vec<Line> = if texts.len() > room {
+        let half = texts.len().div_ceil(2);
+        let (left, right) = texts.split_at(half);
+        let width = left
+            .iter()
+            .map(|text| text.chars().count())
+            .max()
+            .unwrap_or(0);
+        left.iter()
+            .enumerate()
+            .map(|(at, text)| match right.get(at) {
+                Some(beside) => Line::raw(format!("{text:<width$}  {beside}")),
+                None => Line::raw(text.clone()),
+            })
+            .collect()
+    } else {
+        texts.into_iter().map(Line::raw).collect()
+    };
     // As wide as its longest row, so no description is cut off.
     let widest = lines.iter().map(Line::width).max().unwrap_or(0);
     let window = popup::bottom_right(area, widest as u16 + 2, lines.len() as u16 + 2);

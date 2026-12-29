@@ -567,6 +567,7 @@ impl Buffer<'_> {
                 inside.y + line as u16,
                 inside.x + 1 + x as u16,
                 &mut picker,
+                true,
             );
         }
     }

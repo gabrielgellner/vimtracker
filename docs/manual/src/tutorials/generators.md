@@ -61,7 +61,7 @@ refuses to write over it. Save your changes somewhere new with `:w` and a folder
 `vimtracker render docs/manual/src/tutorials/songs/euclid euclid.wav --rows 128` writes eight
 bars of it.
 
-Every song starts with the generative track as track 1, and its drums after it. Press `Tab` to
+Every song starts with the generative track as track 1, and its drums after it. Press `Space x` to
 play.
 
 ## Building from an empty song
@@ -136,7 +136,7 @@ The song has a loop already kept, and `Change` at `20%`, so it wanders away from
     moves the note by up to an octave either way, and `Mutate` `20%`.
 *   **Track 2:** the kick. **Track 3:** the hats.
 
-`Tab`. The line starts on C and drifts, and the box shows each value drawn in place of its bar,
+`Space x`. The line starts on C and drifts, and the box shows each value drawn in place of its bar,
 shaded. When you like where it's got to, turn `Mutate` to `0%`: the loop you hear is locked and
 plays every time, as the module's knob fully right locks it. The draws aren't saved, so
 `Space g a` on the slot keeps it in the song, written in as its values. The song's eight values
@@ -183,7 +183,7 @@ it has a `Rate` to map, for a register that steps in time rather than with the n
 **Try next.**
 
 *   **Let it drift by itself:** a slow LFO on `Change`. `Mod 5`, an `LFO`, with `Dest`
-    `Macro 1 Change`, `Rate` `8 bars` and `Depth` `40`, and `Change` at `20`. `Tab`: `Change`
+    `Macro 1 Change`, `Rate` `8 bars` and `Depth` `40`, and `Change` at `20`. `Space x`: `Change`
     swings from below `00` to `60` and back every 8 bars, the band showing where it's heard with
     a mark where you set it. At `00` the loop is locked, so for two bars in eight the line holds
     where it had drifted to; then it wanders on from there.
@@ -206,7 +206,7 @@ can put on any track, keeping that track's sound (see **Patches** in **Gen, the 
     Steps slot goes into `Mod 3`, the first going nowhere, and the macros into the first three
     holding nothing, every mapping moved to match: `Change` turns `Mod 3`'s `Mutate` there. The
     status line says where each part went, and `u` takes it all off at once.
-3.  `Tab`. The kick's beats now wander in pitch from the same kind of loop, through the kick's
+3.  `Space x`. The kick's beats now wander in pitch from the same kind of loop, through the kick's
     own sound, and its Macros page, `Space 7` then `L`, shows `Change`, `Length` and `Range`, to play as on
     track 1.
 
@@ -478,7 +478,7 @@ over 26 bars, and the phrase plays the same pass again only after 105 passes.
 *   **FX 3, the probability loop:** `CHA 80` on row `00`, `CHA 40` on `03` and `CHA 80` on `06`;
     lane `7/2`, and the title says `FX3:7/2`.
 
-`Tab`. The notes are all `E-3` on the grid, but no two bars sound alike.
+`Space x`. The notes are all `E-3` on the grid, but no two bars sound alike.
 
 *   **Track 2, `BS`:** `Acid`, `Cutoff` `48`, `Resonance` `A0`; `Level` `D0`. Shape on its empty
     Note column of 16 rows: `Fill` `Acid`, `From` `E-2`, `To` `E-3`, `Octave` `30%`, `Where`
@@ -1063,7 +1063,7 @@ at a time.
     column: `Fill` `Ring`, `From` `D-1`, `To` `D-2`, `Change` `0%`, `Chance` `60%`, `Length` 5.
 *   **Track 3:** the kick. **Track 4:** the hats.
 
-**Play it.** `Tab`, and `Space 8` on track 1 for Gen: the ring's device has `From` and
+**Play it.** `Space x`, and `Space 8` on track 1 for Gen: the ring's device has `From` and
 `To`, then `Change`, `Chance` and `Length`.
 
 *   `Change` up to `40%` while it plays: the bar changes more each time round, and at `100%`
@@ -1726,7 +1726,7 @@ On track 1's Mod page:
     `1 bar`, `Depth` `0C`, an octave either way. Its picture is the attractor seen side on, its
     two wings an S, and `Axis` reads `x`.
 
-`Tab`. The tune circles a few notes for a bar or two, then flips to another register, as the
+`Space x`. The tune circles a few notes for a bar or two, then flips to another register, as the
 point flips from one wing to the other.
 
 The mode in its title is `Free`, so it runs on through the notes. Mode `Hold` holds where it is

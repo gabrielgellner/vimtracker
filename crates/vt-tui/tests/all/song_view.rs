@@ -635,7 +635,7 @@ fn capital_v_over_sections_then_loop_loops_them_from_the_next_launch_line() {
 
     // Set while playing a section outside it, it waits for the bar, and its first section
     // starts there.
-    special(&mut app, KeyCode::BackTab);
+    tap(&mut app, " X");
     block(&mut rt, &mut app);
     press(&mut app, "kVj");
     command(&mut app, "loop");
@@ -717,8 +717,7 @@ fn jamming() -> (App, Realtime) {
     let (mut app, mut realtime) = app();
     press(&mut app, " 1alllllgd 1lgd 1");
     assert_eq!(app.song().sections[1].chains[..2], [Some(1), Some(1)]);
-    press(&mut app, "\t");
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     play_on(&mut app, &mut realtime, 1);
     assert_eq!(app.services.reported.transport, Transport::Playing);
     (app, realtime)
@@ -874,7 +873,7 @@ fn the_transport_and_project_page_say_the_tempo_playing_and_the_project_keeps_th
         status_line(&app).contains(" 120 BPM "),
         "stopped, the song's"
     );
-    special(&mut app, KeyCode::BackTab);
+    tap(&mut app, " X");
     play_on(&mut app, &mut realtime, 1);
     assert_eq!(app.services.reported.transport, Transport::Playing);
     assert!(

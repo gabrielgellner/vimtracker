@@ -189,10 +189,10 @@ fn ctrl_n_and_ctrl_p_move_through_ks_list() {
     assert_eq!(weights(&app), [0xF, 0xE, 0xF, 0xF, 0xF]);
 }
 
-/// `Ctrl-e` closes the list and puts back what was typed, still typing; and `Tab` plays while
-/// typing, completing nothing (decision 477).
+/// `Ctrl-e` closes the list and puts back what was typed, still typing; and `Tab` does nothing
+/// while typing: it neither plays nor completes (decision 538).
 #[test]
-fn ctrl_e_closes_the_list_and_tab_plays_while_typing() {
+fn ctrl_e_closes_the_list_and_tab_does_nothing_while_typing() {
     use vt_engine::engine::Transport;
     let (mut app, mut realtime) = app_with(&[E; 16]);
     command(&mut app, "set scale=minor-pentatonic");
@@ -211,7 +211,7 @@ fn ctrl_e_closes_the_list_and_tab_plays_while_typing() {
     assert_eq!(weights(&app), [0xF; 5]);
     press(&mut app, KeyCode::Tab);
     crate::common::block(&mut realtime, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
+    assert_ne!(app.services.reported.transport, Transport::Playing);
     assert_eq!(listed(&app), None, "Tab lists nothing");
     let tokens = panel(&app).tokens.as_ref().unwrap();
     assert!(tokens.field.inserting().is_some(), "and typing goes on");

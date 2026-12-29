@@ -427,6 +427,7 @@ impl Tokens {
             picker,
             start: found.start,
             typed,
+            shown_typing: false,
         });
         Did::Moved
     }
@@ -456,6 +457,7 @@ impl Tokens {
                     picker: found.picker(),
                     start: found.start,
                     typed,
+                    shown_typing: false,
                 };
                 if backwards {
                     menu.step(-1);
@@ -543,6 +545,7 @@ impl Tokens {
             picker,
             start: found.start,
             typed: self.field.typed_word().unwrap_or_default().to_owned(),
+            shown_typing: false,
         });
     }
 

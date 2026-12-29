@@ -159,7 +159,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "lane",
         rows: LANE,
-        keys: "lllll:lane 3<Enter><Tab>",
+        keys: "lllll:lane 3<Enter> x",
         play: 21,
         voice: Some(SynthVoice::VirtualAnalog),
         ..PLAIN
@@ -169,7 +169,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "lane-moved",
         rows: LANE,
-        keys: "lllll:lane 3<Enter><Tab>",
+        keys: "lllll:lane 3<Enter> x",
         play: 21,
         voice: Some(SynthVoice::VirtualAnalog),
         song: Some(lane_moved),
@@ -196,7 +196,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-fx",
         rows: LANE,
-        keys: " 5LLKComp<Enter>l==hji40}KEQ3<Enter>jjiD0li50}KLimit<Enter><Tab>",
+        keys: " 5LLKComp<Enter>l==hji40}KEQ3<Enter>jjiD0li50}KLimit<Enter> x",
         play: 6,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -207,7 +207,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-fx-zoom",
         rows: LANE,
-        keys: " 7zi<Tab>",
+        keys: " 7zi x",
         play: 40,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -219,7 +219,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-fx-zoom-comb",
         rows: LANE,
-        keys: " 7zi}}<Tab>",
+        keys: " 7zi}} x",
         play: 40,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -244,7 +244,7 @@ const SHOTS: &[Shot] = &[
     // Output (`sends_to_b`).
     Shot {
         name: "track-return",
-        keys: " 5WWWWWWgg0j<Tab>",
+        keys: " 5WWWWWWgg0j x",
         play: 8,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -264,7 +264,7 @@ const SHOTS: &[Shot] = &[
     // Mod 1's envelope shaped, and Mod 4's LFO sent to the cutoff.
     Shot {
         name: "track-mod",
-        keys: " 5Lji20<Enter>ji300<Enter>ji400<Enter>lkki60<Enter>ggllll$K/cut<Enter>0jjji+30<Enter><Tab>",
+        keys: " 5Lji20<Enter>ji300<Enter>ji400<Enter>lkki60<Enter>ggllll$K/cut<Enter>0jjji+30<Enter> x",
         play: 3,
         size: FULL,
         ..PLAIN
@@ -273,7 +273,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-clouds",
         rows: LANE,
-        keys: " 7KClouds<Enter>jjiC0<Enter><Tab>",
+        keys: " 7KClouds<Enter>jjiC0<Enter> x",
         play: 12,
         voice: Some(SynthVoice::VirtualAnalog),
         size: FULL,
@@ -286,7 +286,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "track-gen",
         rows: &[],
-        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8j$M2:macro Dense<Enter>k$M2<Tab>",
+        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8j$M2:macro Dense<Enter>k$M2 x",
         play: 6,
         voice: Some(SynthVoice::Acid),
         size: FULL,
@@ -350,7 +350,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "macro-panel",
         rows: &[],
-        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8j$M2:macro Dense<Enter>k$M2<C-w>c Tl__<Tab>",
+        keys: "vGSK/acid<Enter>L 5}ji60M1jM1:macro Bite<Enter> 8j$M2:macro Dense<Enter>k$M2<C-w>c Tl__ x",
         play: 6,
         voice: Some(SynthVoice::Acid),
         size: FULL,
@@ -407,7 +407,7 @@ const SHOTS: &[Shot] = &[
     Shot {
         name: "mixer-folded",
         rows: &[],
-        keys: " 4za<Tab>",
+        keys: " 4za x",
         play: 10,
         size: FULL,
         song: Some(band),

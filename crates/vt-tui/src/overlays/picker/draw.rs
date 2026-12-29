@@ -150,30 +150,30 @@ fn hint(picker: &Picker, hint: &str) -> Line<'static> {
     hint_line(hint, &switches)
 }
 
-/// Draw the list of matches the command line's Tab shows, as a small box that sits on the status
-/// line, above the command line in the bottom row of `status`, with its names under the word
-/// they finish, which starts `column` characters in. It's after Vim's popup menu, with no search
-/// line, as the command line is its search.
-pub(crate) fn draw_menu(frame: &mut Frame, status: Rect, column: usize, picker: &mut Picker) {
-    let row = status.bottom().saturating_sub(1);
-    menu_in(frame, picker, |area, width, height| {
-        let left = column.saturating_sub(GUTTER + 1) as u16;
-        popup::above(area, row, left, width, height)
-    });
-}
-
 /// Draw the same list under a row of the screen, its names under the token they go in place of,
 /// which starts at `column` on the screen: what `K` and `C-n` offer in a field of tokens
 /// (decision 458).
-pub(crate) fn draw_menu_under(frame: &mut Frame, row: u16, column: u16, picker: &mut Picker) {
-    menu_in(frame, picker, |area, width, height| {
+pub(crate) fn draw_menu_under(
+    frame: &mut Frame,
+    row: u16,
+    column: u16,
+    picker: &mut Picker,
+    chosen: bool,
+) {
+    menu_in(frame, picker, chosen, |area, width, height| {
         let left = column.saturating_sub((GUTTER + 1) as u16);
         popup::below(area, row, left, width, height)
     });
 }
 
-/// Draw the list of matches in the window `place` gives, from the screen and the list's size.
-fn menu_in(frame: &mut Frame, picker: &mut Picker, place: impl Fn(Rect, u16, u16) -> Rect) {
+/// Draw the list of matches in the window `place` gives, from the screen and the list's size,
+/// with its match highlighted if one is `chosen`.
+fn menu_in(
+    frame: &mut Frame,
+    picker: &mut Picker,
+    chosen: bool,
+    place: impl Fn(Rect, u16, u16) -> Rect,
+) {
     let area = frame.area();
     let columns = Columns::of(picker);
     let list_width =
@@ -197,6 +197,7 @@ fn menu_in(frame: &mut Frame, picker: &mut Picker, place: impl Fn(Rect, u16, u16
         &columns,
         usize::from(inner.width),
         usize::from(inner.height),
+        chosen,
     );
     frame.render_widget(Paragraph::new(lines), inner);
 }
@@ -245,7 +246,7 @@ fn list(picker: &Picker, columns: &Columns, area: Rect) -> Vec<Line<'static>> {
         lines.push(tag_row(&tags, width));
     }
     let room = usize::from(area.height).saturating_sub(lines.len());
-    lines.extend(rows(picker, columns, width, room));
+    lines.extend(rows(picker, columns, width, room, true));
     lines
 }
 
@@ -270,7 +271,13 @@ fn tag_row(tags: &[(String, usize)], width: usize) -> Line<'static> {
 }
 
 /// The rows that fit in `room`, from the picker's first row shown.
-fn rows(picker: &Picker, columns: &Columns, width: usize, room: usize) -> Vec<Line<'static>> {
+fn rows(
+    picker: &Picker,
+    columns: &Columns,
+    width: usize,
+    room: usize,
+    chosen: bool,
+) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for (at, row) in picker
         .rows()
@@ -291,7 +298,7 @@ fn rows(picker: &Picker, columns: &Columns, width: usize, room: usize) -> Vec<Li
             }
             Row::Item(item) => item_spans(picker, columns, at, *item, width),
         };
-        lines.push(if at == picker.selected {
+        lines.push(if chosen && at == picker.selected {
             selected(spans, width)
         } else {
             Line::from(spans)
@@ -565,7 +572,6 @@ fn preview_lines(picker: &Picker, area: Rect) -> Vec<Line<'static>> {
 mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
-    use ratatui::layout::Rect;
 
     use crate::input::keys::Key;
     use crate::overlays::picker::{Item, Pick, Picker};
@@ -614,9 +620,8 @@ mod tests {
         let mut picker = sounds(20);
         picker.selected = 9;
         let mut terminal = Terminal::new(TestBackend::new(163, 42)).unwrap();
-        let status = Rect::new(0, 40, 163, 2);
         terminal
-            .draw(|frame| super::draw_menu(frame, status, 0, &mut picker))
+            .draw(|frame| super::draw_menu_under(frame, 20, 0, &mut picker, true))
             .unwrap();
         let shown = text(&terminal);
         assert!(shown.contains("12 sound"), "three rows under it\n{shown}");

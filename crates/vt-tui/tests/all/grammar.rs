@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ratatui::crossterm::event::KeyCode;
 use vt_engine::engine::Engine;
 use vt_engine::link::{Realtime, connect};
 use vt_engine::published::Published;
@@ -817,7 +816,7 @@ fn help_lists_keys_from_the_table_and_any_key_closes_it() {
     let rows = app.help_rows();
     assert!(
         rows.iter()
-            .any(|r| r.contains("Shift-Tab") && r.contains("from the start"))
+            .any(|r| r.contains("Space X") && r.contains("from the start"))
     );
     assert!(rows.iter().any(|r| r.contains("i b")));
     keys(&mut app, "j");
@@ -2626,7 +2625,7 @@ fn dot_applies_the_same_shape_with_ends_from_what_is_there() {
 fn the_transport_keys_work_with_the_panel_open() {
     let (mut app, _rt) = app_of(&velocities("10", "7F", "40"));
     keys(&mut app, "lvGS");
-    app.key(Key::new(KeyCode::Tab), Instant::now());
+    keys(&mut app, " x");
     assert_eq!(app.modes.mode, Mode::Shape);
 }
 

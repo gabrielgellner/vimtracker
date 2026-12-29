@@ -125,7 +125,7 @@ pub enum Outcome {
     /// the mixer, by row and field, as a jump `Ctrl-O` comes back from, as `/` lands.
     Land { row: usize, field: usize },
     /// Done, and this command of the table's runs as `App::run` runs it, the mode staying as it
-    /// is, as `Tab` plays from a field jump.
+    /// is, as `Space x` plays from the shape panel.
     Do(Cmd),
     /// Done, and the shape panel opens with this, heard as it opens, as `gl` opens it again on a
     /// live generator.
@@ -251,8 +251,10 @@ impl App {
         let covered = self.overlays.picker.is_some()
             || self.overlays.guide.open.is_some()
             || self.overlays.shape.is_some()
-            || matches!(self.modes.mode, Mode::Help | Mode::Picker | Mode::Guide)
-            || (self.modes.mode == Mode::Command && self.overlays.command.menu.is_some());
+            || matches!(
+                self.modes.mode,
+                Mode::Help | Mode::Picker | Mode::Guide | Mode::Command
+            );
         // Only worked out while keys are typed, as the list of what follows them is.
         let continued = |_: &Instant| {
             !self.grammar.pending.is_empty()

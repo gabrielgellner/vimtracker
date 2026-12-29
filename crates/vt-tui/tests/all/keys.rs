@@ -20,14 +20,17 @@ fn the_transport_keys_play_pause_and_restart() {
     let (mut app, mut rt) = app();
     press(&mut app, "jjj");
     let mut now = Instant::now();
-    let mut hit = |app: &mut App, rt: &mut Realtime, key: Key| {
+    let mut hit = |app: &mut App, rt: &mut Realtime, keys: &[Key]| {
         now += Duration::from_millis(1000);
-        app.key(key, now);
-        app.key_released(key, now);
+        for key in keys {
+            app.key(*key, now);
+            app.key_released(*key, now);
+        }
         block(rt, app);
     };
     let space_c = |app: &mut App| press(app, " c");
-    let (tab, back_tab) = (Key::new(KeyCode::Tab), Key::new(KeyCode::BackTab));
+    let tab = &[Key::char(' '), Key::char('x')][..];
+    let back_tab = &[Key::char(' '), Key::char('X')][..];
 
     // Space c plays from the cursor, and restarts there.
     space_c(&mut app);
@@ -35,7 +38,7 @@ fn the_transport_keys_play_pause_and_restart() {
     assert_eq!(app.services.reported.transport, Transport::Playing);
     assert_eq!(app.services.reported.playhead, 3);
 
-    // Tab pauses, and carries on from there even if the cursor moves.
+    // Space x pauses, and carries on from there even if the cursor moves.
     hit(&mut app, &mut rt, tab);
     assert_eq!(app.services.reported.transport, Transport::Paused);
     press(&mut app, "jj");
@@ -43,7 +46,7 @@ fn the_transport_keys_play_pause_and_restart() {
     assert_eq!(app.services.reported.transport, Transport::Playing);
     assert_eq!(app.services.reported.playhead, 3);
 
-    // Shift-Tab plays from the start, playing or paused.
+    // Space X plays from the start, playing or paused.
     hit(&mut app, &mut rt, back_tab);
     assert_eq!(app.services.reported.transport, Transport::Playing);
     assert_eq!(app.services.reported.playhead, 0);
@@ -54,13 +57,13 @@ fn the_transport_keys_play_pause_and_restart() {
     assert_eq!(app.services.reported.playhead, 0);
 
     // Enter is only for confirming.
-    hit(&mut app, &mut rt, Key::new(KeyCode::Enter));
+    hit(&mut app, &mut rt, &[Key::new(KeyCode::Enter)]);
     assert_eq!(app.services.reported.transport, Transport::Playing);
     assert_eq!(app.modes.mode, Mode::Normal);
 }
 
 #[test]
-fn ctrl_i_jumps_forward_and_tab_still_plays() {
+fn ctrl_i_jumps_forward_and_neither_it_nor_tab_plays() {
     let (mut app, mut rt) = app();
     let now = Instant::now();
     // The kitty protocol tells `Ctrl-I` from `Tab`, so jumping forward with nowhere to go plays
@@ -70,7 +73,7 @@ fn ctrl_i_jumps_forward_and_tab_still_plays() {
     assert_eq!(app.services.reported.transport, Transport::Stopped);
     app.key(Key::new(KeyCode::Tab), now + Duration::from_millis(1000));
     block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
+    assert_eq!(app.services.reported.transport, Transport::Stopped);
 }
 
 #[test]
@@ -88,36 +91,28 @@ fn enter_does_not_play_from_any_mode() {
 #[test]
 fn a_held_transport_key_is_ignored_while_it_repeats() {
     let (mut app, mut rt) = app();
-    let (tab, now) = (Key::new(KeyCode::Tab), Instant::now());
-    app.key(tab, now);
+    let (x, now) = (Key::char('x'), Instant::now());
+    app.key(Key::char(' '), now);
+    app.key(x, now);
     for _ in 0..20 {
-        app.key_repeated(tab, now);
+        app.key_repeated(x, now);
     }
     // Repeats sent as presses too, as kitty on macOS has sent some keys'.
-    app.key(tab, now);
+    app.key(x, now);
     block(&mut rt, &mut app);
     assert_eq!(
         app.services.reported.transport,
         Transport::Playing,
         "only the first press counts"
     );
-    // In Insert too, where Tab plays without leaving it.
-    app.key_released(tab, Instant::now());
-    press(&mut app, "i");
-    app.key(tab, now);
-    app.key_repeated(tab, now);
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Paused);
 }
 
 #[test]
-fn quick_taps_of_tab_all_count() {
+fn quick_taps_of_space_x_all_count() {
     let (mut app, mut rt) = app();
-    let (tab, now) = (Key::new(KeyCode::Tab), Instant::now());
     let mut expected = Transport::Playing;
     for _ in 0..6 {
-        app.key(tab, now);
-        app.key_released(tab, Instant::now());
+        tap(&mut app, " x");
         block(&mut rt, &mut app);
         assert_eq!(app.services.reported.transport, expected);
         expected = if expected == Transport::Playing {
@@ -129,21 +124,23 @@ fn quick_taps_of_tab_all_count() {
 }
 
 #[test]
-fn shift_tab_let_go_after_shift_still_counts_as_let_go() {
+fn space_capital_x_let_go_after_shift_still_counts_as_let_go() {
     let (mut app, mut rt) = app();
     let now = Instant::now();
-    // Shift-Tab, with Shift let go first, so the release is plain Tab's.
-    app.key(Key::new(KeyCode::BackTab), now);
-    app.key_released(Key::new(KeyCode::Tab), Instant::now());
+    // Space X, with Shift let go first, so the release is plain x's.
+    app.key(Key::char(' '), now);
+    app.key(Key::char('X'), now);
+    app.key_released(Key::char('x'), Instant::now());
     for _ in 0..100 {
         block(&mut rt, &mut app);
     }
     assert!(app.services.reported.playhead > 0);
-    app.key(Key::new(KeyCode::BackTab), now);
+    app.key(Key::char(' '), now);
+    app.key(Key::char('X'), now);
     block(&mut rt, &mut app);
     assert_eq!(
         app.services.reported.playhead, 0,
-        "the next Shift-Tab plays from the start"
+        "the next Space X plays from the start"
     );
 }
 
@@ -219,31 +216,6 @@ fn the_leader_waits_and_an_unbound_key_cancels_it() {
     press(&mut app, " ");
     special(&mut app, KeyCode::Esc);
     assert!(app.pending().is_empty());
-}
-
-#[test]
-fn tab_plays_and_pauses_from_insert_and_keeps_writing() {
-    let (mut app, mut rt) = app();
-    press(&mut app, "i");
-    let start = Instant::now();
-    app.key(Key::new(KeyCode::Tab), start);
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
-    assert_eq!(app.modes.mode, Mode::Insert);
-    press(&mut app, "a");
-    assert_eq!(notes(&app)[0], Note::On(60));
-    app.key(Key::new(KeyCode::Tab), start + Duration::from_millis(1000));
-    app.key_released(Key::new(KeyCode::Tab), Instant::now());
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Paused);
-    assert_eq!(app.modes.mode, Mode::Insert);
-    app.key(
-        Key::new(KeyCode::BackTab),
-        start + Duration::from_millis(2000),
-    );
-    block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
-    assert_eq!(app.modes.mode, Mode::Insert);
 }
 
 #[test]
@@ -420,7 +392,7 @@ fn losing_focus_lets_go_of_a_held_mute() {
 #[test]
 fn semicolon_while_playing_says_why_it_did_nothing() {
     let (mut app, mut rt) = app();
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     assert_eq!(app.services.reported.transport, Transport::Playing);
     press(&mut app, ";");
@@ -923,7 +895,7 @@ fn the_transport_is_glyphs_with_the_waits_named() {
     use vt_tui::widgets::glyphs::{PLAY, STOP, WAITING};
     let (mut app, mut rt) = app();
     assert!(status_line(&app).contains(&format!(" {STOP}  120 BPM")));
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     block(&mut rt, &mut app);
     assert!(status_line(&app).contains(&format!(" {PLAY}  120 BPM")));
     // A launch cued on any track waits for the grid too.

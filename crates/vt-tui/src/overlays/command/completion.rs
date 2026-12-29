@@ -113,6 +113,9 @@ pub struct CommandMenu {
     pub picker: Picker,
     pub start: usize,
     pub typed: String,
+    /// Whether it's only shown as the line is typed, with no match chosen and no key its own but
+    /// `C-e`, until `Tab` or `C-n` goes into it.
+    pub shown_typing: bool,
 }
 
 impl CommandMenu {

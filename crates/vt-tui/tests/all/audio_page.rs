@@ -268,7 +268,7 @@ fn the_scope_sends_a_picture_only_when_it_changes_and_draws_above_the_meter() {
     assert_eq!(sync(&mut app, &mut graphics), 0, "still silent");
     assert_eq!(app.readouts.scope_image, Some(flat));
 
-    special(&mut app, KeyCode::Tab);
+    tap(&mut app, " x");
     for _ in 0..8 {
         block(&mut realtime, &mut app);
     }

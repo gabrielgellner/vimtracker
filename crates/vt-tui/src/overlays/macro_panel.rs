@@ -160,7 +160,7 @@ impl Overlay for MacroPanel {
         ("u", Cmd::InMacros(MacroKey::Undo), "Undo"),
         ("C-r", Cmd::InMacros(MacroKey::Redo), "Redo"),
         (
-            "Tab",
+            "Space x",
             Cmd::InMacros(MacroKey::Play),
             "Play, or pause in place",
         ),

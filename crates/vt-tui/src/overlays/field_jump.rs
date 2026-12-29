@@ -37,9 +37,6 @@ pub(crate) struct JumpPage {
 /// A key of a field jump.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JumpKey {
-    /// `Tab` and `Shift-Tab` play as they do in Normal.
-    Play,
-    PlayFromStart,
     /// Land on the nearest match.
     Land,
     /// Erase a letter of the search, or leave it once it's empty.
@@ -145,12 +142,6 @@ impl Overlay for FieldJump {
     const MODE: Mode = Mode::Jump;
 
     const KEYS: &'static [(&'static str, Cmd, &'static str)] = &[
-        ("Tab", Cmd::InJump(JumpKey::Play), "Play, or pause in place"),
-        (
-            "S-Tab",
-            Cmd::InJump(JumpKey::PlayFromStart),
-            "Play from the start",
-        ),
         (
             "Enter",
             Cmd::InJump(JumpKey::Land),
@@ -169,8 +160,6 @@ impl Overlay for FieldJump {
             return Outcome::Passed;
         };
         match key {
-            JumpKey::Play => Outcome::Do(Cmd::PauseOrResume),
-            JumpKey::PlayFromStart => Outcome::Do(Cmd::PlayFromStart),
             JumpKey::Close => Outcome::Close,
             JumpKey::Land => match self.hits(&self.query, ctx).first() {
                 Some((control, _)) => self.land_on(*control),

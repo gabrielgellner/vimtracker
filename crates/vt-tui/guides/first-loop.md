@@ -28,7 +28,7 @@ Or press `;` in Insert for auto-jump, and each note moves on a beat by itself:
 
 ## 3. Play it
 
-Press `Tab` to play and `Tab` again to pause. `Shift-Tab` plays from the start,
+Press `Space x` to play and again to pause. `Space X` plays from the start,
 and `Space c` from the cursor. You can keep editing while it plays, and an
 edit is heard the next time the loop comes round.
 

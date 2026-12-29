@@ -876,7 +876,7 @@ pub fn draw_screen(
     }
     if app.modes.mode == Mode::Command {
         let mut command = std::mem::take(&mut app.overlays.command);
-        command.draw(frame, status, &app.ctx());
+        command.draw(frame, body, &app.ctx());
         app.overlays.command = command;
     }
     // Over everything, as what follows a key can be asked for in an overlay too.

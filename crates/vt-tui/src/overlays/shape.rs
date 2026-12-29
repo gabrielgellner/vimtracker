@@ -1357,7 +1357,7 @@ pub enum ShapeKey {
     Append,
     /// `cc` and `S`: as `i`, but on a text in a grammar, its buffer typing it all again.
     Retype,
-    /// `Tab` and `Shift-Tab` play as they do in Normal.
+    /// `Space x` and `Space X` play as they do in Normal.
     Play,
     PlayFromStart,
     /// `Space d`: describe the setting under the cursor, or stop, as on the pages.
@@ -1449,12 +1449,12 @@ impl Overlay for ShapePanel {
             "Type the setting; on a text, its buffer typing it all again",
         ),
         (
-            "Tab",
+            "Space x",
             Cmd::InShape(ShapeKey::Play),
             "Play, or pause in place",
         ),
         (
-            "S-Tab",
+            "Space X",
             Cmd::InShape(ShapeKey::PlayFromStart),
             "Play from the start",
         ),
@@ -1565,14 +1565,13 @@ impl Overlay for ShapePanel {
         Outcome::Done
     }
 
-    /// `Tab` and `Shift-Tab` play whatever's held with them. Cmd with `=`'s and its neighbours'
+    /// Cmd with `=`'s and its neighbours'
     /// Cmd keys is that key, but types nothing; Cmd with any other key does nothing; `Ctrl` is
     /// read on a letter while a field of tokens is typed or its list is open, for `C-n` `C-p`
     /// `C-y` and `C-e`, and on `r` whenever one's open, for `C-r`'s redo; and nothing else held
     /// is read.
     fn reads(&self, key: Key) -> Key {
         match key.code {
-            KeyCode::Tab | KeyCode::BackTab => Key::new(key.code),
             KeyCode::Char('r') if key.ctrl && !key.command && self.tokens.is_some() => Key {
                 ctrl: true,
                 ..Key::new(key.code)
@@ -1604,12 +1603,9 @@ impl Overlay for ShapePanel {
         }
     }
 
-    /// What's typed into a row or a field of tokens; `Tab` and `Shift-Tab` play while it is, also
-    /// in a field of tokens (decision 477), and any other key does nothing.
+    /// What's typed into a row or a field of tokens; any other key does nothing.
     fn text(&mut self, key: Key, ctx: &mut CtxMut) -> Outcome {
         match key.code {
-            KeyCode::Tab => return Outcome::Do(Cmd::PauseOrResume),
-            KeyCode::BackTab => return Outcome::Do(Cmd::PlayFromStart),
             _ if key.command => {}
             code if self.typing.is_some() => self.typed(code, ctx.services),
             _ if self.tokens.is_some() => return self.token_text(key, ctx.services),

@@ -240,8 +240,8 @@ once, and you carry on working in that folder.
 
 | Keys | Does |
 |---|---|
-| `Tab` | Play, or pause in place |
-| `Shift-Tab` | Play from the start |
+| `Space x` | Play, or pause in place |
+| `Space X` | Play from the start |
 | `Space c` | Play from the cursor |
 | `;` | Audition: hear this row on every track, while stopped |
 | `:bpm 137.63` | Set the tempo |

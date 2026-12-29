@@ -60,7 +60,7 @@ On the Play device, `Glide` takes a time in ms after `i`, and shows it so.
 
 They're in `docs/manual/src/tutorials/songs`, a folder each, and open as the generators
 chapter's do: `just run docs/manual/src/tutorials/songs/slide-into` from a checkout, or `:e` and
-the folder. Each is read-only; `:w` and a folder saves a copy to change. `Tab` plays.
+the folder. Each is read-only; `:w` and a folder saves a copy to change. `Space x` plays.
 
 Each is one track, `LD`, in C minor at 120 BPM, a step 125 ms long. All but the last are a `VA`
 plucked on the Mod page, `Mod 1`'s `Decay` `250 ms` and `Sustain` `40%`, so a struck note is

@@ -43,16 +43,14 @@ fn space_r_arms_recording_only_while_playing_and_stopping_or_leaving_disarms() {
     assert!(status_line(&app).contains(&format!(" {play}  ")));
 
     // Pausing stops it.
-    let tab = Key::new(KeyCode::Tab);
     press_at(&mut app, at, " r");
-    app.key(tab, time_at(at));
-    app.key_released(tab, time_at(at));
+    tap_at(&mut app, at, " x");
     play_to(&mut app, &mut rt, &mut at, 1.0);
     assert_eq!(app.services.reported.transport, Transport::Paused);
     assert!(!app.recording());
 
     // So does leaving the phrase view.
-    app.key(tab, time_at(at));
+    tap_at(&mut app, at, " x");
     play_to(&mut app, &mut rt, &mut at, 2.0);
     press_at(&mut app, at, " r");
     assert!(app.recording());

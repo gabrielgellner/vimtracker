@@ -344,10 +344,10 @@ fn the_buffer_is_framed_in_the_focus_colour() {
     );
 }
 
-/// The mini line's buffer completes with Neovim's keys, as every buffer does, and `Tab` plays while
-/// it's typed (decision 477).
+/// The mini line's buffer completes with Neovim's keys, as every buffer does, and `Tab` does
+/// nothing while it's typed (decision 538).
 #[test]
-fn the_mini_lines_buffer_completes_with_ctrl_n_and_tab_plays() {
+fn the_mini_lines_buffer_completes_with_ctrl_n_and_tab_does_nothing() {
     use ratatui::crossterm::event::KeyCode;
     use vt_engine::engine::Transport;
     let (mut app, mut rt) = app_of(1, 16);
@@ -358,7 +358,7 @@ fn the_mini_lines_buffer_completes_with_ctrl_n_and_tab_plays() {
     assert!(!menu(&app));
     special(&mut app, KeyCode::Tab);
     block(&mut rt, &mut app);
-    assert_eq!(app.services.reported.transport, Transport::Playing);
+    assert_ne!(app.services.reported.transport, Transport::Playing);
     assert!(!menu(&app), "Tab lists nothing");
     keys(&mut app, "C-3<Enter>");
     assert_eq!(notes(&app, 0)[0], "C-3");
