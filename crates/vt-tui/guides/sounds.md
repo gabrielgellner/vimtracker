@@ -7,39 +7,75 @@ groups**.
 
 ## The synths
 
-`K` on the machine, in the title of the Sound page's Machine device, chooses `Sampler`,
-`Looper` or one of the synths, by typing its name. `Sampler` is first and `Looper` second,
-on their own at the top of the list, `Looper` recording the audio input into a loop in
-layers: see **The Looper**. The synths follow by kind, each kind under a heading that
-opens and closes: `Analog`, `FM`, `Digital`, `Wavetable`, `Physical`, `Voice`, `Noise`
-and `Drums`, as below. Typing finds a synth under any of them. `-` and `=` on the machine, and the Roto's
-machine knob, go through them in the same order.
+`K` on the machine, in the title of the Sound page's Machine device, chooses `Sampler`, `Looper` or
+one of the synths, by typing its name.
 
-Most come from Mutable Instruments' Plaits, and each has its own settings, in the Machine
-device under it. A track keeps each synth's settings, so trying another and coming back
-finds the first as you left it. One you haven't played on the track starts from its own
-defaults.
+### Choosing a machine
 
-**From Braids.** Others come from Mutable Instruments' Braids, an older macro-oscillator
-than Plaits, and the one the M8's Macrosynth plays: the models Plaits left out, harsher and
-more digital. They're `CSaw`, `Morph`, `Saw Sq`, `Sync` and `Triple` under `Analog`,
-`FB FM` and `Chaos FM` under `FM`, `Ring`, `Saw Comb`, `Toy` and `Z Filter` under
-`Digital`, `Wave Map`, `Wave Line` and `Paraphonic` under `Wavetable`, `Bowed`, `Blown`,
-`Fluted`, `Bell` and `Drum` under `Physical`, `VOSIM` and `FOF` under `Voice`, and
-`Twin Peaks`, `Clocked`, `Grain Cloud` and `Modem` under `Noise`, each after the others
-of its kind. Each has Braids' two knobs, Timbre and Color, named for what they do on
-it, and a few have a third. Like Braids, they run at 96 kHz and come down to the program's
-rate, so their sharp edges alias little.
+| In the list | Is |
+|---|---|
+| `Sampler` | First, on its own at the top |
+| `Looper` | Second, on its own at the top |
+| The synths | By kind, each kind under a heading that opens and closes |
 
-A step sets a synth's setting by its own short label, as the grid shows it: `PNCH` for
-`Kick`'s `Punch`, `DTUN` for `VA`'s `Detune`, `PAT` for `6-op`'s `Patch`. `K` on an FX
-slot lists them under the voice's name, and an LFO's or envelope's `Dest` lists them by
-their names, like `Punch`. Each belongs to its voice, so a lock does nothing while the
-track plays another.
+`Looper` records the audio input into a loop in layers: see **The Looper**.
 
-A note on any synth but the drums, `String`, `Modal`, `Bell` and `Drum` holds until the next
-note, `OFF` or `KIL`, shaped by the first envelope, so shorten its Sustain for plucks; those
-seven die away by themselves. A track plays one note at a time.
+The kinds are `Analog`, `FM`, `Digital`, `Wavetable`, `Physical`, `Voice`, `Noise` and `Drums`, as
+below. Typing finds a synth under any of them.
+
+`-` and `=` on the machine, and the Roto's machine knob, go through them in the same order.
+
+### A synth's own settings
+
+Most come from Mutable Instruments' Plaits, and each has its own settings, in the Machine device
+under it.
+
+A track keeps each synth's settings, so trying another and coming back finds the first as you left
+it. One you haven't played on the track starts from its own defaults.
+
+### From Braids
+
+Others come from Mutable Instruments' Braids, an older macro-oscillator than Plaits, and the one the
+M8's Macrosynth plays: the models Plaits left out, harsher and more digital. Each comes after the
+others of its kind:
+
+| Kind | From Braids |
+|---|---|
+| `Analog` | `CSaw`, `Morph`, `Saw Sq`, `Sync` and `Triple` |
+| `FM` | `FB FM` and `Chaos FM` |
+| `Digital` | `Ring`, `Saw Comb`, `Toy` and `Z Filter` |
+| `Wavetable` | `Wave Map`, `Wave Line` and `Paraphonic` |
+| `Physical` | `Bowed`, `Blown`, `Fluted`, `Bell` and `Drum` |
+| `Voice` | `VOSIM` and `FOF` |
+| `Noise` | `Twin Peaks`, `Clocked`, `Grain Cloud` and `Modem` |
+
+Each has Braids' two knobs, Timbre and Color, named for what they do on it, and a few have a third.
+
+Like Braids, they run at 96 kHz and come down to the program's rate, so their sharp edges alias
+little.
+
+### Locking a synth's setting
+
+A step sets a synth's setting by its own short label, as the grid shows it:
+
+| Label | Sets |
+|---|---|
+| `PNCH` | `Kick`'s `Punch` |
+| `DTUN` | `VA`'s `Detune` |
+| `PAT` | `6-op`'s `Patch` |
+
+`K` on an FX slot lists them under the voice's name, and an LFO's or envelope's `Dest` lists them by
+their names, like `Punch`.
+
+Each belongs to its voice, so a lock does nothing while the track plays another.
+
+### How long a note holds
+
+A note on any synth but the drums, `String`, `Modal`, `Bell` and `Drum` holds until the next note,
+`OFF` or `KIL`, shaped by the first envelope, so shorten its Sustain for plucks. Those seven die
+away by themselves.
+
+A track plays one note at a time.
 
 ### Analog
 
@@ -53,16 +89,25 @@ seven die away by themselves. A track plays one note at a time.
 | `Saw` | The saw: a triangle at `00`, a plain saw at `80`, then a notch |
 | `Drift` | How far each note strays, as on an analog synth. None at `00` |
 
-**Drift.** `VA`, `VA VCF`, `Acid`, `Supersaw` and `Chip` have a `Drift`, for the life of an
-analog synth, whose notes are never quite alike. At `00` every note sounds the same, as it
-always has. Going up, each note is tuned a little off, each of its oscillators on its own,
-so they beat against each other; its pitch wanders slowly while it's held, which a long
-note shows; and its level, its envelope's times and, on `VA VCF` and `Acid`, which have
-filters of their own, its cutoff move a little. At `FF` an oscillator can be 10 cents out,
-the cutoff three semitones, the level 1.5 dB and the envelope's times a fifth. Above `00`,
-the oscillators also start anywhere in their cycles, so each note's attack is a little
-different; `Supersaw` has its own `Phase` for that. Each note's drift is chosen at random, but
-the same each time the song plays, so a render repeats.
+**Drift.** `VA`, `VA VCF`, `Acid`, `Supersaw` and `Chip` have a `Drift`, for the life of an analog
+synth, whose notes are never quite alike. At `00` every note sounds the same, as it always has.
+
+Going up, each note is tuned a little off, each of its oscillators on its own, so they beat against
+each other. Its pitch wanders slowly while it's held, which a long note shows. Its level, its
+envelope's times and, on `VA VCF` and `Acid`, which have filters of their own, its cutoff move a
+little.
+
+| At `FF` | Can be out by |
+|---|---|
+| An oscillator | 10 cents |
+| The cutoff | Three semitones |
+| The level | 1.5 dB |
+| The envelope's times | A fifth |
+
+Above `00`, the oscillators also start anywhere in their cycles, so each note's attack is a little
+different; `Supersaw` has its own `Phase` for that.
+
+Each note's drift is chosen at random, but the same each time the song plays, so a render repeats.
 
 `VA VCF` is a saw or a square, with a sub an octave down, through a resonant filter, for
 acid lines and fat bass. Try a note around `C-1`. As an analog filter does, it has a little
@@ -75,37 +120,57 @@ noise under it, far too quiet to hear but for a ring at the very top of `Resonan
 | `Wave` | Saw and sub, saw, square, pulse, then square and sub at `FF` |
 | `Drift` | How far each note strays, as on an analog synth. None at `00` |
 
-`Acid` is our own take on Roland's TB-303, rather than one of Plaits': a saw or a square
-through a diode ladder filter, with the 303's accent and slide, for acid lines. It plays one
-note at a time, and each note carries on from the last one's filter, as a 303 does. Try
-notes around `C-1`, with `Resonance` well up.
+`Acid` is our own take on Roland's TB-303, rather than one of Plaits': a saw or a square through a
+diode ladder filter, with the 303's accent and slide, for acid lines. It plays one note at a time,
+and each note carries on from the last one's filter, as a 303 does. Try notes around `C-1`, with
+`Resonance` well up.
 
-- **Accent** comes from velocity, and it's all velocity does here, as a 303 has no
-  velocity. A note at `70` or above is accented: louder, with more filter envelope and a
-  shorter decay. Below `70`, every note sounds the same, whether it's at `10` or `6F`, and
-  every accent sounds the same from `70` to `7F`. Notes are written at `64`, so one step up
-  the velocity ladder, to `74`, accents a note, and so does `7F`. `Accent` sets how much:
-  hardly any louder at `00`, about 4.5 dB at noon and about 10 dB at `FF`, brightening
-  mostly over its top half. Accents a sixteenth apart build up, swelling higher each time,
-  the more so with `Resonance` up, while accents with a rest between them hardly do.
-- **Retriggers.** `RET` repeats a note at its own level, plain or accented, as a 303 has
-  no other: its fade and swell, the first digit, do nothing here, and every hit of an
-  accented note is accented.
-- **Slide** is the `HLD` gate, on the row that slides away, as a 303's slide is on the
-  step it leaves. A note held into the next row's glides to its pitch, with neither
-  envelope starting again. `Slide` sets how long it takes, unless the track's `Glide`
-  is on, which then sets it, as on every other voice.
-- **Gate.** Its notes are short and bouncy, as a 303's are: its `Gate` starts at `50%`,
-  so each note's gate closes halfway through its step and it falls silent about 16 ms
-  later. A slide holds its gate on into the note it slides to, and an `SGL2` is a note
-  tied over two steps. Turn `Gate` up to `100%`, on the track page, for notes that hold
-  until the next, or give one note a length of its own in its gate cell, like `SGL1 FF`.
-- From the keyboard, holding a second key slides to its note, and letting go of it slides
-  back to the first, rather than playing a chord. These take `Slide`'s time.
-- **Its oscillator runs free**, as a 303's does, so a note after a rest starts anywhere in
-  its cycle, whatever `Drift` is. `Drift` moves each note's tuning, cutoff, level and
-  `Decay`, and wanders its pitch, as on the other voices; on the Roto it's on the
-  `Acid` device's second page, one arrow on.
+**Accent** comes from velocity, and it's all velocity does here, as a 303 has no velocity. A note at
+`70` or above is accented: louder, with more filter envelope and a shorter decay.
+
+| Velocity | The note is |
+|---|---|
+| Below `70` | Plain: every note sounds the same, at `10` or `6F` |
+| `70` to `7F` | Accented: every accent sounds the same |
+
+Notes are written at `64`, so one step up the velocity ladder, to `74`, accents a note, and so does
+`7F`.
+
+`Accent` sets how much:
+
+| `Accent` | An accented note is |
+|---|---|
+| `00` | Hardly any louder |
+| Noon | About 4.5 dB louder |
+| `FF` | About 10 dB louder |
+
+It brightens mostly over its top half. Accents a sixteenth apart build up, swelling higher each
+time, the more so with `Resonance` up, while accents with a rest between them hardly do.
+
+**Retriggers.** `RET` repeats a note at its own level, plain or accented, as a 303 has no other: its
+fade and swell, the first digit, do nothing here, and every hit of an accented note is accented.
+
+**Slide** is the `HLD` gate, on the row that slides away, as a 303's slide is on the step it leaves.
+A note held into the next row's glides to its pitch, with neither envelope starting again.
+
+`Slide` sets how long it takes, unless the track's `Glide` is on, which then sets it, as on every
+other voice.
+
+**Gate.** Its notes are short and bouncy, as a 303's are: its `Gate` starts at `50%`, so each note's
+gate closes halfway through its step and it falls silent about 16 ms later. A slide holds its gate
+on into the note it slides to, and an `SGL2` is a note tied over two steps.
+
+Turn `Gate` up to `100%`, on the track page, for notes that hold until the next, or give one note a
+length of its own in its gate cell, like `SGL1 FF`.
+
+**From the keyboard,** holding a second key slides to its note, and letting go of it slides back to
+the first, rather than playing a chord. These take `Slide`'s time.
+
+**Its oscillator runs free**, as a 303's does, so a note after a rest starts anywhere in its cycle,
+whatever `Drift` is.
+
+`Drift` moves each note's tuning, cutoff, level and `Decay`, and wanders its pitch, as on the other
+voices; on the Roto it's on the `Acid` device's second page, one arrow on.
 
 | Setting | Does |
 |---|---|
@@ -122,17 +187,24 @@ notes around `C-1`, with `Resonance` well up.
 The track's own filter comes after it, as for any voice. It's best left open, with `Cut`
 at `FF`, so the diode ladder does the work.
 
-`Supersaw` is up to eight saws played together, each a little out of tune with the
-others, as on Roland's JP-8000: for trance leads, big pads and stabs. Try a chord around
-`C-3`, and bring `Cut` down a little. The saws spread across both sides, every other one
-to the other side, as far as `Width` says; at `00` it's mono. Each note starts every saw
-somewhere new in its cycle, as `Phase` says, which is what makes it shimmer from the
-first moment rather than sweep in.
+`Supersaw` is up to eight saws played together, each a little out of tune with the others, as on
+Roland's JP-8000: for trance leads, big pads and stabs. Try a chord around `C-3`, and bring `Cut`
+down a little.
+
+The saws spread across both sides, every other one to the other side, as far as `Width` says; at
+`00` it's mono. Each note starts every saw somewhere new in its cycle, as `Phase` says, which is
+what makes it shimmer from the first moment rather than sweep in.
 
 `Stack` is its type, in the device's title, and a list, as `Acid`'s `Wave` is:
-`Unison` plays every saw at the note, `Fifths` takes every other one up a fifth, and
-`Sub` takes every other one down an octave. Adding or taking away saws while a note
-plays fades them in or out over about a millisecond, so it doesn't click.
+
+| `Stack` | Plays |
+|---|---|
+| `Unison` | Every saw at the note |
+| `Fifths` | Every other one up a fifth |
+| `Sub` | Every other one down an octave |
+
+Adding or taking away saws while a note plays fades them in or out over about a millisecond, so it
+doesn't click.
 
 | Setting | Does |
 |---|---|
@@ -224,13 +296,19 @@ takes over on the next note.
 | `Bright` | How hard the modulators bend the sound: as the patch has it at `80` |
 | `Time` | Attack and decay: as patched at `80`, faster below, slower above |
 
-`4-op` is FM you build yourself: four sines, as on the Digitone, the TX81Z and the
-M8's FM synth, for basses, bells, keys, brass and metal. Each operator either bends
-another's pitch, as a modulator, or is heard, as a carrier. `Algorithm`, the voice's type
-in the Machine device's title, says which, and `K` lists them: `4>3>2>1` is a stack, 4
-bending 3, 3 bending 2 and 2 bending 1, which is heard; `3>1 4>2` is two pairs, both
-heard; `1 2 3 4` is four carriers added, like an organ. It starts as a plain tone with
-a little of operator 2 on 1: turn up `Level 2` for a brighter one.
+`4-op` is FM you build yourself: four sines, as on the Digitone, the TX81Z and the M8's FM synth,
+for basses, bells, keys, brass and metal. Each operator either bends another's pitch, as a
+modulator, or is heard, as a carrier.
+
+`Algorithm`, the voice's type in the Machine device's title, says which, and `K` lists them:
+
+| `Algorithm` | Is |
+|---|---|
+| `4>3>2>1` | A stack: 4 bends 3, 3 bends 2 and 2 bends 1, which is heard |
+| `3>1 4>2` | Two pairs, both heard |
+| `1 2 3 4` | Four carriers added, like an organ |
+
+It starts as a plain tone with a little of operator 2 on 1: turn up `Level 2` for a brighter one.
 
 | Setting | Does |
 |---|---|
@@ -239,17 +317,19 @@ a little of operator 2 on 1: turn up `Level 2` for a brighter one.
 | `Ring` | Each bent operator times what bends it, faded in: bells, clangs |
 | `Beat` | Up to 10 Hz between modulators, one up and the next down |
 
-Each operator has a device of its own under the Machine, `Op 1` to `Op 4`, as there are
-more settings than one device holds. The page goes down by whole devices to keep the
-cursor's in view. On the Roto, the `4-op`
-device's first page has the shared settings and each operator's `Level`, then each
-operator has a page, and their envelopes are two to a page.
+Each operator has a device of its own under the Machine, `Op 1` to `Op 4`, as there are more
+settings than one device holds. The page goes down by whole devices to keep the cursor's in view.
 
-Each operator has these, `N` its number, so `Ratio 1` is operator 1's and `Ratio 4`
-operator 4's. A modulator's `Level` is how hard it bends, and a carrier's how loud it
-is. Its envelope moves its level through each note: a modulator's is the sound's
-brightness, a carrier's its loudness, under the track's own envelope. High notes bend
-less, so they don't turn to noise, and the whole voice runs at twice the rate.
+On the Roto, the `4-op` device's first page has the shared settings and each operator's `Level`,
+then each operator has a page, and their envelopes are two to a page.
+
+Each operator has these, `N` its number, so `Ratio 1` is operator 1's and `Ratio 4` operator 4's.
+
+A modulator's `Level` is how hard it bends, and a carrier's how loud it is. Its envelope moves its
+level through each note: a modulator's is the sound's brightness, a carrier's its loudness, under
+the track's own envelope.
+
+High notes bend less, so they don't turn to noise, and the whole voice runs at twice the rate.
 
 | Setting | Does |
 |---|---|
@@ -601,47 +681,85 @@ hat, and raise `Decay` for an open one.
 
 ## Accent
 
-`Accent`, the fourth setting of the voices that have it, is how hard a synth is struck,
-as Plaits has it. On
-`Kick`, `Snare` and `Hat` a harder strike is punchier and louder. On `String` and `Modal`
-it's brighter and rings longer, and on `6-op` it's the patch's own response to how hard a
-key is played. The other voices don't have it.
+`Accent`, the fourth setting of the voices that have it, is how hard a synth is struck, as Plaits
+has it.
 
-It starts at `CC`, Plaits' own strength, and it's apart from velocity: velocity is only
-how loud a note is, so a quiet note can still be struck hard. `ACC` sets it from a step,
-and LFOs and envelopes can move it as `Accent`. Set it high on the track page and every
-note on the track rings out, or lock it on a step for one hard hit.
+| On | A harder strike is |
+|---|---|
+| `Kick`, `Snare` and `Hat` | Punchier and louder |
+| `String` and `Modal` | Brighter, and rings longer |
+| `6-op` | The patch's own response to how hard a key is played |
+
+The other voices don't have it.
+
+It starts at `CC`, Plaits' own strength, and it's apart from velocity: velocity is only how loud a
+note is, so a quiet note can still be struck hard.
+
+`ACC` sets it from a step, and LFOs and envelopes can move it as `Accent`. Set it high on the track
+page and every note on the track rings out, or lock it on a step for one hard hit.
 
 ## Choosing a sample
 
-Type `:sample` to choose a WAV, AIFF or FLAC file from a tree of
-folders: the last few you chose from, the project's folder, your kit folders, your
-sample folders, Ableton Live's sample library if it's installed, where you ran the
-program from and your home folder. It opens on the track's own sample.
-`l` opens a folder, `h` closes it, and `l` or `Enter` on a file puts it in the project's
-bank and has the current track play it. **Navigation** has the rest of the keys.
+Type `:sample` to choose a WAV, AIFF or FLAC file from a tree of folders. It opens on the track's
+own sample.
 
-A kit opens like a folder, named by the kit, to list its sounds by label and name,
-so `kits`, `Ableton`, `Drum Machines`, `909 Core Kit`, `BD` reaches a kick. Choosing
-one is the same as choosing it from the kit in use, below. A sound with variants or
-layers has stacked pads for its icon: `Enter` chooses the sound itself, and `l` opens
-it to list its own file, its variants and its velocity layers, softest first, any of
-which can be chosen in its place. A sound whose file has gone is still listed, with a
-warning for its icon, and its preview says why.
-`library` is the `Samples` folder of the newest Live in `/Applications`, with its
-`Loops`, `One Shots` and `Multisamples`, which the imported kits play from. A file
-chosen from it joins the bank by its place in the library (see **Where its files
-are**).
+The tree has the last few you chose from, the project's folder, your kit folders, your sample
+folders, Ableton Live's sample library if it's installed, where you ran the program from and your
+home folder.
 
-Moving onto a sample plays it through the current track, as an Elektron's or the M8's
-browser does, and `A` stops that or starts it again. Beside the list is its waveform,
-how long it is, its rate and whether it's mono or stereo, and its tags. A long file is
-read in the background, so the list doesn't wait for it, and the last few are kept.
+| Keys | Does |
+|---|---|
+| `l` | Open a folder |
+| `h` | Close it |
+| `l` or `Enter` on a file | Put it in the project's bank, on the current track |
+| `A` | Stop a sample playing, or start it again |
+| `T` | Give the one under the cursor tags of your own |
 
-Tags find samples across folders: `#kick` lists every kick below the open folders,
-`#loop` every loop, and `T` gives the one under the cursor tags of your own. Most are
-guessed from names and folders, so they're there from the start (see **Tags** in
+`l` or `Enter` on a file puts it in the project's bank and has the current track play it.
+**Navigation** has the rest of the keys.
+
+### Kits in the tree
+
+A kit opens like a folder, named by the kit, to list its sounds by label and name, so `kits`,
+`Ableton`, `Drum Machines`, `909 Core Kit`, `BD` reaches a kick. Choosing one is the same as
+choosing it from the kit in use, below.
+
+A sound with variants or layers has stacked pads for its icon:
+
+| Keys | Does |
+|---|---|
+| `Enter` | Choose the sound itself |
+| `l` | Open it to list its own file, its variants and its velocity layers |
+
+The velocity layers are softest first, and any of what it lists can be chosen in the sound's place.
+
+A sound whose file has gone is still listed, with a warning for its icon, and its preview says why.
+
+### Live's library
+
+`library` is the `Samples` folder of the newest Live in `/Applications`, with its `Loops`,
+`One Shots` and `Multisamples`, which the imported kits play from.
+
+A file chosen from it joins the bank by its place in the library (see **Where its files are**).
+
+### Hearing a sample in the list
+
+Moving onto a sample plays it through the current track, as an Elektron's or the M8's browser does,
+and `A` stops that or starts it again.
+
+Beside the list is its waveform, how long it is, its rate and whether it's mono or stereo, and its
+tags. A long file is read in the background, so the list doesn't wait for it, and the last few are
+kept.
+
+### Finding by tag
+
+Tags find samples across folders: `#kick` lists every kick below the open folders, `#loop` every
+loop, and `T` gives the one under the cursor tags of your own.
+
+Most are guessed from names and folders, so they're there from the start (see **Tags** in
 **Navigation**).
+
+### How a sample plays
 
 | Command | Does |
 |---|---|
@@ -656,10 +774,13 @@ guessed from names and folders, so they're there from the start (see **Tags** in
 | `:sample bars 2` | Two bars long, for `Tempo` and `:slice beat` |
 | `:sample steps 8` | Eight steps long; `off` for no length |
 
-Wherever a start or an end cuts into the sound, it fades over a millisecond or so, so
-it never clicks. A loop with no crossfade of its own gets one as short. The track's own
-settings choose the sample and cut it further, in the Sound page's Machine, and a step
-can lock any of them:
+Wherever a start or an end cuts into the sound, it fades over a millisecond or so, so it never
+clicks. A loop with no crossfade of its own gets one as short.
+
+### The sampler's settings
+
+The track's own settings choose the sample and cut it further, in the Sound page's Machine, and a
+step can lock any of them:
 
 | Setting | Step | Does |
 |---|---|---|
@@ -670,24 +791,40 @@ can lock any of them:
 | `Play` | `PLY` | `One-shot`, round its `Loop`, `Ping-pong`, `Thru`, or `Tempo` |
 | `Reverse` | `SREV` | `On` plays the note the other way from the sample's own |
 
-`Loop` and `Ping-pong` go round the sample's own loop, or round all that plays if it
-has none, until the note ends. `Thru` plays once from the slice on to the sample's
-end. `Start` and `Length` are shares of the slice, or of the whole, counted
-from where the sample starts playing, so on a reversed sample they count back from
-its end. An LFO or an envelope can move them, read as each note starts, as an
-Elektron's sample start is.
+`Play` chooses how a note goes through the sample:
 
-`Reverse` turns a note round, whatever `Play` says. The part that `Start` and `Length`
-choose stays the same, and the note plays it from its other end, so a chop locked
-`SREV 01` on one row is the same hit backwards. The sample's own fades turn with it.
-A loop goes round backwards, a `Ping-pong` starts going down, and `Thru` plays back
-past the slice's start to the sample's. On a sample or slice that's already reversed
-on the sample page, `On` plays it forwards. A lock turns only its row's note, and a
-macro or an LFO can turn it too, read as each note starts. When a note's start cuts
-into the sound, it fades in over the same millisecond either way round. A sample's fade out is for a one-shot, as a looping note
-never reaches its end. `Tempo` loops in time with the song: see **Loop to tempo**.
-The Machine's last column, `Tune` and `Cents`, is the sample's own: see **Tuning a
-sample**.
+| `Play` | A note |
+|---|---|
+| `Loop`, `Ping-pong` | Goes round the sample's own loop until it ends |
+| `Thru` | Plays once from the slice on to the sample's end |
+| `Tempo` | Loops in time with the song: see **Loop to tempo** |
+
+On a sample with no loop of its own, `Loop` and `Ping-pong` go round all that plays.
+
+`Start` and `Length` are shares of the slice, or of the whole, counted from where the sample starts
+playing, so on a reversed sample they count back from its end. An LFO or an envelope can move them,
+read as each note starts, as an Elektron's sample start is.
+
+`Reverse` turns a note round, whatever `Play` says. The part that `Start` and `Length` choose stays
+the same, and the note plays it from its other end, so a chop locked `SREV 01` on one row is the
+same hit backwards. The sample's own fades turn with it.
+
+| With `Reverse` on | Plays |
+|---|---|
+| A loop | Round backwards |
+| A `Ping-pong` | Starting going down |
+| `Thru` | Back past the slice's start to the sample's |
+| One already reversed | Forwards |
+
+One already reversed is a sample or slice that's already reversed on the sample page: `On` plays it
+forwards.
+
+A lock turns only its row's note, and a macro or an LFO can turn it too, read as each note starts.
+
+When a note's start cuts into the sound, it fades in over the same millisecond either way round. A
+sample's fade out is for a one-shot, as a looping note never reaches its end.
+
+The Machine's last column, `Tune` and `Cents`, is the sample's own: see **Tuning a sample**.
 
 ## Tuning a sample
 
@@ -700,52 +837,84 @@ the Digitakt's and the Octatrack's samples and Ableton's Simpler have them:
 | The note | Each row | Playing it up and down |
 | The track's `Pitch` | Play, `PTCH`, a mod slot | Transposing, moving it |
 
-Tune a sample once, so `C-3` is in tune with the song: a kick tuned to the key, or
-a vocal chop a few cents flat brought up. The tune is kept with the sample in the
-bank, so it's in tune on whatever track plays it, and every note plays relative to
-it, as an MPC plays a tuned pad up and down: at `Tune -2 st`, `C-3` plays two
-semitones under the recording, and `D-3` as recorded. The track's `Pitch` then
-moves everything the track plays together, and a step's `PTCH` or an LFO moves it
-from there.
+Tune a sample once, so `C-3` is in tune with the song: a kick tuned to the key, or a vocal chop a
+few cents flat brought up.
 
-`Tune` and `Cents` on the sampler's Machine, after `Start` and `Length`, are the
-same values as the sample page's `Tune` and `:sample tune 12 -20`. `=` and `-` move
-`Tune` a semitone and `+` and `_` an octave, up to 48 semitones either way; `Cents`
-a cent and ten, up to 99 either way. `i` types either, as `-5` or `+20`, `K` lists
-them, and `x` puts one back to none. Each change is one `u`. They're dim at none,
-and dim `--` on a track with no sample.
+The tune is kept with the sample in the bank, so it's in tune on whatever track plays it. Every note
+plays relative to it, as an MPC plays a tuned pad up and down: at `Tune -2 st`, `C-3` plays two
+semitones under the recording, and `D-3` as recorded.
 
-On a sliced sample, `Tune` is the slice's own where the slice the track's `Slice` is
-on has one, from `:slice tune` or the sample page, and says `slice 03` after its
-value, in the slices' colour. Otherwise it's the sample's, which every slice
-without its own plays with, and says `sample`. `x` on a slice's own gives the slice
-the sample's tune again. A slice has no cents of its own, so `Cents` is always the
-sample's. Neither is the track's, so a step can't lock them: `PTCH` is the transpose
-a step locks.
+The track's `Pitch` then moves everything the track plays together, and a step's `PTCH` or an LFO
+moves it from there.
+
+### Tune and Cents
+
+`Tune` and `Cents` on the sampler's Machine, after `Start` and `Length`, are the same values as the
+sample page's `Tune` and `:sample tune 12 -20`.
+
+| Keys | On `Tune` | On `Cents` |
+|---|---|---|
+| `=` `-` | A semitone | A cent |
+| `+` `_` | An octave | Ten |
+| `i` | Type it, as `-5` or `+20` | The same |
+| `K` | List them | The same |
+| `x` | Back to none | The same |
+
+`Tune` goes up to 48 semitones either way, and `Cents` up to 99 either way. Each change is one `u`.
+
+They're dim at none, and dim `--` on a track with no sample.
+
+### A slice's tune
+
+On a sliced sample, `Tune` is the slice's own where the slice the track's `Slice` is on has one,
+from `:slice tune` or the sample page. Otherwise it's the sample's, which every slice without its
+own plays with.
+
+| `Tune` is | It says, after its value |
+|---|---|
+| The slice's own | `slice 03`, in the slices' colour |
+| The sample's | `sample` |
+
+`x` on a slice's own gives the slice the sample's tune again. A slice has no cents of its own, so
+`Cents` is always the sample's.
+
+Neither is the track's, so a step can't lock them: `PTCH` is the transpose a step locks.
 
 ## Loop to tempo
 
-`Play`'s `Tempo` goes round the loop as `Loop` does, at whatever speed has the
-sample last as many steps as it says, from its start to its end, so a one-bar
-loop stays a bar long at any tempo, as the Deluge's audio clips and the
-Octatrack's synced loops do. Say how long it is with `:sample bars 1`,
-`:sample steps 8`, or `Steps` on the sample page's settings row. One that doesn't
-say but brings its tempo, as an Octatrack file does, plays at the song's tempo
-against its own, twice as fast at twice its tempo; one that says neither loops at
-its own speed. Moving its start or end changes its speed, as the
-length in steps stays.
+`Play`'s `Tempo` goes round the loop as `Loop` does, at whatever speed has the sample last as many
+steps as it says, from its start to its end. So a one-bar loop stays a bar long at any tempo, as the
+Deluge's audio clips and the Octatrack's synced loops do.
+
+Say how long it is with `:sample bars 1`, `:sample steps 8`, or `Steps` on the sample page's
+settings row.
+
+| The sample | Under `Tempo` |
+|---|---|
+| Says how long it is | Lasts that many steps |
+| Doesn't, but brings its tempo | Plays at the song's tempo against its own |
+| Says neither | Loops at its own speed |
+
+One that brings its tempo, as an Octatrack file does, plays twice as fast at twice its tempo.
+
+Moving its start or end changes its speed, as the length in steps stays.
 
 | Command | Does |
 |---|---|
 | `:sample steps 16` | It lasts 16 steps, a bar |
 | `:bpm sample` | The tempo the track's sample plays at as recorded |
 
-`:bpm sample` grabs the tempo from the track's sample, as the Deluge's grab tempo
-does: the tempo at which it lasts its steps at the speed it was recorded. One
-that doesn't say how long it is but brings its tempo sets the song to that. One
-that says neither is taken to be the power of two of steps,
-1, 2, 4 and on, whose tempo is nearest the song's now, and says so from then on.
+`:bpm sample` grabs the tempo from the track's sample, as the Deluge's grab tempo does: the tempo at
+which it lasts its steps at the speed it was recorded.
+
+One that doesn't say how long it is but brings its tempo sets the song to that.
+
+One that says neither is taken to be the power of two of steps, 1, 2, 4 and on, whose tempo is
+nearest the song's now, and says so from then on.
+
 `u` takes back the tempo and the length together.
+
+### How it keeps to the tempo
 
 `Warp`, on the sample page's settings row, says how `Tempo` keeps it to the tempo:
 
@@ -756,35 +925,48 @@ that says neither is taken to be the power of two of steps,
 | `Stretch` | Faster or slower at its own pitch, stretched live by grains |
 | `Spectral` | Faster or slower at its own pitch, stretched live spectrally |
 
-With `Re-pitch`, the note and the sample's tune don't change its speed, which
-the tempo has, as Ableton's Re-Pitch takes no transpose. With `Beats`, each
-slice, or each sound its `Sens` finds if it has no slices, starts when its time
-comes at the tempo and plays as recorded, its note and tune moving its pitch: a
-slice the next one's start comes before is cut short with a fade, and one that
-ends first leaves a gap, as Ableton's Beats does, unless the sample page's
-`Fill` fills it. It's the cleanest for drums.
-With `Stretch` and `Spectral`, the tempo sets its speed and the note and tune its
-pitch, apart: see **Pitch and speed apart** below, which says which to use. To
-render the stretch once instead of working it out as it plays, stretch the
-sample to the tempo: see **Stretching and shifting** below.
+With `Re-pitch`, the note and the sample's tune don't change its speed, which the tempo has, as
+Ableton's Re-Pitch takes no transpose.
 
-A loop played loosely can be pinned to the grid with warp markers, each holding
-a sound to its step, so under `Tempo` every hit lands on its step whatever the
-warp, or to a groove: see **Warp markers** in the sample editor guide.
+With `Beats`, each slice, or each sound its `Sens` finds if it has no slices, starts when its time
+comes at the tempo and plays as recorded, its note and tune moving its pitch.
 
-A note on `Tempo` starts its loop from the top as it starts, as any note does:
-playing from the middle of the song, or unmuting the track, it comes in on its
-next note rather than part way through.
+A slice the next one's start comes before is cut short with a fade, and one that ends first leaves a
+gap, as Ableton's Beats does, unless the sample page's `Fill` fills it. It's the cleanest for drums.
+
+With `Stretch` and `Spectral`, the tempo sets its speed and the note and tune its pitch, apart: see
+**Pitch and speed apart** below, which says which to use.
+
+To render the stretch once instead of working it out as it plays, stretch the sample to the tempo:
+see **Stretching and shifting** below.
+
+### Pinning a loose loop
+
+A loop played loosely can be pinned to the grid with warp markers, each holding a sound to its step,
+so under `Tempo` every hit lands on its step whatever the warp, or to a groove: see **Warp markers**
+in the sample editor guide.
+
+### Where a loop starts
+
+A note on `Tempo` starts its loop from the top as it starts, as any note does: playing from the
+middle of the song, or unmuting the track, it comes in on its next note rather than part way
+through.
 
 ### Auto-warp
 
-A loop joining the bank that doesn't say how long it is is auto-warped, as
-Ableton's Auto-Warp does: its `Steps` and `Warp` are guessed, and come in as an
-undo step of their own after the file, so `u` straight after leaves them out. A
-file is a loop if a folder of its is named for loops, its name has `loop` or a
-tempo, as `Break 125 bpm.wav`, or its chunks give a tempo or a length; an ACID
-chunk saying it's a one-shot leaves it alone, as does a file nothing says is a
-loop.
+A loop joining the bank that doesn't say how long it is is auto-warped, as Ableton's Auto-Warp does:
+its `Steps` and `Warp` are guessed. They come in as an undo step of their own after the file, so `u`
+straight after leaves them out.
+
+A file is a loop if any of these says so:
+
+| Says it's a loop | As |
+|---|---|
+| A folder of its is named for loops | |
+| Its name has `loop` or a tempo | `Break 125 bpm.wav` |
+| Its chunks give a tempo or a length | |
+
+An ACID chunk saying it's a one-shot leaves it alone, as does a file nothing says is a loop.
 
 | From | Guesses |
 |---|---|
@@ -795,11 +977,13 @@ loop.
 From its sounds alone, the length is the one whose tempo, between 60 and 200
 BPM, puts its sounds on its steps and is nearest the song's.
 
-`auto_warp: false` in `settings.ron` turns it off. `:warp auto` does it on
-asking, to the track's sample whenever it's in the bank: its `Steps` if it
-doesn't say them, and its warp whatever it is. An entry already in the bank is
-never changed by itself. Auto-warp puts no markers; `g W` does, on the sample
-page.
+`auto_warp: false` in `settings.ron` turns it off.
+
+`:warp auto` does it on asking, to the track's sample whenever it's in the bank: its `Steps` if it
+doesn't say them, and its warp whatever it is.
+
+An entry already in the bank is never changed by itself. Auto-warp puts no markers; `g W` does, on
+the sample page.
 
 ## The bank
 
@@ -820,17 +1004,27 @@ whatever track plays it.
 
 ### Where its files are
 
-An entry names its file relative to the project's folder if it's inside it, by its
-place in Ableton Live's Core Library if it's there, as
-`live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif`, and by its full path
-otherwise. A file in Live's library is found in the newest Live in `/Applications`,
-whichever edition or version that is, so a song made with one Live plays with
-another, as Live's own sets do. `:w` to a new folder copies every file into its
-`samples` folder.
+An entry names its file by where the file is:
 
-A file that's gone when the song opens is looked for by what's in it in the project's
-`samples` folder, and found there if it's been moved or renamed. Otherwise the entry
-stays silent, the sample page says the file can't be found, and `:sample locate`
+| The file is | Named |
+|---|---|
+| Inside the project's folder | Relative to the project's folder |
+| In Ableton Live's Core Library | By its place in it |
+| Anywhere else | By its full path |
+
+One in the Core Library is as `live:Samples/Loops/Drums/Full/Jazz Break 125 bpm.aif`.
+
+A file in Live's library is found in the newest Live in `/Applications`, whichever edition or
+version that is, so a song made with one Live plays with another, as Live's own sets do.
+
+`:w` to a new folder copies every file into its `samples` folder.
+
+### A missing file
+
+A file that's gone when the song opens is looked for by what's in it in the project's `samples`
+folder, and found there if it's been moved or renamed.
+
+Otherwise the entry stays silent, the sample page says the file can't be found, and `:sample locate`
 points it at the file, as Live's File Manager's Locate does:
 
 | Command | Does |
@@ -839,112 +1033,155 @@ points it at the file, as Live's File Manager's Locate does:
 | `:sample locate a.wav` | The same, typed |
 
 The explorer opens on the folder the file was in, with `Enter locate` in its hint.
-The entry keeps its name, slices, marks, points and everything else it had, and so
-does every other entry playing the same file, such as a kit's sound tuned twice, as
-one undo step. A file with other content than the one the entry was made from is
-taken too, as it may be the same sound saved again, and the status line warns that
-its slices and points may not fit it; `u` takes it back.
 
-A song that opens with files still missing says how many on the status line. To
-see them all, and find them all at once, as Live's File Manager does:
+The entry keeps its name, slices, marks, points and everything else it had, and so does every other
+entry playing the same file, such as a kit's sound tuned twice, as one undo step.
+
+A file with other content than the one the entry was made from is taken too, as it may be the same
+sound saved again, and the status line warns that its slices and points may not fit it; `u` takes it
+back.
+
+### Every missing file
+
+A song that opens with files still missing says how many on the status line. To see them all, and
+find them all at once, as Live's File Manager does:
 
 | Command | Does |
 |---|---|
 | `:sample missing` | List every missing file, with what plays it |
 | `:sample missing ~/old drive` | Search that folder for them all |
 
-The list has every file a bank entry, a kit's sound or a Looper's layer plays that
-isn't there, each once with the entries and loops playing it. `Enter` on its first
-row, `Search a folder`, opens the explorer on folders, with `Enter search` in its
-hint: the folder chosen, and every folder in it, is looked through for each missing
-file by what's in it, whatever it's called now, and everything playing one found
-plays it, keeping its slices, points, edits and place in its loop, as one undo step.
-The status line says how many were found and how many are still missing. `Enter`
-on a file opens the explorer to choose where it is, as `:sample locate` does, which
-is how a Looper's layer is pointed at a file by hand.
+The list has every file a bank entry, a kit's sound or a Looper's layer plays that isn't there, each
+once with the entries and loops playing it.
+
+| `Enter` on | Opens the explorer |
+|---|---|
+| Its first row, `Search a folder` | On folders, with `Enter search` in its hint |
+| A file | Where it is, as `:sample locate` does |
+
+The folder chosen, and every folder in it, is looked through for each missing file by what's in it,
+whatever it's called now. Everything playing one found plays it, keeping its slices, points, edits
+and place in its loop, as one undo step.
+
+The status line says how many were found and how many are still missing.
+
+`Enter` on a file is how a Looper's layer is pointed at a file by hand.
 
 ### Long samples and memory
 
-A project opens as soon as the first second of each of its samples is read, so a
-song of long samples plays at once, and the rest of each is read in the background
-while you play, the spinner on the status line saying `Loading`. The samples the
-song is playing are read first, then the start of any sample not started, then the
-rest. A note that reaches a part not read yet is silent until it is, and then comes
-in where it would be by then, as the Deluge's late notes do. `:render`, the stems and
-`vimtracker render` wait for every sample, so a render is always the same.
+A project opens as soon as the first second of each of its samples is read, so a song of long
+samples plays at once. The rest of each is read in the background while you play, the spinner on the
+status line saying `Loading`.
 
-Samples, renders and cut and pasted timelines are held in memory up to `memory_mb`
-in `settings.ron`, 2048 MB unless it says. What the song plays is always held. Past
-the limit, what's quickest to make again goes first: what nothing in the song or
-its undo history plays, then cut and pasted timelines, then samples, which are read
-again from their files, and renders last. Undo that brings a sample back reads it
-again.
+The samples the song is playing are read first, then the start of any sample not started, then the
+rest.
+
+A note that reaches a part not read yet is silent until it is, and then comes in where it would be
+by then, as the Deluge's late notes do.
+
+`:render`, the stems and `vimtracker render` wait for every sample, so a render is always the same.
+
+Samples, renders and cut and pasted timelines are held in memory up to `memory_mb` in
+`settings.ron`, 2048 MB unless it says. What the song plays is always held.
+
+Past the limit, what's quickest to make again goes first:
+
+| Goes | What |
+|---|---|
+| First | What nothing in the song or its undo history plays |
+| Then | Cut and pasted timelines |
+| Then | Samples, which are read again from their files |
+| Last | Renders |
+
+Undo that brings a sample back reads it again.
 
 ### Points from the file
 
-A file can bring the points other tools left in it or beside it when it joins the
-bank:
+A file can bring the points other tools left in it or beside it when it joins the bank:
 
-- **A WAV's cue points,** as the M8 and Digichain write for a sliced chain, become its
-  slices, and one with a one-letter label is named by that letter, as a mark. If none
-  is at the start, a slice starts there too, so the slices cover the sample.
-- **A WAV's sampler loop** becomes its loop. A loop at least as long as what follows
-  it ends the sample there as well, as the Deluge reads one.
-- **An Octatrack file** beside it, as `break.ot` beside `break.wav`, gives its trim,
-  loop, gain and slices in place of the WAV's. Slices with ends of their own play to
-  the next one's start.
-- **The tempo** an `.ot` gives is kept for `Tempo` and `:bpm sample`: see **Loop to tempo**.
-- **An ACID chunk,** as ACID, Live and most sample packs write into a loop, gives
-  its length in beats, kept as its `Steps`, and its tempo where no `.ot` does.
-- **The root note** of a WAV's sampler or instrument chunk is kept for later.
+| In or beside the file | Gives |
+|---|---|
+| A WAV's cue points | Its slices |
+| A WAV's sampler loop | Its loop |
+| An Octatrack file beside it | Its trim, loop, gain and slices |
+| An `.ot`'s tempo | Kept for `Tempo` and `:bpm sample` |
+| An ACID chunk | Its length in beats, and its tempo |
+| A WAV's root note | Kept for later |
 
-They come in as an undo step of their own, and the status line names them, so `u`
-straight after leaves them out and keeps the file. They're read once: what you change
-after that is the project's. A chunk or an `.ot` that can't be read is skipped, the
-status line says so, and the audio still loads. Nothing is ever written to or beside
-your files.
+**A WAV's cue points,** as the M8 and Digichain write for a sliced chain, become its slices, and one
+with a one-letter label is named by that letter, as a mark. If none is at the start, a slice starts
+there too, so the slices cover the sample.
+
+**A WAV's sampler loop** becomes its loop. A loop at least as long as what follows it ends the
+sample there as well, as the Deluge reads one.
+
+**An Octatrack file** beside it, as `break.ot` beside `break.wav`, gives its trim, loop, gain and
+slices in place of the WAV's. Slices with ends of their own play to the next one's start.
+
+**The tempo** an `.ot` gives is kept for `Tempo` and `:bpm sample`: see **Loop to tempo**.
+
+**An ACID chunk,** as ACID, Live and most sample packs write into a loop, gives its length in beats,
+kept as its `Steps`, and its tempo where no `.ot` does.
+
+**The root note** of a WAV's sampler or instrument chunk is kept for later.
+
+They come in as an undo step of their own, and the status line names them, so `u` straight after
+leaves them out and keeps the file. They're read once: what you change after that is the project's.
+
+A chunk or an `.ot` that can't be read is skipped, the status line says so, and the audio still
+loads. Nothing is ever written to or beside your files.
 
 ### A file's default
 
-Once a break is sliced, named and set up the way you like, `:sample default` keeps
-the current track's sample's edit, its slices and marks, each slice's own gain, pan,
-tune, reverse and fades, its start, end and loop, and how it plays, as that file's
-default, as Ableton's Save Default Clip does. When the same file joins another
-project's bank, it comes in that way, even if it's been moved or renamed, as a default
-is found by what's in the file rather than where it is.
+Once a break is sliced, named and set up the way you like, `:sample default` keeps the current
+track's sample's edit as that file's default, as Ableton's Save Default Clip does.
+
+The edit is its slices and marks, each slice's own gain, pan, tune, reverse and fades, its start,
+end and loop, and how it plays.
+
+When the same file joins another project's bank, it comes in that way, even if it's been moved or
+renamed, as a default is found by what's in the file rather than where it is.
 
 | Command | Does |
 |---|---|
 | `:sample default` | Keep this track's sample's edit as its file's default |
 
-Defaults are kept in their own folder, `~/Music/vimtracker/defaults`, one small file
-for each, never beside your files (see **Kit and sample folders**). A sample played as
-its file is, with nothing set, takes its file's default away. A sample cut from
-several files has no one file to be the default of, so it's kept with `:kit save`
-instead.
+Defaults are kept in their own folder, `~/Music/vimtracker/defaults`, one small file for each, never
+beside your files (see **Kit and sample folders**).
+
+A sample played as its file is, with nothing set, takes its file's default away. A sample cut from
+several files has no one file to be the default of, so it's kept with `:kit save` instead.
+
+### What sets a file up
 
 When a file joins the bank, it's set up once, from the first of these it has:
 
-1. the kit's own edit of it, if it came from a kit that carries one, as part of the
-   kit's sound;
-2. its default;
-3. its markers or an `.ot` beside it, as **Points from the file** says;
-4. nothing: the whole file, as it is.
+| Order | From |
+|---|---|
+| 1 | The kit's own edit of it |
+| 2 | Its default |
+| 3 | Its markers or an `.ot` beside it |
+| 4 | Nothing: the whole file, as it is |
 
-A default or the file's points come in as an undo step of their own, so `u` leaves
-them out. After that, the project's copy is the one that counts: saving a default
-changes no project that already plays the file.
+The kit's own edit is there if it came from a kit that carries one, as part of the kit's sound. Its
+markers or an `.ot` are as **Points from the file** says.
+
+A default or the file's points come in as an undo step of their own, so `u` leaves them out.
+
+After that, the project's copy is the one that counts: saving a default changes no project that
+already plays the file.
 
 
 
 ## Normalising and trimming
 
-Neither writes audio: each changes how the track's sample plays, and `u` takes
-it back. Both read the sample's analysis, which is worked out in the background
-when a file joins the bank and kept in `~/Library/Caches/vimtracker`
-(`$XDG_CACHE_HOME/vimtracker` if that's set), never beside your files and never
-in the project, so a project opened again finds it there. While a long file is
-being analysed, the right of the status line shows a spinner and `Analysing`.
+Neither writes audio: each changes how the track's sample plays, and `u` takes it back.
+
+Both read the sample's analysis, which is worked out in the background when a file joins the bank.
+It's kept in `~/Library/Caches/vimtracker` (`$XDG_CACHE_HOME/vimtracker` if that's set), never
+beside your files and never in the project, so a project opened again finds it there.
+
+While a long file is being analysed, the right of the status line shows a spinner and `Analysing`.
 
 | Command | Does |
 |---|---|
@@ -953,20 +1190,22 @@ being analysed, the right of the status line shows a spinner and `Analysing`.
 | `:normalize off` | Play it at its own level again |
 | `:trim` | Start and end it where its sound does, past any silence |
 
-Normalising scales both channels by the same gain, set by the louder, so a
-stereo sample keeps its balance. The sample's own gain comes on top. `:trim`
-keeps from the first frame above -60 dBFS to the last, setting the start and end
-that `:sample start` and `:sample end` set, and leaves its loop where it is. The
-track's `Start` and `Length` then count from what it kept.
+Normalising scales both channels by the same gain, set by the louder, so a stereo sample keeps its
+balance. The sample's own gain comes on top.
+
+`:trim` keeps from the first frame above -60 dBFS to the last, setting the start and end that
+`:sample start` and `:sample end` set, and leaves its loop where it is. The track's `Start` and
+`Length` then count from what it kept.
 
 ## Freezing
 
-Freezing runs the track's sample through effects and plays what comes out, as
-Ableton's Freeze does, so a bitcrushed or reverbed sample plays that way on any
-track, with its slots free for other things. The file is never written: the
-sample keeps a recipe, the effects as they were set, and the sound is rendered
-in the background into the render cache, beside the analyses. `u` and `:unfreeze`
-take it back.
+Freezing runs the track's sample through effects and plays what comes out, as Ableton's Freeze does,
+so a bitcrushed or reverbed sample plays that way on any track, with its slots free for other
+things.
+
+The file is never written: the sample keeps a recipe, the effects as they were set, and the sound is
+rendered in the background into the render cache, beside the analyses. `u` and `:unfreeze` take it
+back.
 
 | Command | Does |
 |---|---|
@@ -999,13 +1238,19 @@ rendering. They're never saved with the song.
 
 ## Pitch and speed apart
 
-A sample's pitch and speed go together, as a record's do: a note an octave up
-plays it twice as fast and half as long. `Warp` at `Stretch` or `Spectral`, on the
-sample page's settings row, takes them apart, as the Deluge's `Pitch/speed`, the
-Octatrack's timestretch and Ableton's warp modes do: the note, the sample's tune,
-a step's `PTCH`, a glide and an LFO on pitch move its pitch and keep its length,
-and under `Play`'s `Tempo` the tempo moves its speed and keeps its pitch,
-following every tempo change at once. The two differ in how they stretch:
+A sample's pitch and speed go together, as a record's do: a note an octave up plays it twice as fast
+and half as long.
+
+`Warp` at `Stretch` or `Spectral`, on the sample page's settings row, takes them apart, as the
+Deluge's `Pitch/speed`, the Octatrack's timestretch and Ableton's warp modes do.
+
+The note, the sample's tune, a step's `PTCH`, a glide and an LFO on pitch move its pitch and keep
+its length.
+
+Under `Play`'s `Tempo` the tempo moves its speed and keeps its pitch, following every tempo change
+at once.
+
+The two differ in how they stretch:
 
 | | `Stretch` | `Spectral` | `:stretch` `:shift` |
 |---|---|---|---|
@@ -1015,49 +1260,77 @@ following every tempo change at once. The two differ in how they stretch:
 | Weak on | Slower; held tones | Softer hit edges | One length and pitch |
 | Costs | A little a voice | 1.6% of a core a voice | Nothing as it plays |
 
-So: drums and percussive loops played faster, or shifted down, `Stretch`; drums
-played slower, or a synth line, chords, a pad or a voice at any speed or pitch,
-`Spectral`; a sound that stays at one speed and pitch, where the finest stretch
-is worth a render, `:stretch` and `:shift`, whose `Quality`'s `High` takes twice
-the work `Spectral` does. `Beats` keeps drums cleanest of all under `Tempo` when
-they can be cut into slices, as it doesn't stretch at all.
+### Which stretch to use
 
-`Stretch` is stretched live, by each voice as it plays, with the Deluge's
-time-domain stretcher: two play heads read the sample at the note's pitch, a new one started
-every grain, from under 10 ms to a quarter of a second, near where the note is
-in time, crossfading from the old one where the two waveforms line up. Each
-grain's length is chosen so a hit falls inside one grain rather than across a
-splice, from how percussive the sample is every 128 frames, worked out with the
-rest of its analysis when it's first loaded and kept. Played slower than its
-pitch, longer than its own length, a new grain starts on each of the sample's
-onsets as the note reaches it, so each hit is played once, whole and on time,
-and the grains between repeat only the sound after a hit's attack to fill out
-the time. It's best on drums and percussive loops played faster, as the Deluge's is;
-played slower, a hit's tail is repeated to fill the time, which can be heard,
-and a sustained chord or a pad can warble.
+| Use | For |
+|---|---|
+| `Stretch` | Drums and percussive loops played faster, or shifted down |
+| `Spectral` | Drums played slower |
+| `Spectral` | A synth line, chords, a pad or a voice at any speed or pitch |
 
-`Spectral` is stretched live by each voice too, with Signalsmith Stretch, the
-spectral stretcher `:stretch` and `:shift` render with, at its `Normal` windows,
-120 ms long and 30 ms apart. It reads the sound a little ahead of the note, so
-the note's first frame is the sound's and each hit lands on time, and a pitch
-moves as a shift does: the sound is stretched at its own pitch, then read back
-faster or slower, so every frequency, its formants too, moves by just what the
-note asks, as with `Re-pitch`. Its stretcher's own transpose, which can keep the
-formants, was a few cents out an octave down; to keep a voice's formants, shift
-it with `:shift` and `Formant` instead. Reversed, it stretches the sound
-backwards, as a reversed sample reads.
+For a sound that stays at one speed and pitch, where the finest stretch is worth a render, use
+`:stretch` and `:shift`, whose `Quality`'s `High` takes twice the work `Spectral` does.
 
-It costs about 1.6% of a core a voice at the sample's own pitch, on the
-author's Mac, more as the note goes up, as there's that much more to stretch:
-2.4% a fifth up, 3.3% an octave up. A sample from a mono file is stretched as
-one channel, about 30% less work. Eight voices can stretch spectrally at once,
-and four can start at the same moment, each start working out its first windows,
-about a millisecond. A note past either plays through `Stretch` instead, its
-pitch and speed still apart; a note fading out gives its stretcher up to a newer
-one.
+`Beats` keeps drums cleanest of all under `Tempo` when they can be cut into slices, as it doesn't
+stretch at all.
 
-`Quality`, after `Warp` on the sample page's settings row at `Spectral`, chooses
-the stretcher's windows, as the render's `Quality` does:
+### How Stretch works
+
+`Stretch` is stretched live, by each voice as it plays, with the Deluge's time-domain stretcher. Two
+play heads read the sample at the note's pitch, a new one started every grain, from under 10 ms to a
+quarter of a second, near where the note is in time, crossfading from the old one where the two
+waveforms line up.
+
+Each grain's length is chosen so a hit falls inside one grain rather than across a splice, from how
+percussive the sample is every 128 frames, worked out with the rest of its analysis when it's first
+loaded and kept.
+
+Played slower than its pitch, longer than its own length, a new grain starts on each of the sample's
+onsets as the note reaches it, so each hit is played once, whole and on time, and the grains between
+repeat only the sound after a hit's attack to fill out the time.
+
+It's best on drums and percussive loops played faster, as the Deluge's is. Played slower, a hit's
+tail is repeated to fill the time, which can be heard, and a sustained chord or a pad can warble.
+
+### How Spectral works
+
+`Spectral` is stretched live by each voice too, with Signalsmith Stretch, the spectral stretcher
+`:stretch` and `:shift` render with, at its `Normal` windows, 120 ms long and 30 ms apart.
+
+It reads the sound a little ahead of the note, so the note's first frame is the sound's and each hit
+lands on time.
+
+A pitch moves as a shift does: the sound is stretched at its own pitch, then read back faster or
+slower, so every frequency, its formants too, moves by just what the note asks, as with `Re-pitch`.
+
+Its stretcher's own transpose, which can keep the formants, was a few cents out an octave down; to
+keep a voice's formants, shift it with `:shift` and `Formant` instead.
+
+Reversed, it stretches the sound backwards, as a reversed sample reads.
+
+### What Spectral costs
+
+It costs about 1.6% of a core a voice at the sample's own pitch, on the author's Mac, more as the
+note goes up, as there's that much more to stretch:
+
+| The note | A voice costs |
+|---|---|
+| At the sample's own pitch | About 1.6% of a core |
+| A fifth up | 2.4% |
+| An octave up | 3.3% |
+
+A sample from a mono file is stretched as one channel, about 30% less work.
+
+Eight voices can stretch spectrally at once, and four can start at the same moment, each start
+working out its first windows, about a millisecond.
+
+A note past either plays through `Stretch` instead, its pitch and speed still apart; a note fading
+out gives its stretcher up to a newer one.
+
+### Spectral's Quality
+
+`Quality`, after `Warp` on the sample page's settings row at `Spectral`, chooses the stretcher's
+windows, as the render's `Quality` does:
 
 | Quality | Windows | Work | Voices at once |
 |---|---|---|---|
@@ -1069,27 +1342,33 @@ The eight voices are a budget of work: a `High` voice counts as two, a mono
 one as less than one, so the most `Spectral` can cost stays the same whichever
 is chosen. A note keeps the preset it started with.
 
-The warps and the renders go together: a sample stretched by `:stretch 0.8`
-plays its render, and `Warp` at `Stretch` or `Spectral` then keeps that render's
-pitch apart from its speed. A render's own percussiveness isn't worked out, so
-`Stretch`'s grains on it are a middling length.
+### Warps and renders together
+
+The warps and the renders go together: a sample stretched by `:stretch 0.8` plays its render, and
+`Warp` at `Stretch` or `Spectral` then keeps that render's pitch apart from its speed.
+
+A render's own percussiveness isn't worked out, so `Stretch`'s grains on it are a middling length.
 
 ## Stretching and shifting
 
-A stretch plays the sample faster or slower at the same pitch, and a shift moves
-its pitch at the same length, both with Signalsmith Stretch, a spectral
-stretcher good on chords, pads and voices, as Ableton's Complex is. A shift
-stretches the sound at its own pitch, then plays it back faster or slower to its
-own length, as a tape at another speed would, so it lands exactly on the pitch
-asked, and its formants, a voice's character, move with it as a tape's do;
-`formant` keeps them where they were, a voice shifted down still sounding like
-the same voice rather than a bigger one: after the shift, each moment of it is
-reshaped to the original's spectral envelope at the same moment, read without
-any guess at the voice's pitch. Shifted far, a voice still loses its top an
-octave down, as there was nothing above the original's to bring down. Like a
-freeze, nothing is written: the sample keeps the stretch and shift as settings,
-and the sound is rendered in the background into the render cache. While it
-renders, the sample plays as it did before.
+A stretch plays the sample faster or slower at the same pitch, and a shift moves its pitch at the
+same length, both with Signalsmith Stretch, a spectral stretcher good on chords, pads and voices, as
+Ableton's Complex is.
+
+A shift stretches the sound at its own pitch, then plays it back faster or slower to its own length,
+as a tape at another speed would, so it lands exactly on the pitch asked, and its formants, a
+voice's character, move with it as a tape's do.
+
+`formant` keeps them where they were, a voice shifted down still sounding like the same voice rather
+than a bigger one: after the shift, each moment of it is reshaped to the original's spectral
+envelope at the same moment, read without any guess at the voice's pitch.
+
+Shifted far, a voice still loses its top an octave down, as there was nothing above the original's
+to bring down.
+
+Like a freeze, nothing is written: the sample keeps the stretch and shift as settings, and the sound
+is rendered in the background into the render cache. While it renders, the sample plays as it did
+before.
 
 | Command | Does |
 |---|---|
@@ -1102,31 +1381,41 @@ renders, the sample plays as it did before.
 | `:shift -5 formant` | Down, keeping a voice's formants (off unless asked) |
 | `:shift off` | At its own pitch again |
 
-Either takes `fast`, `normal` or `high` too, alone to change only that, how
-carefully it's stretched:
-`high` to start with, twice as many windows over the sound as `normal` and twice
-the time to render, and `fast` for fewer. Speeds go from 0.25 to 4, and shifts
-two octaves either way and 50 cents. On the sample page, `:stretch` and `:shift`
-with nothing after them open the strip of both: see **Stretching and shifting**
-in the sample editor guide.
+### How carefully, and how far
 
-A stretch moves every point with the sound: the start, the end, the loop, every
-slice and so every mark land on the same sounds, so a step's `SLI` still plays
-the same hit. A shift moves none. The page still draws and edits the sample as
-it was, and the points are where they were on it.
+Either takes `fast`, `normal` or `high` too, alone to change only that, how carefully it's
+stretched: `high` to start with, twice as many windows over the sound as `normal` and twice the time
+to render, and `fast` for fewer.
 
-`:stretch tempo` needs the sample to say how long it is, `:sample bars 1` or
-`Steps` on the sample page, or to bring its tempo, as an Octatrack file does, and
-it renders again whenever the tempo changes, playing the last render meanwhile, so
-a loop drifts only until its new render lands. `u` back to the tempo before finds
-that render at once. A stretch by a speed, or a shift, keeps its render through
-a tempo change. With `Play`'s `Tempo` as well, a loop fitted to the tempo already
-lasts its steps and plays at its own speed.
+Speeds go from 0.25 to 4, and shifts two octaves either way and 50 cents.
 
-A stretch is the first step of the sample's recipe and a shift the second, before
-any freeze, so a freeze's region is found where the stretch moved it, and
-`:unfreeze` leaves the stretch and shift. `:bake` writes the stretched sound into
-a file, its points moved with it.
+On the sample page, `:stretch` and `:shift` with nothing after them open the strip of both: see
+**Stretching and shifting** in the sample editor guide.
+
+### What moves with a stretch
+
+A stretch moves every point with the sound: the start, the end, the loop, every slice and so every
+mark land on the same sounds, so a step's `SLI` still plays the same hit. A shift moves none.
+
+The page still draws and edits the sample as it was, and the points are where they were on it.
+
+### Stretching to the tempo
+
+`:stretch tempo` needs the sample to say how long it is, `:sample bars 1` or `Steps` on the sample
+page, or to bring its tempo, as an Octatrack file does.
+
+It renders again whenever the tempo changes, playing the last render meanwhile, so a loop drifts
+only until its new render lands. `u` back to the tempo before finds that render at once.
+
+A stretch by a speed, or a shift, keeps its render through a tempo change. With `Play`'s `Tempo` as
+well, a loop fitted to the tempo already lasts its steps and plays at its own speed.
+
+### With a freeze or a bake
+
+A stretch is the first step of the sample's recipe and a shift the second, before any freeze, so a
+freeze's region is found where the stretch moved it, and `:unfreeze` leaves the stretch and shift.
+
+`:bake` writes the stretched sound into a file, its points moved with it.
 
 ## Resampling, baking and exporting
 
@@ -1146,43 +1435,63 @@ its cuts and pastes and its freezes, at the program's rate.
 | `:clean` | List the files in `samples/` nothing refers to |
 | `:clean!` | Delete them, or `:clean! b.wav` that one |
 
-`:resample` puts the new sample at the bank's first free number, and the track
-plays it; the first stays as it was. Its points and settings come along, so it
-plays the same, and a slice's `SLI` plays the same slice. `:resample play` prints
-each slice as a note at its root plays it, one after another, with a slice point
-at each, so the new sample plays plainly what the old one played dressed up.
+### Resampling
 
-`:bake` keeps the sample's number: it plays the new file, with no freezes and no
-cuts left to work out, and its points stay on the same sounds. `u` brings back
-the freezes and the cuts, and the file stays. Both write into the project's
-`samples/` folder, named after the sample with a short code from what's in the
-file, as `amen-1a2b3c4d.wav`, and the same sound written again finds its file
-there. A song not saved yet keeps them in the system's temporary folder until `:w`
-copies them in, as it does its recordings. A read-only song writes nothing.
+`:resample` puts the new sample at the bank's first free number, and the track plays it; the first
+stays as it was. Its points and settings come along, so it plays the same, and a slice's `SLI` plays
+the same slice.
 
-`:export` writes outside the project, never inside it and never over a file the
-bank plays. The WAV's cue points are its slices, labelled with their marks, and
-its loop and root note go in its sampler chunk, so another tool, or this one, finds
-them; an `.ot` gives the Octatrack its trim, loop, gain, tempo and slices. Slices
-exported one per file are the sound from each slice's start to its end, as it
-is; `:resample play` first prints their settings in.
+`:resample play` prints each slice as a note at its root plays it, one after another, with a slice
+point at each, so the new sample plays plainly what the old one played dressed up.
 
-`:clean` lists what in `samples/` nothing refers to, old bakes and resamples
-undone, with their sizes, as Ableton's File Manager does, and `Enter` on one asks
-to delete it. A file the undo history still plays, the saved song plays, or a
-recording is being written to is never listed, so nothing `u` could bring back is
-lost. Deleting can't be undone.
+### Baking
+
+`:bake` keeps the sample's number: it plays the new file, with no freezes and no cuts left to work
+out, and its points stay on the same sounds. `u` brings back the freezes and the cuts, and the file
+stays.
+
+### Where the new files go
+
+Both write into the project's `samples/` folder, named after the sample with a short code from
+what's in the file, as `amen-1a2b3c4d.wav`, and the same sound written again finds its file there.
+
+A song not saved yet keeps them in the system's temporary folder until `:w` copies them in, as it
+does its recordings. A read-only song writes nothing.
+
+### Exporting
+
+`:export` writes outside the project, never inside it and never over a file the bank plays.
+
+| In the export | Holds |
+|---|---|
+| The WAV's cue points | Its slices, labelled with their marks |
+| The WAV's sampler chunk | Its loop and root note |
+| An `.ot` | The Octatrack's trim, loop, gain, tempo and slices |
+
+The cue points and the sampler chunk are there so another tool, or this one, finds them.
+
+Slices exported one per file are the sound from each slice's start to its end, as it is;
+`:resample play` first prints their settings in.
+
+### Cleaning up
+
+`:clean` lists what in `samples/` nothing refers to, old bakes and resamples undone, with their
+sizes, as Ableton's File Manager does, and `Enter` on one asks to delete it.
+
+A file the undo history still plays, the saved song plays, or a recording is being written to is
+never listed, so nothing `u` could bring back is lost. Deleting can't be undone.
 
 ## Slices
 
-A sample can be cut into slices, numbered from `00` by where they start, as
-Vim numbers lines. Each plays from its start to the next one's, and the last
-to the sample's end. The track's `Slice`, in the Sound page's Machine, and
-`SLI` on a step, chooses which one a note plays, so `SLI 00` to `0F` down a
-phrase plays a loop cut in 16 back in order, and a lock plays another slice for
-one note. Past the last slice it plays the last, and a sample with no slices
-plays whole. An LFO or an envelope can sweep through them, a slice for each
-step of depth.
+A sample can be cut into slices, numbered from `00` by where they start, as Vim numbers lines. Each
+plays from its start to the next one's, and the last to the sample's end.
+
+The track's `Slice`, in the Sound page's Machine, and `SLI` on a step, chooses which one a note
+plays. So `SLI 00` to `0F` down a phrase plays a loop cut in 16 back in order, and a lock plays
+another slice for one note.
+
+Past the last slice it plays the last, and a sample with no slices plays whole. An LFO or an
+envelope can sweep through them, a slice for each step of depth.
 
 | Command | Does |
 |---|---|
@@ -1197,42 +1506,66 @@ step of depth.
 | `:slice reverse on` | Play it backwards, or `off` forwards |
 | `:slice fade 10ms 0.2` | Its own fades in and out |
 
-Each of a slice's own settings on its own, as `:slice gain`, plays it as the
-sample does again; one it doesn't have is the sample's. They change the slice
-the sample page's cursor is in, or, elsewhere, the one the track's `Slice` is
-on. Slicing again moves each step's `SLI` to the new slice holding the sound it
-played, so a phrase keeps its chops, and `u` takes back the slices and the
-steps together. `Play`'s `Thru` plays from the slice on past its end to the
-sample's, as tracker-ce's Play Thru does.
+### A slice's own settings
 
-`:slice transients` starts a slice where each sound does, as the sample page's
-`w` stops; silence before the first hit isn't a slice of its own. `Sens`, on
-the sample page's settings row, says how many it finds. `:slice beat` cuts by
-note lengths, from `1/1`, a bar, to `1/128`, at the song's tempo, or by the sample's own
-length if `:sample bars` says how many bars it is; with no length it cuts
-sixteenths. `:slice silence` starts a slice at each sound after 50 ms of
-silence, 48 dB under the sample's peak or quieter, for one-shots recorded one
-after another.
+Each of a slice's own settings on its own, as `:slice gain`, plays it as the sample does again; one
+it doesn't have is the sample's.
 
-A range before `:slice`, as Vim's ranges of lines, re-slices only the slices
-inside it, and leaves the rest as they were: `:'a,'b slice 8` cuts the slices
-from the one `a` names to the one `b` names into 8, and `:'<,'>slice
-transients` slices the last selection on the sample page, which `:` there
-starts the line with. `%` is the whole sample. A slice's own setting with a
-range changes every slice starting in it, as `:'a,'b slice gain -3`.
+They change the slice the sample page's cursor is in, or, elsewhere, the one the track's `Slice` is
+on.
 
-`K` on `Slice`, or on a step's `SLI`, lists the slices with where each starts,
-and `g d` on a step's `SLI` shows that slice on the sample page; `Ctrl-o` comes
-back.
+### Slicing again
+
+Slicing again moves each step's `SLI` to the new slice holding the sound it played, so a phrase
+keeps its chops, and `u` takes back the slices and the steps together.
+
+`Play`'s `Thru` plays from the slice on past its end to the sample's, as tracker-ce's Play Thru
+does.
+
+### Where the slices fall
+
+| Command | A slice starts |
+|---|---|
+| `:slice transients` | Where each sound does, as the sample page's `w` stops |
+| `:slice beat` | By note lengths, from `1/1`, a bar, to `1/128` |
+| `:slice silence` | At each sound after 50 ms of silence |
+
+With `:slice transients`, silence before the first hit isn't a slice of its own. `Sens`, on the
+sample page's settings row, says how many it finds.
+
+`:slice beat` cuts at the song's tempo, or by the sample's own length if `:sample bars` says how
+many bars it is; with no length it cuts sixteenths.
+
+For `:slice silence`, silence is 48 dB under the sample's peak or quieter. It's for one-shots
+recorded one after another.
+
+### Slicing a range
+
+A range before `:slice`, as Vim's ranges of lines, re-slices only the slices inside it, and leaves
+the rest as they were.
+
+`:'a,'b slice 8` cuts the slices from the one `a` names to the one `b` names into 8.
+
+`:'<,'>slice transients` slices the last selection on the sample page, which `:` there starts the
+line with. `%` is the whole sample.
+
+A slice's own setting with a range changes every slice starting in it, as `:'a,'b slice gain -3`.
+
+### Finding a slice
+
+`K` on `Slice`, or on a step's `SLI`, lists the slices with where each starts, and `g d` on a step's
+`SLI` shows that slice on the sample page; `Ctrl-o` comes back.
 
 ## Marks
 
-A letter, `a` to `z`, can name a slice, as Vim's marks name lines, and a step
-can lock a slice by its letter, `SLI 'a`, rather than its number. The letter
-stays with its slice as slices before it come and go and its number changes,
-so the step keeps playing the same chop. One letter names one slice, and a
-slice can have several. The slice here is the one the sample page's cursor is
-in, or elsewhere the one the track's `Slice` is on.
+A letter, `a` to `z`, can name a slice, as Vim's marks name lines, and a step can lock a slice by
+its letter, `SLI 'a`, rather than its number.
+
+The letter stays with its slice as slices before it come and go and its number changes, so the step
+keeps playing the same chop. One letter names one slice, and a slice can have several.
+
+The slice here is the one the sample page's cursor is in, or elsewhere the one the track's `Slice`
+is on.
 
 | Command | Does |
 |---|---|
@@ -1247,12 +1580,16 @@ Slicing again moves each letter to the new slice holding its slice's start, and
 part before, and joining two gives the one left the other's letters. Each is
 one undo step with the slicing.
 
-`K` on a step's `SLI` lists the letters first, as `'a  03  0.214 s`, to lock by,
-and then the slices by number, each with its letters. A step's `SLI 'a` shows
-as `'a`, and `=` and `-` move it to the next or previous letter. If no slice is
-named `a`, the step keeps the letter and plays the track's own `Slice`, as if
-it had no `SLI`; the status line says so. Two hex digits typed over it lock by
-number again.
+### Locking a slice by its letter
+
+`K` on a step's `SLI` lists the letters first, as `'a  03  0.214 s`, to lock by, and then the slices
+by number, each with its letters.
+
+A step's `SLI 'a` shows as `'a`, and `=` and `-` move it to the next or previous letter. Two hex
+digits typed over it lock by number again.
+
+If no slice is named `a`, the step keeps the letter and plays the track's own `Slice`, as if it had
+no `SLI`; the status line says so.
 
 ## The sample page
 
@@ -1262,14 +1599,16 @@ it, name its slices and set its points by eye and by ear; `Ctrl-o` comes back.
 
 ## Names
 
-`:name BD` names the current track, in place of its number. A name is two
-characters, a letter then a letter, a digit, `-` or `_`, as `BD`, `S2` or `H-`,
-so it's always one token of a kit line (**A kit line**, in the editing guide);
-anything else is refused, saying why, wherever a name comes from, a kit's file
-included. Two tracks of one group can't have names that differ only by case.
-`:name` on its own clears it. On a group's own
-track it takes up to five letters or digits, as `:group name` does, so `:name drums`
-names the group `DRUMS`.
+`:name BD` names the current track, in place of its number. `:name` on its own clears it.
+
+A name is two characters, a letter then a letter, a digit, `-` or `_`, as `BD`, `S2` or `H-`, so
+it's always one token of a kit line (**A kit line**, in the editing guide). Anything else is
+refused, saying why, wherever a name comes from, a kit's file included.
+
+Two tracks of one group can't have names that differ only by case.
+
+On a group's own track it takes up to five letters or digits, as `:group name` does, so
+`:name drums` names the group `DRUMS`.
 
 ## Kits
 
@@ -1294,19 +1633,27 @@ A kit fills tracks in one go. It is a file in a kit folder, such as
 )
 ```
 
-A kit is a list of sounds to choose from, so it adds no tracks of its own. Use one
-with `:kit 909`, or choose it from `:kit`, then `:sample` on a track lists its
-sounds first, by label and name, under the kit's name. Choosing one puts it in the bank
-and on this track, and its label becomes the track's name.
-Paths are relative to the kit file, or absolute, or start with `~/`, or name a place in
-Ableton Live's Core Library, as `live:Samples/One Shots/Drums/Kick/Kick 909.wav`, found
-in the newest Live in `/Applications`.
+A kit is a list of sounds to choose from, so it adds no tracks of its own. Use one with `:kit 909`,
+or choose it from `:kit`, then `:sample` on a track lists its sounds first, by label and name, under
+the kit's name.
 
-Only `format_version`, `sounds`, and each sound's `path`, are needed. A kit's `name`
-is its file's name if it doesn't say, and a sound's is its file's. `source` and
-`category` say where it came from and what kind it is. `format_version` is `1`: a kit
-without it, from before kits carried edits, or of another format, is refused, saying
-so, and is made again with `:kit save` or the Ableton import. For each sound:
+Choosing one puts it in the bank and on this track, and its label becomes the track's name.
+
+### A kit's fields
+
+Paths are relative to the kit file, or absolute, or start with `~/`, or name a place in Ableton
+Live's Core Library, as `live:Samples/One Shots/Drums/Kick/Kick 909.wav`, found in the newest Live
+in `/Applications`.
+
+Only `format_version`, `sounds`, and each sound's `path`, are needed.
+
+A kit's `name` is its file's name if it doesn't say, and a sound's is its file's. `source` and
+`category` say where it came from and what kind it is.
+
+`format_version` is `1`: a kit without it, from before kits carried edits, or of another format, is
+refused, saying so, and is made again with `:kit save` or the Ableton import.
+
+For each sound:
 
 | Field | Is |
 |---|---|
@@ -1318,13 +1665,19 @@ so, and is made again with `:kit save` or the Ableton import. For each sound:
 | `tune` | In semitones, up to 48 either way |
 | `edit` | Its whole edit, as `:kit save` writes it, gain and tune in it |
 
-A sound joins the bank with its label, its name, its gain and its tune, which
-it keeps on whatever track plays it, and its track takes its choke group,
-whether `:kit 909 all` puts it there or `:sample` chooses it. A sound already
-in the bank, the same file played the same way, isn't added twice, while one
-file tuned two ways, as a kit's toms can be, is two samples. A variant or a
-layer can be chosen in its sound's place from `:sample`, opening the kit's file
+### A kit's sounds in the bank
+
+A sound joins the bank with its label, its name, its gain and its tune, which it keeps on whatever
+track plays it, and its track takes its choke group, whether `:kit 909 all` puts it there or
+`:sample` chooses it.
+
+A sound already in the bank, the same file played the same way, isn't added twice, while one file
+tuned two ways, as a kit's toms can be, is two samples.
+
+A variant or a layer can be chosen in its sound's place from `:sample`, opening the kit's file
 there; otherwise they don't yet change what you hear.
+
+### Kit commands
 
 | Command | Does |
 |---|---|
@@ -1335,49 +1688,65 @@ there; otherwise they don't yet change what you hear.
 | `:kit save breaks` | Save the bank as a kit, `breaks.ron` |
 | `:kit! save breaks` | The same, writing over a kit of that name |
 
-`:kit save` keeps every sample in the bank, in order, with its label, its name and
-the choke group of the first track playing it. A sample with more than a gain and a
-tune, sliced, marked, looped or trimmed, keeps its whole edit, so a sliced break saved
-as a kit comes in sliced in any project, with its marks and each slice's own settings.
-Its files' paths are relative to the kit where they're inside its folder, and absolute
-otherwise. A kit's own edit of a sound comes before the file's default or its markers
-(see **A file's default**).
+`:kit save` keeps every sample in the bank, in order, with its label, its name and the choke group
+of the first track playing it.
 
-`all` puts each sound in the bank, keeps a track's other settings, leaves later
-tracks alone, and adds tracks if it has more sounds than you have. If it replaces a different sample, the
-status line says which, and `u` undoes the whole load.
+A sample with more than a gain and a tune, sliced, marked, looped or trimmed, keeps its whole edit,
+so a sliced break saved as a kit comes in sliced in any project, with its marks and each slice's own
+settings.
+
+Its files' paths are relative to the kit where they're inside its folder, and absolute otherwise. A
+kit's own edit of a sound comes before the file's default or its markers (see **A file's default**).
+
+`all` puts each sound in the bank, keeps a track's other settings, leaves later tracks alone, and
+adds tracks if it has more sounds than you have. If it replaces a different sample, the status line
+says which, and `u` undoes the whole load.
 
 ### Starting from a kit
 
-`:kit` is also the quick way to start a project from a kit, as Ableton's Extract
-Chains turns a drum rack's pads into tracks. `l` opens a kit to its sounds, and you
-mark the ones you want: `Space` or `x` marks the sound under the cursor, or takes its
-mark off, and goes on to the next, so `4x` marks four, and `a` marks every sound in
-the kit, or takes the marks off if they're all marked. A marked sound's pad has a tick,
-and the title says how many are marked. Marks stay in one kit, so marking a sound in
-another starts again there, and a sound whose file has gone can't be marked.
-Moving onto a sound plays it, as in `:sample`, and `A` stops that or starts it again
-in both; marking plays only the sound the cursor moves on to.
+`:kit` is also the quick way to start a project from a kit, as Ableton's Extract Chains turns a drum
+rack's pads into tracks. `l` opens a kit to its sounds, and you mark the ones you want.
+
+`Space` or `x` marks the sound under the cursor, or takes its mark off, and goes on to the next, so
+`4x` marks four. `a` marks every sound in the kit, or takes the marks off if they're all marked.
+
+A marked sound's pad has a tick, and the title says how many are marked. Marks stay in one kit, so
+marking a sound in another starts again there, and a sound whose file has gone can't be marked.
+
+Moving onto a sound plays it, as in `:sample`, and `A` stops that or starts it again in both;
+marking plays only the sound the cursor moves on to.
 <!-- ANCHOR_END: top -->
 <!-- ANCHOR: rest -->
 
-`Enter` loads the marked sounds, or the one under the cursor if none are, as new
-tracks after the last, so nothing is written over. Each track plays one sound and is
-named by its label, such as `BD`, with its choke group, and the sound joins the bank
-with its gain and tune, as choosing it from `:sample` gives. The new tracks go in the
-first group with no tracks, named after the kit by its first word, up to five
-characters, so `909 Core Kit` makes `909` and `Rytm Analog` makes `RYTM`. A first
-word that only says it's a kit, such as `Kit` in `Kit-808`, gives way to the kit's
-category, or `DRUMS`. The group is folded (see **Folding a group** in **The Sound
-page, output and groups**), and `:group name` renames it. One `u` undoes the whole
-load.
-If every group already has tracks, they go in none, and the status line says so.
+`Enter` loads the marked sounds, or the one under the cursor if none are, as new tracks after the
+last, so nothing is written over. One `u` undoes the whole load.
 
-If the new tracks have a kick, a snare or a hat, by their labels as `S` with `Grids`
-reads them, a list offers to start a beat. `Enter` on `Grids` writes a beat from
-Grids' map on the first kick, snare and hat, each its own part, as `S` with `Grids`
-across them would, and `Esc` or `None` leaves the tracks empty. The beat is a `u` of
-its own, and `S` on its notes changes it.
+Each track plays one sound and is named by its label, such as `BD`, with its choke group, and the
+sound joins the bank with its gain and tune, as choosing it from `:sample` gives.
+
+The new tracks go in the first group with no tracks, named after the kit by its first word, up to
+five characters:
+
+| Kit | Group's name |
+|---|---|
+| `909 Core Kit` | `909` |
+| `Rytm Analog` | `RYTM` |
+| `Kit-808` | The kit's category, or `DRUMS` |
+
+A first word that only says it's a kit, such as `Kit` in `Kit-808`, gives way to the kit's category,
+or `DRUMS`.
+
+The group is folded (see **Folding a group** in **The Sound page, output and groups**), and
+`:group name` renames it. If every group already has tracks, they go in none, and the status line
+says so.
+
+If the new tracks have a kick, a snare or a hat, by their labels as `S` with `Grids` reads them, a
+list offers to start a beat.
+
+`Enter` on `Grids` writes a beat from Grids' map on the first kick, snare and hat, each its own
+part, as `S` with `Grids` across them would, and `Esc` or `None` leaves the tracks empty.
+
+The beat is a `u` of its own, and `S` on its notes changes it.
 
 | Keys | Does |
 |---|---|
@@ -1408,23 +1777,38 @@ first time the program runs:
 )
 ```
 
-`kits` and `samples` are lists of folders, looked through in order, and a folder
-that isn't there is passed over. `:kit 909` opens the first `909.ron` found, and
-`:kit save` saves in the first folder. `presets` is one folder, made the first time a
-preset is saved (see **Presets** in **Gen, the Macros page and presets**), and
-`defaults` is another, made the first time `:sample default` keeps one (see **A
-file's default**). A file without either keeps its default. `memory_mb` is how much
-memory samples may take (see **Long samples and memory**), and `render_disk_mb` how
-much disk renders may (see **Freezing**). Changes are read the next time the program starts. `describe` is whether
-`Space d`'s line shows, which `Space d` and the Audio page's `Describe` row write back
-here, changing that one line and leaving the rest as you wrote it. `auto_warp` is
-whether a loop joining the bank is auto-warped (see **Auto-warp**).
+| Setting | Is |
+|---|---|
+| `kits`, `samples` | Lists of folders, looked through in order |
+| `presets` | One folder, made the first time a preset is saved |
+| `defaults` | Another, made the first time `:sample default` keeps one |
+| `memory_mb` | How much memory samples may take |
+| `render_disk_mb` | How much disk renders may |
+| `describe` | Whether `Space d`'s line shows |
+| `auto_warp` | Whether a loop joining the bank is auto-warped |
 
-`:kit` opens the kit folders as a tree, with the first one open, and opens on
-the kit in use. Beside the list are the sounds of the kit under the cursor, each
-with its label, its name and its waveform. `Enter` uses the kit, as `:kit 909`
-does, and `L` puts its sounds on tracks, as `:kit 909 all` does. `:kit` takes a
-kit's path in its folder, such as `:kit Ableton/Drum Machines/909 Core Kit`.
+Changes are read the next time the program starts.
+
+In `kits` and `samples`, a folder that isn't there is passed over. `:kit 909` opens the first
+`909.ron` found, and `:kit save` saves in the first folder.
+
+For `presets`, see **Presets** in **Gen, the Macros page and presets**, and for `defaults`, **A
+file's default**. A file without either keeps its default.
+
+For `memory_mb`, see **Long samples and memory**, for `render_disk_mb`, **Freezing**, and for
+`auto_warp`, **Auto-warp**.
+
+`Space d` and the Audio page's `Describe` row write `describe` back here, changing that one line and
+leaving the rest as you wrote it.
+
+### The kit list
+
+`:kit` opens the kit folders as a tree, with the first one open, and opens on the kit in use. Beside
+the list are the sounds of the kit under the cursor, each with its label, its name and its waveform.
+
+`Enter` uses the kit, as `:kit 909` does, and `L` puts its sounds on tracks, as `:kit 909 all` does.
+
+`:kit` takes a kit's path in its folder, such as `:kit Ableton/Drum Machines/909 Core Kit`.
 
 ## Kits from Ableton Live
 
@@ -1435,16 +1819,20 @@ drum racks:
 vimtracker kits import-ableton
 ```
 
-It reads the newest Live in `/Applications` and writes into the first kit
-folder, under `Ableton`, a folder for each kind of rack. The kits name Live's
-samples by their places in its library, as `live:Samples/...`, so nothing is
-copied and the kits play with whichever Live is installed, Suite or Standard,
-this version or the next. Each pad becomes a sound,
-named and labelled from its name and its sample, with its choke group, its
-level and tune, and the other tones and velocity layers it has. Pads that play
-a synth are left out. Run it again after Live updates: it replaces the kits it
-made, and leaves anything else alone. To change one of its kits, copy it out of
-the `Ableton` folder first. A library and a folder to write to can be given:
+It reads the newest Live in `/Applications` and writes into the first kit folder, under `Ableton`, a
+folder for each kind of rack.
+
+The kits name Live's samples by their places in its library, as `live:Samples/...`, so nothing is
+copied and the kits play with whichever Live is installed, Suite or Standard, this version or the
+next.
+
+Each pad becomes a sound, named and labelled from its name and its sample, with its choke group, its
+level and tune, and the other tones and velocity layers it has. Pads that play a synth are left out.
+
+Run it again after Live updates: it replaces the kits it made, and leaves anything else alone. To
+change one of its kits, copy it out of the `Ableton` folder first.
+
+A library and a folder to write to can be given:
 
 ```
 vimtracker kits import-ableton "/path/to/Core Library" ~/kits/Live
