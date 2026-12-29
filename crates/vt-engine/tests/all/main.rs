@@ -19,6 +19,7 @@ mod clouds;
 mod compressors;
 mod conditions;
 mod console_sum;
+mod cycles;
 mod dice_loop;
 mod dropped_ratchets;
 mod dropped_trigs;
