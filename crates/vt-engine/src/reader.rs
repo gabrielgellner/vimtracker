@@ -99,6 +99,9 @@ struct Looping {
     /// it's over as the loop starts again, or, with no room there, on past the end.
     crossfade: f64,
     before: bool,
+    /// Whether it's one cycle of a wave, which joins as it is: it goes round with no crossfade,
+    /// and is read through four frames, its end's neighbours its start's (#1243).
+    cycle: bool,
 }
 
 impl Looping {
@@ -182,7 +185,28 @@ impl Region {
                     }
                     _ => (start, end, 0.0),
                 };
-                looping(from, to, crossfade, mode == PlayMode::PingPong)
+                // Stretched, a loop is the stretcher's to join.
+                let cycle = span.cycle.filter(|_| plays_cycle(&span, cut));
+                // A cycle from a file at another rate than the program's lasts a fraction of a
+                // frame more or less than the whole frames its points land on, and goes round at
+                // its own length, or each time round it would slip.
+                let (from, to) = match cycle {
+                    Some(length) if (to - from - length).abs() < 2.0 => {
+                        if span.reverse {
+                            ((to - length).max(0.0), to)
+                        } else {
+                            (from, (from + length).min(frames))
+                        }
+                    }
+                    _ => (from, to),
+                };
+                looping(
+                    from,
+                    to,
+                    crossfade,
+                    mode == PlayMode::PingPong,
+                    cycle.is_some(),
+                )
             }
         };
         Self {
@@ -214,12 +238,39 @@ impl Region {
     }
 }
 
+/// Whether a note plays a span as one cycle of a wave, an oscillator: the span is a cycle and the
+/// note goes round it forwards, `Play` on `Loop`. Played once it's the sound as recorded, back
+/// and forth it's twice the wave, and stretched its loop is the stretcher's to join.
+pub(crate) fn plays_cycle(span: &Span, cut: Cut) -> bool {
+    span.cycle.is_some() && cut.mode == PlayMode::Loop && !span.stretch
+}
+
+/// How much faster than its note a note plays a span, at the program's rate: its tune, and played
+/// as a cycle, what makes `C-3` a C.
+pub(crate) fn speed_of(span: &Span, cut: Cut, rate: u32) -> f64 {
+    if plays_cycle(span, cut) {
+        span.speed_at(rate)
+    } else {
+        span.speed
+    }
+}
+
 /// A loop from one place to another, with a crossfade of about so many frames, or none if it's
 /// too short to loop. The crossfade is at least a declick, and at most half the loop and the room
 /// before its start.
-fn looping(start: f64, end: f64, crossfade: f64, ping_pong: bool) -> Option<Looping> {
+fn looping(start: f64, end: f64, crossfade: f64, ping_pong: bool, cycle: bool) -> Option<Looping> {
     if end - start < 2.0 {
         return None;
+    }
+    if cycle {
+        return Some(Looping {
+            start,
+            end,
+            ping_pong,
+            crossfade: 0.0,
+            before: false,
+            cycle,
+        });
     }
     let half = (end - start) / 2.0;
     let declick = DECLICK.min(half);
@@ -234,6 +285,7 @@ fn looping(start: f64, end: f64, crossfade: f64, ping_pong: bool) -> Option<Loop
         ping_pong,
         crossfade,
         before,
+        cycle,
     })
 }
 
@@ -479,6 +531,11 @@ impl Reader {
             .and_then(|tempo| tempo.clock)
             .map_or(self.place, |clock| clock.place);
         self.region.frame(place)
+    }
+
+    /// What its track's `Start`, `Length` and `Play` make of its span.
+    pub(crate) fn cut(&self) -> Cut {
+        self.cut
     }
 
     /// Whether it plays on past its slice's end, so the span it follows is the one that does.
@@ -1337,6 +1394,14 @@ impl Reader {
             return;
         }
         self.backwards = false;
+        if looping.cycle {
+            // A cycle joins as it is: round with nothing faded, however many times a frame.
+            if self.place >= looping.end {
+                let length = looping.end - looping.start;
+                self.place = looping.start + (self.place - looping.start) % length;
+            }
+            return;
+        }
         let turn = looping.turn();
         if self.place >= turn {
             let length = if looping.before {
@@ -1387,9 +1452,21 @@ impl Reader {
 }
 
 /// The frame at a place in a region, between the two either side of it, or none past the sample,
-/// or past what's written of one still being recorded.
+/// or past what's written of one still being recorded. In a cycle's loop it's read through the
+/// four round it instead, going round the loop for them.
 #[inline]
 fn at(data: Frames<'_>, region: &Region, place: f64) -> Option<[f32; 2]> {
+    match region.looping {
+        Some(looping) if looping.cycle && place >= looping.start && place < looping.end => {
+            cycle_at(data, region, looping, place)
+        }
+        _ => between(data, region, place),
+    }
+}
+
+/// The frame at a place, on the straight line between the two either side of it.
+#[inline]
+fn between(data: Frames<'_>, region: &Region, place: f64) -> Option<[f32; 2]> {
     let frame = region.frame(place);
     if frame < 0.0 {
         return None;
@@ -1401,6 +1478,31 @@ fn at(data: Frames<'_>, region: &Region, place: f64) -> Option<[f32; 2]> {
         first[0] + (second[0] - first[0]) * fraction,
         first[1] + (second[1] - first[1]) * fraction,
     ])
+}
+
+/// The frame at a place in a cycle's loop, on the Catmull-Rom curve through the two frames either
+/// side of it and the one beyond each, counted round the loop, so its last frame runs into its
+/// first as every other runs into the next. A straight line between two frames dulls a wave played
+/// up and leaves a corner at each frame; the curve keeps a cycle of a few hundred frames clean.
+#[inline]
+fn cycle_at(data: Frames<'_>, region: &Region, looping: Looping, place: f64) -> Option<[f32; 2]> {
+    let length = looping.end - looping.start;
+    let whole = place.floor();
+    let t = (place - whole) as f32;
+    let round = |place: f64| {
+        let within = (place - looping.start).rem_euclid(length);
+        between(data, region, looping.start + within)
+    };
+    let (a, b, c, d) = (
+        round(whole - 1.0)?,
+        round(whole)?,
+        round(whole + 1.0)?,
+        round(whole + 2.0)?,
+    );
+    let curve = |a: f32, b: f32, c: f32, d: f32| {
+        b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+    };
+    Some([curve(a[0], b[0], c[0], d[0]), curve(a[1], b[1], c[1], d[1])])
 }
 
 #[cfg(test)]

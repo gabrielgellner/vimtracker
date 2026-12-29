@@ -775,7 +775,8 @@ Most are guessed from names and folders, so they're there from the start (see **
 | `:sample steps 8` | Eight steps long; `off` for no length |
 
 Wherever a start or an end cuts into the sound, it fades over a millisecond or so, so it never
-clicks. A loop with no crossfade of its own gets one as short.
+clicks. A loop with no crossfade of its own gets one as short, unless it's one cycle of a wave: see
+**A wave as an oscillator**.
 
 ### The sampler's settings
 
@@ -825,6 +826,63 @@ When a note's start cuts into the sound, it fades in over the same millisecond e
 sample's fade out is for a one-shot, as a looping note never reaches its end.
 
 The Machine's last column, `Tune` and `Cents`, is the sample's own: see **Tuning a sample**.
+
+## A wave as an oscillator
+
+A sample that's one cycle of a wave plays as an oscillator, as a single-cycle waveform does on a
+Digitakt or an Octatrack. Put the track's `Play` on `Loop`, and each note holds the wave at the
+note's own pitch.
+
+It's a cycle when either of these is so, counted in the file's own frames:
+
+| What | Is a cycle when |
+|---|---|
+| A file with no loop | The whole of it is 2048 frames or fewer |
+| A loop | It's 2048 frames or fewer, with no crossfade |
+
+Played with `Loop`, a cycle differs from any other loop in three ways:
+
+| | A cycle | Any other loop |
+|---|---|---|
+| Its pitch | `C-3` is a C, whatever its length | As recorded |
+| Where it joins | As it is, nothing faded | Over a short crossfade |
+| Between frames | A curve through four | A line between two |
+
+### In tune at any length
+
+Wave files come in many lengths: 600 frames, 337, 1024, 2048. On most samplers only those made at
+the right length for the machine play in tune, and the rest are tuned by ear. Here the cycle's
+length is measured and the note decides the pitch, so every one plays a C on `C-3`, at whatever
+rate its file was made.
+
+`Tune` and `Cents` move it from there, as they move any sample: `Tune` `-12` is an octave down, and
+two tracks a few cents apart beat against each other.
+
+### A cycle cut from any sound
+
+A cycle needn't be a file of its own. On the sample page, `g l` and `g L` put a loop round one
+cycle of a held note, with `Snap` on so each end lands on a zero crossing. As a command,
+`:sample loop 0.5 0.504` loops four thousandths of a second.
+
+The note then plays the sound from its start and holds on that cycle, the whole sound tuned so the
+cycle is a C.
+
+A loop with a crossfade of its own is never a cycle, so `:sample loop 0.5 0.504 1ms` is an ordinary
+short loop, at the pitch it was recorded.
+
+### What isn't played as one
+
+Only a note going round forwards is. On `One-shot`, `Ping-pong`, `Thru` and `Tempo` the same sample
+plays as recorded, so a short click or hat stays a click or a hat.
+
+A sliced sample's slices are sounds of their own and never cycles, and neither is a sample at the
+`Stretch` or `Spectral` warp.
+
+### Played high
+
+A wave with many harmonics, a saw of 2048 frames, has more than fit under the top of hearing once
+it's played up, and the rest fold back as a rough edge, as they do on the hardware. A wave made
+short, or a filter closed a little, takes it off.
 
 ## Tuning a sample
 

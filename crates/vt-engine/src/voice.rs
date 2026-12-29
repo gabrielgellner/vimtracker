@@ -450,13 +450,14 @@ pub(crate) struct NoteOn {
 
 impl NoteOn {
     /// How fast it plays: its note, where `C-3` is as recorded, at its entry's tune.
-    fn increment(&self) -> f64 {
-        2_f64.powf((f64::from(self.note) - 60.0) / 12.0) * self.tune()
+    fn increment(&self, rate: u32) -> f64 {
+        2_f64.powf((f64::from(self.note) - 60.0) / 12.0) * self.tune(rate)
     }
 
-    /// Its entry's tune, as a speed.
-    fn tune(&self) -> f64 {
-        self.span.map_or(1.0, |span| span.speed)
+    /// Its entry's tune, as a speed, at the program's rate: a cycle's is what makes `C-3` a C.
+    fn tune(&self, rate: u32) -> f64 {
+        self.span
+            .map_or(1.0, |span| crate::reader::speed_of(&span, self.cut, rate))
     }
 
     /// What it multiplies the sound by: its own gain and its entry's.
@@ -505,8 +506,8 @@ impl Voice {
             reader,
             given: note.span,
             own: StretchPlay::default(),
-            increment: note.increment(),
-            tune: note.tune(),
+            increment: note.increment(rate),
+            tune: note.tune(rate),
             gliding: None,
             pitch,
             pitch_target: pitch,
@@ -621,11 +622,11 @@ impl Voice {
         self.stage = Stage::Held { from: self.level };
         self.let_go = false;
         self.elapsed = 0;
-        self.tune = note.tune();
+        self.tune = note.tune(self.rate);
         self.gliding = None;
         match carry.glide {
-            Some(ms) => self.glide_to(note.increment(), ms),
-            None => self.increment = note.increment(),
+            Some(ms) => self.glide_to(note.increment(self.rate), ms),
+            None => self.increment = note.increment(self.rate),
         }
         self.gain = note.sample_gain();
         self.gain_target = self.gain;
@@ -773,8 +774,8 @@ impl Voice {
     /// it glides there in about that long, on the same lag `Acid` slides on, and without one it
     /// jumps. `Acid` always slides, for as long as its own `Slide` says unless it's given a time.
     pub(crate) fn tie(&mut self, note: NoteOn, glide_ms: Option<f32>) {
-        let to = note.increment();
-        self.tune = note.tune();
+        let to = note.increment(self.rate);
+        self.tune = note.tune(self.rate);
         self.gain = note.sample_gain();
         self.gain_target = self.gain;
         if let Some(Synth::Acid(synth)) = &mut self.synth {
@@ -805,8 +806,8 @@ impl Voice {
         self.stage = Stage::Held { from: self.level };
         self.let_go = false;
         self.elapsed = 0;
-        self.increment = note.increment();
-        self.tune = note.tune();
+        self.increment = note.increment(self.rate);
+        self.tune = note.tune(self.rate);
         self.gliding = None;
         self.gain = note.sample_gain();
         self.gain_target = self.gain;
@@ -924,7 +925,9 @@ impl Voice {
         if old == span || !self.active() {
             return;
         }
-        let ratio = span.speed / old.speed;
+        let cut = self.reader.cut();
+        let ratio = crate::reader::speed_of(&span, cut, self.rate)
+            / crate::reader::speed_of(&old, cut, self.rate);
         self.increment *= ratio;
         self.tune *= ratio;
         if let Some(gliding) = &mut self.gliding {

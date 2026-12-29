@@ -134,7 +134,20 @@ pub struct Span {
     pub tune: i8,
     /// What `Beats` plays where one of its sounds ends before the next is due.
     pub fill: Fill,
+    /// How many of the pool's frames one cycle of it lasts, if its loop is a single cycle
+    /// ([`CYCLE_FRAMES`]): a note then plays it as an oscillator, its loop joined as it is and
+    /// `C-3` a C whatever length the cycle was made at (#1243).
+    pub cycle: Option<f64>,
 }
+
+/// The most frames of its file a loop can last and be one cycle of a wave, which plays as an
+/// oscillator: 2048, the longest cycle the common wavetables have, and about 23 Hz at 48 kHz, as
+/// low as a pitch is heard. A loop with a crossfade of its own is never one, as a cycle joins by
+/// itself.
+pub const CYCLE_FRAMES: u64 = 2048;
+
+/// The frequency of `C-3`, middle C, in hertz, which a cycle plays at on that note.
+pub const MIDDLE_C_HZ: f64 = 261.625_565_3;
 
 /// A loop in a span: its first frame, one past its last, and how many frames its crossfade lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +179,16 @@ impl Span {
             quality: LiveQuality::Normal,
             tune: 0,
             fill: Fill::Gap,
+            cycle: None,
+        }
+    }
+
+    /// How much faster than its note it plays at a program's rate: its tune, and for a cycle, what
+    /// brings the cycle's own pitch to `C-3`'s.
+    pub fn speed_at(&self, rate: u32) -> f64 {
+        match self.cycle {
+            Some(frames) => self.speed * MIDDLE_C_HZ * frames / f64::from(rate.max(1)),
+            None => self.speed,
         }
     }
 
@@ -256,6 +279,26 @@ impl Playable {
                 end,
                 crossfade: crossfade.min(start).min((end - start) / 2) as u32,
             });
+        // One cycle of a wave: a loop of its own with no crossfade, or with no loop the whole of
+        // it, of `CYCLE_FRAMES` of the file or fewer. Its length is kept to a fraction of a
+        // frame, as the file's rate and the pool's needn't divide.
+        let cycle = {
+            let (from, to, joins) = match points.loop_ {
+                Some(found) => (found.start, found.end, found.crossfade == 0),
+                None => {
+                    // The pool's sound is the file's rounded up to a whole frame, so the file's
+                    // own length is the most whole frames of its own that fit in it.
+                    let whole = u128::from(length) * u128::from(rates.file.max(1))
+                        / u128::from(rates.loaded.max(1));
+                    let whole = u64::try_from(whole).unwrap_or(u64::MAX);
+                    (points.start, points.end.unwrap_or(whole), true)
+                }
+            };
+            let frames = to.saturating_sub(from);
+            (joins && render.is_none() && (2..=CYCLE_FRAMES).contains(&frames)).then(|| {
+                frames as f64 * f64::from(rates.loaded.max(1)) / f64::from(rates.file.max(1))
+            })
+        };
         let gain = play.normalize_gain(normalize_peak(entry, samples));
         let step_frames = entry
             .edit
@@ -301,6 +344,7 @@ impl Playable {
                 quality: play.quality,
                 tune: play.tune,
                 fill: play.fill,
+                cycle: cycle.filter(|_| !sliced),
             }
         };
         let spans: Box<[Span]> = if points.slices.is_empty() {
@@ -535,6 +579,70 @@ mod tests {
         let span = playable.span(0, false, false);
         assert_eq!((span.frames, span.start, span.end), (1024, 100, 1024));
         assert!(playable.sound.same(&Sound::Growing(growing)));
+    }
+
+    /// A pool of one sound, this many of the pool's frames long.
+    fn short(frames: usize, rates: Rates) -> SamplePool {
+        let mut pool = SamplePool::default();
+        let frames = vec![[0.0; 2]; frames];
+        pool.insert_converted("file", SampleData { frames }, rates);
+        pool
+    }
+
+    #[test]
+    fn a_short_file_or_loop_with_no_crossfade_is_a_cycle() {
+        let cycle = |entry: &BankEntry, pool: &SamplePool| {
+            Playable::of(entry, pool)
+                .unwrap()
+                .span(0, false, false)
+                .cycle
+        };
+        let entry = BankEntry::of_file("file", ContentHash::UNKNOWN);
+        // The whole of a file of 2048 frames or fewer, and no longer.
+        assert_eq!(cycle(&entry, &short(600, Rates::SAME)), Some(600.0));
+        assert_eq!(cycle(&entry, &short(2048, Rates::SAME)), Some(2048.0));
+        assert_eq!(cycle(&entry, &short(2049, Rates::SAME)), None);
+        // Its length is the file's, at the pool's rate, to a fraction of a frame.
+        let rates = Rates {
+            file: 44_100,
+            loaded: 48_000,
+        };
+        let found = cycle(&entry, &short(654, rates)).unwrap();
+        assert!(
+            (found - 600.0 * 48_000.0 / 44_100.0).abs() < 1e-9,
+            "{found}"
+        );
+        // A loop of its own in a longer sound, unless it has a crossfade or is too long.
+        let looped = |start: u64, end: u64, crossfade: u32| {
+            let mut entry = BankEntry::of_file("file", ContentHash::UNKNOWN);
+            entry.edit.points.loop_ = Some(Loop {
+                start,
+                end,
+                crossfade,
+            });
+            entry
+        };
+        let long = pool(Rates::SAME);
+        assert_eq!(cycle(&looped(1000, 1184, 0), &long), Some(184.0));
+        assert_eq!(cycle(&looped(1000, 1184, 32), &long), None);
+        assert_eq!(cycle(&looped(1000, 9000, 0), &long), None);
+        // A sliced sound's slices are sounds of their own, never cycles.
+        let mut sliced = looped(1000, 1184, 0);
+        sliced.edit.points.reslice(&[0, 24_000]);
+        assert_eq!(cycle(&sliced, &long), None);
+    }
+
+    #[test]
+    fn a_cycles_speed_makes_c_3_a_c_at_any_rate() {
+        let span = Span {
+            cycle: Some(600.0),
+            speed: 2.0,
+            ..Span::whole(600)
+        };
+        // 600 frames at 48 kHz is 80 Hz as recorded.
+        let speed = span.speed_at(48_000);
+        assert!((80.0 * speed - 2.0 * MIDDLE_C_HZ).abs() < 1e-9, "{speed}");
+        assert!((Span::whole(600).speed_at(48_000) - 1.0).abs() < 1e-12);
     }
 
     #[test]
