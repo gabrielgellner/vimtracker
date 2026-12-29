@@ -984,6 +984,13 @@ impl TrackState {
         moved.clamp(0.0, 255.0).round() as u8
     }
 
+    /// Whether a sampler's note's pitch chooses its slice, its `Keys` on `Slices`: the slice is
+    /// then so many on from [`slice_number`](Self::slice_number) as the note is semitones above
+    /// `C-3`, none below it, and it plays as recorded (#1245).
+    pub(crate) fn slice_keys(&self) -> bool {
+        self.held_sampler[SettingId::SLICE_KEYS.owner().1].round() >= 1.0
+    }
+
     /// What the sampler's `STA`, `SLEN`, `PLY` and `SREV` make of the span a note starting now
     /// plays: where in it the note starts and how much of it plays, as shares, how, and whether
     /// it's turned round. Modulation moves the start and the length, and turns it round as it

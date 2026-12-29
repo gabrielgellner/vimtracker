@@ -284,6 +284,8 @@ impl Engine {
             note: moved.unwrap_or(note.note),
             ..note
         };
+        let next = self.keyed_to(index, next);
+        let track = &mut self.tracks[index];
         let (kill, off, gate) = (track.kill_at, track.off_at, track.gate_at);
         if audible {
             track.start(next, rate);
@@ -320,6 +322,7 @@ impl Engine {
             note: arp.cycle.note(place),
             ..note
         };
+        let next = self.keyed_to(index, next);
         if arp.retrig {
             self.start_modulation(index);
             let track = &mut self.tracks[index];

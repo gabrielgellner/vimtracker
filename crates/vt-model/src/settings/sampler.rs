@@ -109,12 +109,12 @@ const fn share(key: &'static str, name: &'static str, label: &'static str, defau
 /// How many settings the sampler has.
 pub const SAMPLER_SETTINGS: usize = SAMPLER.len();
 
-/// How many of them sit before the macros in the table; those added since, `Reverse` and `Loop`, sit at its
+/// How many of them sit before the macros in the table; those added since, `Reverse`, `Loop` and `Keys`, sit at its
 /// end, so no setting's place moves.
 pub(super) const EARLY_SAMPLER: usize = 5;
 
 /// The sampler's own, which it keeps whatever it plays. `Length` isn't `LEN`, which is `Gate`'s.
-pub(super) const SAMPLER: [Entry; 7] = [
+pub(super) const SAMPLER: [Entry; 8] = [
     Entry {
         meaning: "which of the bank's samples plays",
         key: "sample",
@@ -175,4 +175,23 @@ pub(super) const SAMPLER: [Entry; 7] = [
     share("loop", "Loop", "SLP", 0).means(
         "where in what plays a looping note goes back to: 00 is the sample's own loop, or all of it",
     ),
+    // What a note's pitch does: plays the sample faster or slower, or chooses the slice, a slice
+    // a semitone up from `C-3`, each as recorded, as Simpler's Slice mode and tracker-ce's Beat
+    // Slice put a slice on each key (#1245).
+    Entry {
+        meaning: "what a note's pitch does: Chromatic plays it higher or lower, Slices chooses the slice",
+        key: "keys",
+        name: "Keys",
+        label: Some("SKEY"),
+        kind: Kind::Stepped {
+            choices: &KEYS_CHOICES,
+            wraps: false,
+        },
+        default: 0,
+        place: Place::Own,
+    },
 ];
+
+/// What a sampler's `Keys` chooses from: a note's pitch as the speed its sample plays at, or as
+/// the slice it plays.
+pub const KEYS_CHOICES: [&str; 2] = ["Chromatic", "Slices"];

@@ -88,6 +88,7 @@ mod section_loops;
 mod section_scale;
 mod section_tempo;
 mod sections;
+mod slice_keys;
 mod slices;
 mod slides;
 mod slowdown;

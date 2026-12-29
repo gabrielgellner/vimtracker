@@ -26,7 +26,9 @@ pub(crate) mod voices;
 
 pub use id::{FADER_COUNT, FADERS, Owner, SettingId, SettingSet};
 pub use mods::{MOD_OWN_SETTINGS, PLAYED_SETTINGS};
-pub use sampler::{BANK_CHOICES, PLAY_CHOICES, PlayMode, SAMPLER_SETTINGS, SLICE_CHOICES};
+pub use sampler::{
+    BANK_CHOICES, KEYS_CHOICES, PLAY_CHOICES, PlayMode, SAMPLER_SETTINGS, SLICE_CHOICES,
+};
 pub use units::{
     ACID_CUTOFF_TAPER, ACID_HIGHEST_CUTOFF, ACID_LONGEST_DECAY, ACID_LOWEST_CUTOFF,
     ACID_SHORTEST_DECAY, BAND_DB, Kind, LEAST_Q, LONGEST_GLIDE_MS, MOST_Q, SHORTEST_GATE,
@@ -1089,7 +1091,10 @@ mod tests {
         }
         let mut seen = HashSet::new();
         let sampler = labels((0..SAMPLER.len()).filter_map(SettingId::sampler));
-        assert_eq!(sampler, ["SMP", "SLI", "STA", "SLEN", "PLY", "SREV", "SLP"]);
+        assert_eq!(
+            sampler,
+            ["SMP", "SLI", "STA", "SLEN", "PLY", "SREV", "SLP", "SKEY"]
+        );
         for label in track_and_events().chain(sampler) {
             assert!(seen.insert(label.clone()), "{label} twice on the sampler");
         }

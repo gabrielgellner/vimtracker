@@ -320,6 +320,9 @@ impl SettingId {
     /// Where in what it plays a sampler's looping note goes back to, as a share of it: `00` its
     /// sample's own loop, or with none all that plays (#1244).
     pub const SAMPLE_LOOP: Self = Self(LATEST_SAMPLER_START as u16);
+    /// What a sampler's note's pitch does: `0` plays its sample higher or lower, `1` chooses its
+    /// slice, a slice a semitone from `C-3` (#1245).
+    pub const SLICE_KEYS: Self = Self(LATEST_SAMPLER_START as u16 + 1);
 
     /// How many settings there are.
     pub const COUNT: usize = LATEST_SAMPLER_START + SAMPLER.len() - EARLIER_SAMPLER;

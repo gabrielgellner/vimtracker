@@ -436,6 +436,9 @@ pub(crate) struct NoteOn {
     /// The bank entry it plays, if it's a sampler's, and which of its slices.
     pub entry: Option<u8>,
     pub slice: u8,
+    /// Whether its note chose its slice, its track's `Keys` on `Slices`, so it plays as recorded
+    /// whatever the note (#1245).
+    pub keyed: bool,
     /// What it plays of its sample, with its own gain and tune, or none for the whole sample as it
     /// is, as a synth's and a file's are.
     pub span: Option<Span>,
@@ -451,6 +454,9 @@ pub(crate) struct NoteOn {
 impl NoteOn {
     /// How fast it plays: its note, where `C-3` is as recorded, at its entry's tune.
     fn increment(&self, rate: u32) -> f64 {
+        if self.keyed {
+            return self.tune(rate);
+        }
         2_f64.powf((f64::from(self.note) - 60.0) / 12.0) * self.tune(rate)
     }
 

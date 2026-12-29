@@ -133,7 +133,13 @@ impl Machine {
     /// own has them in its [`VoiceSpec::grid`].
     pub fn grid(self) -> Grid {
         let placed: &[&[&str]] = match self {
-            Self::Sampler => &[&["slice", "play", "reverse"], &["start", "length", "loop"]],
+            // The third column's first two are the sample's `Tune` and `Cents`, which the Sound
+            // page puts there, so `Keys`, what a note's pitch does, is under them.
+            Self::Sampler => &[
+                &["slice", "play", "reverse"],
+                &["start", "length", "loop"],
+                &["", "", "keys"],
+            ],
             Self::Looper => &[],
             Self::Plaits(voice) => match voice.spec().grid {
                 Some(placed) => placed,
