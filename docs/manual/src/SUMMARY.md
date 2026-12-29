@@ -15,6 +15,7 @@
 # Tutorials
 
 - [Generative sequencers, recreated](tutorials/generators.md)
+- [A mod or a generator: the Turing Machine, twice](tutorials/turing-two-ways.md)
 - [Glides and slides: tracker `3xx` sounds](tutorials/glides.md)
 - [The sample editor, from a break to a resampled loop](tutorials/sample-editor.md)
 - [The Looper: a loop recorded, layered and kept](tutorials/looper.md)

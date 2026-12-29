@@ -109,6 +109,10 @@ new, the big knob's right half the other way round; `Length` turns the slot's `L
 steps to 16, the switch; and `Range` turns its `Depth` from none to two octaves either way, the
 `Scale` knob. A kick and hats keep time under it. [`song.ron`](songs/turing-machine/song.ron)
 
+A live generator can drift and lock a line too, and isn't the same thing:
+[A mod or a generator](turing-two-ways.md) builds this track and a generator's beside it, and
+says which to reach for.
+
 ```text
 00  C-2 7F          08  C-2 7F
 01  ---             09  ---
