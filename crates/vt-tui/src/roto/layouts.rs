@@ -165,21 +165,25 @@ const fn stored(kind: &'static str, pages: &'static [Page<Setting>]) -> DeviceLa
 // The machines: their sound, on one page, but for `Acid`'s `Drift`, which a 303's eight knobs
 // leave no room for. The machine itself is chosen in the app.
 
+/// The track's own loop is on a page of its own, the first being full (#1244).
 const SAMPLER: DeviceLayout = live(
     "machine/sampler",
-    &[knobs(
-        "Sample",
-        [
-            s("sample"),
-            s("slice"),
-            s("play"),
-            s("reverse"),
-            s("start"),
-            s("length"),
-            s("tune"),
-            s("cents"),
-        ],
-    )],
+    &[
+        knobs(
+            "Sample",
+            [
+                s("sample"),
+                s("slice"),
+                s("play"),
+                s("reverse"),
+                s("start"),
+                s("length"),
+                s("tune"),
+                s("cents"),
+            ],
+        ),
+        knobs("Loop", [s("loop"), __, __, __, __, __, __, __]),
+    ],
 );
 /// A Looper's own is how long a new loop records, the track's as `Reset` is (#289).
 const LOOPER: DeviceLayout = live(
