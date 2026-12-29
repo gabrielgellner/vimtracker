@@ -298,6 +298,19 @@ const TRANSPORT: &[(&str, Cmd, &str)] = &[
     ("Space X", Cmd::PlayFromStart, "Play from the start"),
 ];
 
+/// The leader's keys in Insert (decision 539): playing and recording, which a take needs without
+/// leaving it. `Space` writes nothing in Insert, so it's free to start them.
+const INSERT_LEADER: &[(&str, Cmd, &str)] = &[
+    ("Space x", Cmd::PauseOrResume, "Play, or pause in place"),
+    ("Space X", Cmd::PlayFromStart, "Play from the start"),
+    ("Space c", Cmd::PlayFromCursor, "Play from the cursor"),
+    (
+        "Space r",
+        Cmd::ToggleRecord,
+        "Record notes played in Insert, while playing",
+    ),
+];
+
 const EVERY_VIEW: &[(&str, Cmd, &str)] = &[
     ("u", Cmd::Undo, "Undo"),
     ("C-r", Cmd::Redo, "Redo"),
@@ -534,6 +547,7 @@ pub fn bindings() -> Vec<Binding> {
     add(Mode::Normal, FOLDS);
     add(Mode::Normal, EVERY_VIEW);
     add(Mode::Insert, PhraseView::INSERT_NOTE);
+    add(Mode::Insert, INSERT_LEADER);
     add(Mode::Chain, ChainView::KEYS);
     add(Mode::Chain, FOLDS);
     add(Mode::Chain, EVERY_VIEW);

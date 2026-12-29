@@ -62,6 +62,21 @@ impl App {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        // `Space` then a key is the leader's, on the phrase view, where Insert types no spaces:
+        // elsewhere it types names and lists that have them. A key it doesn't bind does nothing,
+        // and `Esc` after it still leaves.
+        if self.modes.view == View::Phrase && !key.ctrl && !key.alt {
+            if std::mem::take(&mut self.held.insert_leader) {
+                match self.table.resolve(Mode::Insert, &[Key::char(' '), key]) {
+                    Resolved::Command(cmd) => return self.run(cmd),
+                    _ if key.code != KeyCode::Esc => return,
+                    _ => {}
+                }
+            } else if key.code == KeyCode::Char(' ') {
+                self.held.insert_leader = true;
+                return;
+            }
+        }
         if self.modes.view == View::Phrase && key.alt {
             match key.code {
                 KeyCode::Char('1') => self.change_grid(false),

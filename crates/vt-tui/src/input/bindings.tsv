@@ -143,6 +143,10 @@ Insert	k	OctaveUp	Note column: the note just written an octave up; held, the not
 Insert	,	OctaveDown	Note column: the note just written an octave down; held, the notes played
 Insert	o	WidenGrid	Note column: wider grid, as M-2
 Insert	l	NarrowGrid	Note column: narrower grid, as M-1
+Insert	Space x	PauseOrResume	Play, or pause in place
+Insert	Space X	PlayFromStart	Play from the start
+Insert	Space c	PlayFromCursor	Play from the cursor
+Insert	Space r	ToggleRecord	Record notes played in Insert, while playing
 Chain	j	Move(Down)	Next row
 Chain	k	Move(Up)	Previous row
 Chain	g g	Move(First)	First row
