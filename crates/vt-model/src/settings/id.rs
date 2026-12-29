@@ -127,6 +127,32 @@ const LANE_JUMP_AT: usize = EARLY_LANE + 1;
 /// How many of a lane's settings were added after the sampler's.
 const LATEST_LANE: usize = LANE.len() - LANE_JUMP_AT;
 
+/// Every setting's owner and its place among that owner's, by the setting's place, worked out as
+/// the program is built. An engine asks for each setting's as it's made, and twice more each time
+/// playing starts from the top, which was a fifth of a short render's time (#1235).
+static OWNERS: [(Owner, u16); SettingId::COUNT] = {
+    let mut owners = [(Owner::Track, 0); SettingId::COUNT];
+    let mut at = 0;
+    while at < SettingId::COUNT {
+        let (owner, place) = SettingId(at as u16).find_owner();
+        owners[at] = (owner, place as u16);
+        at += 1;
+    }
+    owners
+};
+
+/// What every setting's owner declares for it, by the setting's place, worked out as the program
+/// is built, as [`OWNERS`] is.
+static ENTRIES: [Entry; SettingId::COUNT] = {
+    let mut entries = [TRACK[0]; SettingId::COUNT];
+    let mut at = 0;
+    while at < SettingId::COUNT {
+        entries[at] = SettingId(at as u16).find_entry();
+        at += 1;
+    }
+    entries
+};
+
 /// What a setting belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -443,7 +469,20 @@ impl SettingId {
     }
 
     /// What it belongs to, and its place among that owner's settings.
+    #[inline]
     pub fn owner(self) -> (Owner, usize) {
+        let (owner, place) = OWNERS[self.index()];
+        (owner, place as usize)
+    }
+
+    /// What its owner declares.
+    #[inline]
+    pub fn entry(self) -> Entry {
+        ENTRIES[self.index()]
+    }
+
+    /// [`owner`](Self::owner), worked out from where it is, for the table `owner` reads.
+    const fn find_owner(self) -> (Owner, usize) {
         let at = self.index();
         if at >= LATEST_LANE_START {
             let within = at - LATEST_LANE_START;
@@ -509,9 +548,9 @@ impl SettingId {
         (Owner::Mod(within / MOD.len()), within % MOD.len())
     }
 
-    /// What its owner declares.
-    pub fn entry(self) -> Entry {
-        match self.owner() {
+    /// [`entry`](Self::entry), found through its owner, for the table `entry` reads.
+    const fn find_entry(self) -> Entry {
+        match self.find_owner() {
             (Owner::Track, at) if at < TRACK.len() => TRACK[at],
             (Owner::Track, at) => LATER_TRACK[at - TRACK.len()],
             (Owner::Voice(voice), at) => voice_entries(voice)[at],
