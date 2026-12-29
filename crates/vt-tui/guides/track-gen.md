@@ -470,26 +470,49 @@ from the pass kept.
 
 ## Macros
 
-Each track has eight macros, after Ableton Live's Rack macros: a macro is one knob that turns
-any number of the track's settings at once, each between a `Min` and a `Max` of its own. It's
-absolute, so at `00` every setting it holds is at its `Min` and at `FF` at its `Max`, and a `Min`
-above its `Max` turns that setting the other way. A mapping can act over part of the turn alone,
-its zone, so one macro can be a knob with a different job on each side of its middle. A setting
-is on one macro at most.
+Each track has eight macros, after Ableton Live's Rack macros: a macro is one knob that turns any
+number of the track's settings at once, each between a `Min` and a `Max` of its own.
 
-The Macros page, the track page's fourth, `L` from FX, the view picker's `macros` or `gd` on
-a setting a macro holds, is the `Macros` band: the eight in two rows of four, each with its
-name, its value in four digits and a bar. `=` `-` `+` `_` turn one, `i` types it, `x` takes it
-to `00`, and the status line says what it holds. A macro is named after the first setting it
-holds until you name it.
+It's absolute, so at `00` every setting it holds is at its `Min` and at `FF` at its `Max`, and a
+`Min` above its `Max` turns that setting the other way.
 
-Under the band is every setting the macro under the cursor holds, a row each, as `gm` lists
-them: its name, its `Min` and `Max`, its `Curve` and `S`, and its `Zone`, a straight response
-and the whole turn dim. The band's title says which macro it is and how many it holds,
-`· Macro 2 Bite, 3 mappings`. The list is as tall as the macro holding
-the most needs, so the page doesn't move as you go along the band; `gm` opens it to edit.
+A mapping can act over part of the turn alone, its zone, so one macro can be a knob with a different
+job on each side of its middle. A setting is on one macro at most.
+
+### The Macros page
+
+The Macros page is the track page's fourth. Three ways get to it:
+
+| Keys | From |
+|---|---|
+| `L` | FX |
+| `macros` | The view picker |
+| `gd` | A setting a macro holds |
+
+It's the `Macros` band: the eight in two rows of four, each with its name, its value in four digits
+and a bar.
+
+| Keys | Does |
+|---|---|
+| `=` `-` `+` `_` | Turn one |
+| `i` | Types it |
+| `x` | Takes it to `00` |
+
+The status line says what it holds. A macro is named after the first setting it holds until you name
+it.
+
+Under the band is every setting the macro under the cursor holds, a row each, as `gm` lists them:
+its name, its `Min` and `Max`, its `Curve` and `S`, and its `Zone`, a straight response and the
+whole turn dim.
+
+The band's title says which macro it is and how many it holds, `· Macro 2 Bite, 3 mappings`.
+
+The list is as tall as the macro holding the most needs, so the page doesn't move as you go along
+the band; `gm` opens it to edit.
 <!-- ANCHOR_END: before-macros -->
 <!-- ANCHOR: before-panel -->
+
+### Mapping and naming keys
 
 | Keys | Does |
 |---|---|
@@ -500,12 +523,18 @@ the most needs, so the page doesn't move as you go along the band; `gm` opens it
 | `:macro Name` | Name this macro, or this setting's, up to 12 letters |
 | `:macro` | Go back to its first setting's name |
 
-**The macro panel.** `Space t` shows the track's eight macros in a strip at the bottom of any
-page, above the status line, so they're at hand while you work elsewhere, and hides it again. The
-page gives up the strip's three rows while it shows. It follows the cursor's track as it moves,
-and on the project page, which has no track of its own, it shows the track last on. `Space T`
-puts the keys in it, showing it if it's hidden, on the macro they were last on. Its rule turns
-blue, the focus colour, while the keys are in it, and the page's cursor above sits back, dimmed:
+### The macro panel
+
+`Space t` shows the track's eight macros in a strip at the bottom of any page, above the status
+line, so they're at hand while you work elsewhere, and hides it again. The page gives up the strip's
+three rows while it shows.
+
+It follows the cursor's track as it moves, and on the project page, which has no track of its own,
+it shows the track last on.
+
+`Space T` puts the keys in it, showing it if it's hidden, on the macro they were last on. Its rule
+turns blue, the focus colour, while the keys are in it, and the page's cursor above sits back,
+dimmed:
 
 | Keys | Does |
 |---|---|
@@ -519,32 +548,51 @@ blue, the focus colour, while the keys are in it, and the page's cursor above si
 | `Esc` | Back to the page, its cursor where it was, the panel showing |
 | `Space t` | Hide it, and back to the page |
 
-A turn in the panel is the band's own, one undo step a press, and the wheel turns it too, a turn
-of it one step, as on any setting. The status line says what the macro holds, as in the band, and
-a macro holding nothing is dim. Whether the panel shows is kept until you quit, and isn't saved
-in the song.
+A turn in the panel is the band's own, one undo step a press, and the wheel turns it too, a turn of
+it one step, as on any setting.
+
+The status line says what the macro holds, as in the band, and a macro holding nothing is dim.
+
+Whether the panel shows is kept until you quit, and isn't saved in the song.
 <!-- ANCHOR_END: before-panel -->
 <!-- ANCHOR: before-mapping -->
 
-**Mapping.** `M` on a setting lists the eight with what each holds; `Enter` or the macro's digit
-maps it, from the setting's bottom to its top. The first setting on a macro holding nothing turns
-the macro to where the setting is, so nothing jumps. One on a macro holding others jumps to where
-that macro puts it, and the status line says so. `M` on a setting a macro holds opens the list on
-its macro: choosing that one takes it off, back to its own value, and choosing another moves it,
-range and all. Each is one undo step.
+### Mapping
 
-**A setting a macro holds** shows where the macro puts it, with the range the macro can take it
-over drawn faint behind its bar, `▕██▎░░░░  ▏`, and the status line says which macro and how far,
-as `Cut, 1.05 kHz: on macro 1 Bite, 170 Hz to 9.56 kHz`. One with no bar, such as a choice, a Mod
-page value or a device's title, has a faint dot after its value instead, `1/16 •`, after the dot
-Live puts on a control it automates. Turning it is refused, as Live greys a mapped control out:
-turn its macro, or open its range with `gm`. `gd` on it goes to its macro in the
-`Macros` band, ready to turn, and `Ctrl-o` comes back to it; `gm` there opens its mapping. So does
-`gd` on a fader on the mixer a macro holds, and `Ctrl-o` comes back to the mixer.
+`M` on a setting lists the eight with what each holds; `Enter` or the macro's digit maps it, from
+the setting's bottom to its top. Each is one undo step.
 
-**The mapping view**, `gm`, lists each setting the macro holds with its `Min`, its `Max`, the
-`Curve` and `S` of its response and its `Zone`, with a drawing of the response of the one under
-the cursor beside them:
+| Mapped | What happens |
+|---|---|
+| First on a macro holding nothing | The macro turns to where the setting is |
+| One on a macro holding others | It jumps to where that macro puts it |
+
+With the first, nothing jumps. With the second, the status line says so.
+
+`M` on a setting a macro holds opens the list on its macro: choosing that one takes it off, back to
+its own value, and choosing another moves it, range and all.
+
+### A setting a macro holds
+
+A setting a macro holds shows where the macro puts it, with the range the macro can take it over
+drawn faint behind its bar, `▕██▎░░░░  ▏`, and the status line says which macro and how far, as
+`Cut, 1.05 kHz: on macro 1 Bite, 170 Hz to 9.56 kHz`.
+
+One with no bar, such as a choice, a Mod page value or a device's title, has a faint dot after its
+value instead, `1/16 •`, after the dot Live puts on a control it automates.
+
+Turning it is refused, as Live greys a mapped control out: turn its macro, or open its range with
+`gm`.
+
+`gd` on it goes to its macro in the `Macros` band, ready to turn, and `Ctrl-o` comes back to it;
+`gm` there opens its mapping. So does `gd` on a fader on the mixer a macro holds, and `Ctrl-o` comes
+back to the mixer.
+
+### The mapping view
+
+The mapping view, `gm`, lists each setting the macro holds with its `Min`, its `Max`, the `Curve`
+and `S` of its response and its `Zone`, with a drawing of the response of the one under the cursor
+beside them:
 
 | Keys | Does |
 |---|---|
@@ -559,111 +607,202 @@ the cursor beside them:
 | `Space d` | Say what's under the cursor, or stop |
 | `Esc` | Close it |
 
-**Each setting its own way.** A setting's `Min` and `Max` are its own, so one macro can turn one
-setting up while it turns another down: map both, then `~` on the one to go the other way. One
-macro then opens the cutoff while it takes a mod envelope's depth down, say.
+### Each setting its own way
 
-**Each setting its own curve.** `Curve` and `S` bend a mapping's response as the shape panel's
-`Curve` and `S` bend a ramp, with the same numbers. `Curve` above `0` moves the setting early,
-most of the way toward its `Max` in the macro's first part, and below `0` late. `S` then eases
-both ends, above `0` an S, slow at `Min` and `Max` and quick between, and below `0` the reverse.
-The ends stay `Min` and `Max` however it's bent, and a setting turned the other way bends the
-same way along the turn, so `Curve +60` reaches a lower `Max` early too. Both start at `0`, a
-straight line, and are shown dim while they are. The drawing has the macro's turn across, the
-setting up, the straight line dotted behind the curve and a faint line where the macro is turned;
-the range on a mapped setting's bar is still its `Min` to its `Max`. A sound preset or a patch
-keeps each mapping's curve.
+A setting's `Min` and `Max` are its own, so one macro can turn one setting up while it turns another
+down: map both, then `~` on the one to go the other way. One macro then opens the cutoff while it
+takes a mod envelope's depth down, say.
 
-**Each setting its own part of the turn.** A mapping's `Zone` is the part of the macro's turn it
-acts over, from a start to an end on the macro's `00` to `FF`, the whole turn, `00–FF`, to start
-with, shown dim while it is. Its ends move as a range's do, `=` `-` a step and `+` `_` `10`, and
-`i` types one in two hex digits. Across the zone the setting goes from its `Min` at the zone's
-start to its `Max` at its end, along its `Curve` and `S`; below the zone it stays at its `Min`, and
-above it at its `Max`. A zone always starts below its end: to go the other way, swap `Min` and
-`Max` with `~`. The drawing has the setting flat outside the zone, and the status line and the line
-`Space d` shows say the zone, as `Res 0 % to 63 % over 80–FF`. Moving a zone moves what's heard at
-once, as a held setting outside it goes to its end. Locks and modulation of the macro reach each
-setting through its zone, and a sound preset or a patch keeps it.
+### Each setting its own curve
 
-**Recipe: a bipolar knob.** Marbles' Déjà vu is one knob with two jobs: from the left to the
-middle it takes the random sequence from new each time to looped, and from the middle to the
-right it loops it with jumps. Do the same with a Steps slot and a macro:
+`Curve` and `S` bend a mapping's response as the shape panel's `Curve` and `S` bend a ramp, with the
+same numbers.
 
-1. `M1` on Steps' `Mutate`, then on its `Jump`, in the slot's title.
-2. `gm`. On `Mutate`, `~` so it comes down, from its top at `00` to `0`, then `lllll` to
-   the zone's end and `i7F`: `Zone 00–7F`.
-3. `j` to `Jump`, on its zone's end, `h` to its start and `i80`: `Zone 80–FF`.
+| Setting | Above `0` | Below `0` |
+|---|---|---|
+| `Curve` | Moves the setting early | Late |
+| `S` | An S, slow at the ends and quick between | The reverse |
 
-Now at `00` `Mutate` is at its top and `Jump` at `0%`; at the middle, `7F` to `80`, both are
-`0%`, the loop held; and toward `FF` the loop's steps play out of order, more often as it turns,
-every step at `FF`. The shipped patch `Deja vu` is this knob. The same goes for any crossfade
-between two things: a dry-to-wet on one side and a drive on the other, two sends, or two
-filters.
+Early is most of the way toward its `Max` in the macro's first part. `S` then eases both ends: an S
+is slow at `Min` and `Max` and quick between.
+
+The ends stay `Min` and `Max` however it's bent, and a setting turned the other way bends the same
+way along the turn, so `Curve +60` reaches a lower `Max` early too.
+
+Both start at `0`, a straight line, and are shown dim while they are.
+
+The drawing has the macro's turn across, the setting up, the straight line dotted behind the curve
+and a faint line where the macro is turned; the range on a mapped setting's bar is still its `Min`
+to its `Max`.
+
+A sound preset or a patch keeps each mapping's curve.
+
+### Each setting its own part of the turn
+
+A mapping's `Zone` is the part of the macro's turn it acts over, from a start to an end on the
+macro's `00` to `FF`, the whole turn, `00–FF`, to start with, shown dim while it is.
+
+Its ends move as a range's do, `=` `-` a step and `+` `_` `10`, and `i` types one in two hex digits.
+
+| The macro is | The setting is |
+|---|---|
+| Below the zone | At its `Min` |
+| Across the zone | From its `Min` to its `Max`, along its `Curve` and `S` |
+| Above the zone | At its `Max` |
+
+Across the zone the setting goes from its `Min` at the zone's start to its `Max` at its end.
+
+A zone always starts below its end: to go the other way, swap `Min` and `Max` with `~`.
+
+The drawing has the setting flat outside the zone, and the status line and the line `Space d` shows
+say the zone, as `Res 0 % to 63 % over 80–FF`.
+
+Moving a zone moves what's heard at once, as a held setting outside it goes to its end.
+
+Locks and modulation of the macro reach each setting through its zone, and a sound preset or a patch
+keeps it.
+
+### Recipe: a bipolar knob
+
+Marbles' Déjà vu is one knob with two jobs: from the left to the middle it takes the random sequence
+from new each time to looped, and from the middle to the right it loops it with jumps. Do the same
+with a Steps slot and a macro:
+
+**1.** `M1` on Steps' `Mutate`, then on its `Jump`, in the slot's title.
+
+**2.** `gm`. On `Mutate`, `~` so it comes down, from its top at `00` to `0`, then `lllll` to the
+zone's end and `i7F`: `Zone 00–7F`.
+
+**3.** `j` to `Jump`, on its zone's end, `h` to its start and `i80`: `Zone 80–FF`.
+
+Now at `00` `Mutate` is at its top and `Jump` at `0%`; at the middle, `7F` to `80`, both are `0%`,
+the loop held; and toward `FF` the loop's steps play out of order, more often as it turns, every
+step at `FF`.
+
+The shipped patch `Deja vu` is this knob. The same goes for any crossfade between two things: a
+dry-to-wet on one side and a drive on the other, two sends, or two filters.
 <!-- ANCHOR_END: before-mapping -->
 <!-- ANCHOR: before-presets -->
 
-**What a macro reaches:** the track's own settings, its machine's, its effects', its mod slots'
-depths, phases and deforms, and their types' own: an envelope's `Attack`, `Decay`, `Sustain` and
-`Release`, a drum's `Body`, a gate's `Colour`, Steps' `Length`, `Mutate`, `Jump`, `Spread`,
-`Bias` and `Smooth`, and an LFO's and Steps' `Rate`, so a Turing Machine is a Steps slot with
-`Mutate`, `Length` and `Depth` on three macros. It reaches the accumulator's `Up` and `Down` and the arpeggio's `Rate` and
-`Octaves` too, but never another macro.
+### What a macro reaches
 
-**A live generator's settings,** `M` on one on Gen, as `Hits`: the macro holds that
-setting of the generator on that column in every phrase of the track, between numbers of its
-own, its bounds to start with. Turning the macro writes each of those columns again, one undo
-step, and the generator keeps its own setting underneath, so taking it off the macro gives it
-back. A `MAC` lock, a glide or an LFO on the macro reaches it too, as it plays: the engine renders
-the generator again with the setting where the macro has it, from the row the lock is on, and the
-phrase still holds what the macro's turn writes, so with nothing moving the macro, what's heard is
-what's written. The phrase view shows what was heard of it, and `Space g a` keeps it. A `Wave` or a
-`Rate` is the exception: a turn writes it in, but a lock or an LFO doesn't reach it, which the
-mapping view says, dim, with `by hand`. The fill, the `Where` and a `Follow`'s source aren't for
-macros, as they're what the generator is.
+| A macro reaches | Which |
+|---|---|
+| The track | Its own settings |
+| Its machine | Its settings |
+| Its effects | Their settings |
+| Its mod slots | Depths, phases and deforms |
+| An envelope | `Attack`, `Decay`, `Sustain` and `Release` |
+| A drum | `Body` |
+| A gate | `Colour` |
+| Steps | `Length`, `Mutate`, `Jump`, `Spread`, `Bias` and `Smooth` |
+| An LFO and Steps | `Rate` |
+| The accumulator | `Up` and `Down` |
+| The arpeggio | `Rate` and `Octaves` |
 
-**Playing a macro.** A step's `MAC1` to `MAC8` locks one for its note, and with it everything it
-holds, as `MAC3 80`. A mod slot's `Dest` lists the eight under `Macros`, so an LFO on a macro
-sweeps every setting it holds, each across its own range. A step's lock of a setting the macro
-holds still wins on its row, and modulation of that setting goes on top.
+The envelope's, the drum's, the gate's, Steps' and the LFO's are the mod slots' types' own. So a
+Turing Machine is a Steps slot with `Mutate`, `Length` and `Depth` on three macros.
 
-**Group macros.** A group's track has eight macros too, and they reach the settings of the tracks
-in the group as well as the group's own: one knob over a whole kit. `M` on a setting of a track in
-a group lists the group's eight after the track's own, as `G1 1 Kit`; `Enter` on one maps it
-there. The mapping keeps the track by its place in the group, first, second and so on, so a group's
-patch reaches the same places on any group; a track moved within the group or out of it leaves
-its place to the track now there.
+A macro never reaches another macro.
+
+### A live generator's settings
+
+`M` on a live generator's setting on Gen, as `Hits`: the macro holds that setting of the generator
+on that column in every phrase of the track, between numbers of its own, its bounds to start with.
+
+Turning the macro writes each of those columns again, one undo step, and the generator keeps its own
+setting underneath, so taking it off the macro gives it back.
+
+A `MAC` lock, a glide or an LFO on the macro reaches it too, as it plays: the engine renders the
+generator again with the setting where the macro has it, from the row the lock is on, and the phrase
+still holds what the macro's turn writes, so with nothing moving the macro, what's heard is what's
+written.
+
+The phrase view shows what was heard of it, and `Space g a` keeps it.
+
+A `Wave` or a `Rate` is the exception: a turn writes it in, but a lock or an LFO doesn't reach it,
+which the mapping view says, dim, with `by hand`.
+
+The fill, the `Where` and a `Follow`'s source aren't for macros, as they're what the generator is.
+
+### Playing a macro
+
+A step's `MAC1` to `MAC8` locks one for its note, and with it everything it holds, as `MAC3 80`. A
+mod slot's `Dest` lists the eight under `Macros`, so an LFO on a macro sweeps every setting it
+holds, each across its own range. A step's lock of a setting the macro holds still wins on its row,
+and modulation of that setting goes on top.
+
+### Group macros
+
+A group's track has eight macros too, and they reach the settings of the tracks in the group as well
+as the group's own: one knob over a whole kit.
+
+`M` on a setting of a track in a group lists the group's eight after the track's own, as `G1 1 Kit`;
+`Enter` on one maps it there.
+
+The mapping keeps the track by its place in the group, first, second and so on, so a group's patch
+reaches the same places on any group; a track moved within the group or out of it leaves its place
+to the track now there.
+
 The group's mapping view (`gm` on the group's macro) names each setting after its track, as
-`Snare Cut`. On the track, the setting refuses a turn of its own, the status line says
-`on G1's macro 1`, and `gd` goes to that macro on the group's track. A setting both on one of the
-track's own macros and on the group's is heard where the group puts it; `M` moves it from one to
-the other. Generators' settings are reached too, each track's in its own phrases, so `Hits` on a
-kick, a snare and a hat can turn together from one macro.
+`Snare Cut`.
+
+On the track, the setting refuses a turn of its own, the status line says `on G1's macro 1`, and
+`gd` goes to that macro on the group's track.
+
+A setting both on one of the track's own macros and on the group's is heard where the group puts it;
+`M` moves it from one to the other.
+
+Generators' settings are reached too, each track's in its own phrases, so `Hits` on a kick, a snare
+and a hat can turn together from one macro.
 
 A mod slot on the group's track sends to its macros as to any, so an LFO on a group macro moves
 every setting it holds on every track, and a `MAC` lock on the group's own row reaches them from
-that row. A track's macro panel (`Space t`) still shows its own eight; the group's are on the
-group's track. Zones work as on any macro, so one group macro can crossfade between two tracks,
-one turned down over its left half and the other turned up over its right, as an Octatrack's
-crossfader does.
+that row.
+
+A track's macro panel (`Space t`) still shows its own eight; the group's are on the group's track.
+
+Zones work as on any macro, so one group macro can crossfade between two tracks, one turned down
+over its left half and the other turned up over its right, as an Octatrack's crossfader does.
 
 ## Presets
 
 A preset saves a track's sound, or one slot's effect, to load on any track of any song, as
-Elektron's sounds, the M8's instrument files and Ableton's device presets do. Each is a small
-file in the presets folder, `~/Music/vimtracker/presets` unless `settings.ron` says otherwise
-(see **Kit and sample folders** in **Sounds, samples and kits**): sounds in `sounds`, effects
-in `effects`, and folders below those for sorting, such as `sounds/bass`.
+Elektron's sounds, the M8's instrument files and Ableton's device presets do.
 
-**A sound preset** is the whole device: the machine and its settings, the filter, `Pitch`,
-`Glide`, `Gate`, `Velocity` and `Phase`, the four slots' effects, the six mod slots, the accumulator, the
-arpeggio, and the eight macros with their names, mappings and ranges. It leaves out the track's
-place in the song: its `Level`, `Trim`, `Pan`, sends, group, choke group, groove, `Speed`,
-`Reset`, `Quantise`, mute, solo, name, and its phrases and chains. A sampler's sound keeps its
-sample, with its slices and how it plays, and its file by its full path, so loading it in another
-song puts the same file in that song's bank, or finds it there.
+Each is a small file in the presets folder, `~/Music/vimtracker/presets` unless `settings.ron` says
+otherwise (see **Kit and sample folders** in **Sounds, samples and kits**):
 
-**An effect preset** is one slot's effect and its settings, a Distort with every mode's, and
-loads into any slot.
+| Folder | Holds |
+|---|---|
+| `sounds` | Sounds |
+| `effects` | Effects |
+| Folders below those | For sorting, such as `sounds/bass` |
+
+### A sound preset
+
+A sound preset is the whole device. It leaves out the track's place in the song.
+
+| A sound preset | Which |
+|---|---|
+| Keeps | The machine and its settings, and the filter |
+| Keeps | `Pitch`, `Glide`, `Gate`, `Velocity` and `Phase` |
+| Keeps | The four slots' effects and the six mod slots |
+| Keeps | The accumulator and the arpeggio |
+| Keeps | The eight macros with their names, mappings and ranges |
+| Leaves out | Its `Level`, `Trim`, `Pan`, sends, group and choke group |
+| Leaves out | Its groove, `Speed`, `Reset`, `Quantise`, mute, solo and name |
+| Leaves out | Its phrases and chains |
+
+A sampler's sound keeps its sample, with its slices and how it plays, and its file by its full path,
+so loading it in another song puts the same file in that song's bank, or finds it there.
+
+### An effect preset
+
+An effect preset is one slot's effect and its settings, a Distort with every mode's, and loads into
+any slot.
+
+### Preset commands
 
 | Command | Does |
 |---|---|
@@ -672,39 +811,69 @@ loads into any slot.
 | `:preset! save bass/Bite` | Save it, writing over one |
 | `:preset load bass/Bite` | Load that one |
 
-What a preset is depends on where the cursor is: on the FX page on a slot, it's that slot's
-effect, and anywhere else the cursor's track's sound. `K` on `Machine`, the Sound page's first
-setting, and on an effect's name on the FX page, lists `Load a sound preset` or `Load an effect
-preset` after the machines or effects, which opens the list on the presets folder, and `Save as a
-sound preset` or `Save as an effect preset`, which types `:preset save ` for the name. A name is
-letters, digits, spaces and `-` `_` `.` `(` `)`, with `/` before a folder; `Ctrl-n` completes one. A
-name that's taken is refused, so nothing is written over by mistake.
+What a preset is depends on where the cursor is:
 
-**Loading** is one undo step. A sound keeps the track's level, pan, sends, name and phrases, and
-the slots all start in; an effect replaces only the slot under the cursor. The list shows each
-preset with what it is beside it, as `Acid · Distort Delay · 3 macros`, a sound by its machine's
-icon, and the folder you last saved in or loaded from at its top.
+| Cursor | The preset is |
+|---|---|
+| On the FX page on a slot | That slot's effect |
+| Anywhere else | The cursor's track's sound |
 
-**Tags** find presets as they find samples (see **Tags** in **Navigation**): every sound preset
-is tagged `sound` and by its machine, as `synth`, `analog` and `acid`, and every effect preset
-`effect` and by its effect, as `delay`, so `#acid` lists the acid sounds. `T` in the list gives
-one tags of its own, such as `bass`, kept in its file so they go where it goes.
+`K` on `Machine`, the Sound page's first setting, and on an effect's name on the FX page, lists
+these after the machines or effects:
+
+| In `K`'s list | Does |
+|---|---|
+| `Load a sound preset` | Opens the list on the presets folder |
+| `Load an effect preset` | The same |
+| `Save as a sound preset` | Types `:preset save ` for the name |
+| `Save as an effect preset` | The same |
+
+A name is letters, digits, spaces and `-` `_` `.` `(` `)`, with `/` before a folder; `Ctrl-n`
+completes one. A name that's taken is refused, so nothing is written over by mistake.
+
+### Loading
+
+Loading is one undo step. A sound keeps the track's level, pan, sends, name and phrases, and the
+slots all start in; an effect replaces only the slot under the cursor.
+
+The list shows each preset with what it is beside it, as `Acid · Distort Delay · 3 macros`, a sound
+by its machine's icon, and the folder you last saved in or loaded from at its top.
+
+### Tags
+
+Tags find presets as they find samples (see **Tags** in **Navigation**):
+
+| Preset | Tagged |
+|---|---|
+| Every sound preset | `sound`, and by its machine, as `synth`, `analog` and `acid` |
+| Every effect preset | `effect`, and by its effect, as `delay` |
+
+So `#acid` lists the acid sounds. `T` in the list gives one tags of its own, such as `bass`, kept in
+its file so they go where it goes.
 <!-- ANCHOR_END: before-presets -->
 <!-- ANCHOR: rest -->
 
 ## Patches
 
-A patch is what plays a sound without the sound: a track's macros and the parts they move, saved
-to add to any other track while it keeps its own machine, filter and effects, as Live's MIDI
-Effect Rack presets go in front of whatever instrument is there. A Steps slot with `Change`,
-`Length` and `Range` on it is a Turing Machine you can put on an `Acid`, a `VA` or a kick. Patches
-are kept in the presets folder's `patches`, beside `sounds` and `effects`. Each is tagged
+A patch is what plays a sound without the sound: a track's macros and the parts they move, saved to
+add to any other track while it keeps its own machine, filter and effects, as Live's MIDI Effect
+Rack presets go in front of whatever instrument is there.
+
+A Steps slot with `Change`, `Length` and `Range` on it is a Turing Machine you can put on an `Acid`,
+a `VA` or a kick.
+
+Patches are kept in the presets folder's `patches`, beside `sounds` and `effects`. Each is tagged
 `patch`, and `T` in the list gives it tags of its own, such as `pitch`.
 
-**Shipped patches** come with vimtracker, made from the generators tutorial's songs, and are listed
-under `Factory` after your own, so `:patch` has some from the start. They're built into the
-program rather than written into your folder, so they can't be changed, tagged or written over;
-a patch of yours with the same name comes first, and `:patch save` always saves one of yours.
+### Shipped patches
+
+Shipped patches come with vimtracker, made from the generators tutorial's songs, and are listed
+under `Factory` after your own, so `:patch` has some from the start.
+
+They're built into the program rather than written into your folder, so they can't be changed,
+tagged or written over; a patch of yours with the same name comes first, and `:patch save` always
+saves one of yours.
+
 Each is tagged `generative` and with what it acts on, so `#generative` lists them and `#rhythm`
 finds `Euclid`, `Acid loops` and `Noise Ring`.
 
@@ -722,26 +891,44 @@ finds `Euclid`, `Acid loops` and `Noise Ring`.
 | `Marbles X` | `marbles`' tune | `Spread`, `Bias`, `Steps` |
 | `Variations` | `variations` | `Order`, `Temperature` |
 
-Each is the part of that song's track that plays it, with its macros turned to where the song
-has them; the generators tutorial has a section on each. `Deja vu` holds Marbles' whole knob on
-one macro: its left half turns `Mutate` down to a locked loop, and its right half turns `Jump`
-up, the loop played out of order. `Kria`'s length, ratchet
-and probability loops come with their lanes, of 4, 3 and 7 on FX 1 to 3, a row a step, as a
-patch carries a lane's length but not its division.
+Each is the part of that song's track that plays it, with its macros turned to where the song has
+them; the generators tutorial has a section on each.
 
-**What's saved** goes by the macros, as they're the patch's knobs: each macro that holds
-something, with its name, value, mappings and ranges; every mod slot a macro maps to, the slots
-those go to in turn, and any slot going to one of them, as an LFO on a macro or on a slot's
-`Depth`; the accumulator and the arpeggio if any of that reaches them; and the live generators of
-the phrase under the cursor that a macro holds by its column, with their shapes and, for one on
-a lane, the lane's length, and any slot or macro an FX one locks, as `DEP4`, so the lock has its
-slot wherever the patch goes. Never the
-machine, the filter, the output or the effects: a macro mapped to one of those keeps the mapping
-by the setting's name, and on a track without that setting it does nothing. A track whose macros
-hold nothing has no patch to save; a sound preset (`:preset save`) keeps the whole track instead.
-A group's patch keeps its macros' mappings on its tracks by their places, and reaches the tracks
-at those places in the group it's added to; added to a sound track, which has no tracks of its
-own, those mappings are left out.
+`Deja vu` holds Marbles' whole knob on one macro: its left half turns `Mutate` down to a locked
+loop, and its right half turns `Jump` up, the loop played out of order.
+
+`Kria`'s length, ratchet and probability loops come with their lanes, of 4, 3 and 7 on FX 1 to 3, a
+row a step, as a patch carries a lane's length but not its division.
+
+### What's saved
+
+What's saved goes by the macros, as they're the patch's knobs:
+
+**Macros**: each macro that holds something, with its name, value, mappings and ranges.
+
+**Mod slots**: every mod slot a macro maps to, the slots those go to in turn, and any slot going to
+one of them, as an LFO on a macro or on a slot's `Depth`.
+
+**The accumulator and the arpeggio** if any of that reaches them.
+
+**Live generators**: the live generators of the phrase under the cursor that a macro holds by its
+column, with their shapes and, for one on a lane, the lane's length.
+
+**Locked slots and macros**: any slot or macro an FX one locks, as `DEP4`, so the lock has its slot
+wherever the patch goes.
+
+Never the machine, the filter, the output or the effects: a macro mapped to one of those keeps the
+mapping by the setting's name, and on a track without that setting it does nothing.
+
+A track whose macros hold nothing has no patch to save; a sound preset (`:preset save`) keeps the
+whole track instead.
+
+A group's patch keeps its macros' mappings on its tracks by their places, and reaches the tracks at
+those places in the group it's added to; added to a sound track, which has no tracks of its own,
+those mappings are left out.
+
+### Patch commands
+
 | Command | Does |
 |---|---|
 | `:patch` | List the patches, to add one to this track |
@@ -751,29 +938,48 @@ own, those mappings are left out.
 | `:patch load Turing` | Add that one |
 | `:patch! load Turing` | Add it, over the last ones if too few are free |
 
-**Adding** one is one undo step. Its mod slots go into the track's free ones, a free slot being
-one going nowhere (`Dest` `---`) that nothing reaches, and its macros into free macros, ones
-holding nothing, each in order, so a slot still reaches the slots after it. Every mapping and
-`Dest` among them is renumbered to where they went: a Turing Machine saved from `Mod 4` and added
-to a track whose first two slots shape its note and cutoff goes into `Mod 3`, and `Change` turns
-`Mod 3`'s `Mutate`. A macro already holding something is never added to. A setting the patch's
-macros hold comes off any of the track's own macros, as a setting is on one macro at most. Its
-generators go onto the phrase under the cursor over its loop, as `S` would: an empty Note column
-is written, notes there are reshaped, and a column already live takes the new shape. An FX
-generator goes on the first FX column live with its command or holding it, else the first empty
-one, and one that filled a lane gives an empty column a lane as long from the loop's first row,
-as `Kria`'s lane of 4. One that locks a slot's or macro's setting by its number, as `DEP4` or `MAC2`, locks the
-slot or macro where it went: a generator saved writing `DEP4` writes `DEP3` on a track where
-that slot went into `Mod 3`. Locks already on the track's own rows stay as they are. The status line
-says where everything went.
+`K` on a mod slot's type, in the title of its device on the Mod page, lists `Add a patch` and
+`Save as a patch` after the types, and `K` on a macro of the Macros band lists the two alone.
+
+The patches' list shows what each needs beside its name, as `1 slot, 3 macros` or
+`Note generator, 2 macros`, your own first and then `Factory`'s. `Ctrl-n` after `:patch load`
+completes both.
+
+### Adding a patch
+
+Adding one is one undo step. The status line says where everything went.
+
+| The patch's | Go |
+|---|---|
+| Mod slots | Into the track's free ones |
+| Macros | Into free macros, ones holding nothing |
+| Generators | Onto the phrase under the cursor over its loop, as `S` would |
+
+**Its mod slots** go into the track's free ones, a free slot being one going nowhere (`Dest` `---`)
+that nothing reaches, and its macros into free macros, ones holding nothing, each in order, so a
+slot still reaches the slots after it.
+
+Every mapping and `Dest` among them is renumbered to where they went: a Turing Machine saved from
+`Mod 4` and added to a track whose first two slots shape its note and cutoff goes into `Mod 3`, and
+`Change` turns `Mod 3`'s `Mutate`.
+
+**Its macros.** A macro already holding something is never added to. A setting the patch's macros
+hold comes off any of the track's own macros, as a setting is on one macro at most.
+
+**Its generators** go onto the phrase under the cursor over its loop, as `S` would: an empty Note
+column is written, notes there are reshaped, and a column already live takes the new shape.
+
+An FX generator goes on the first FX column live with its command or holding it, else the first
+empty one, and one that filled a lane gives an empty column a lane as long from the loop's first
+row, as `Kria`'s lane of 4.
+
+**Its locks.** One that locks a slot's or macro's setting by its number, as `DEP4` or `MAC2`, locks
+the slot or macro where it went: a generator saved writing `DEP4` writes `DEP3` on a track where
+that slot went into `Mod 3`. Locks already on the track's own rows stay as they are.
+
+### Too few free
 
 With too few free, nothing is added, and the status line says how many the patch needs and how
 many the track has free. `!` puts it over the last ones that aren't free instead, saying which;
 anything that reached a slot or macro it replaced lets go of it.
-
-`K` on a mod slot's type, in the title of its device on the Mod page, lists `Add a patch` and
-`Save as a patch` after the types, and `K` on a macro of the Macros band lists the two alone.
-The patches' list shows what each needs beside its name, as `1 slot, 3 macros` or
-`Note generator, 2 macros`, your own first and then `Factory`'s. `Ctrl-n` after `:patch
-load` completes both.
 <!-- ANCHOR_END: rest -->

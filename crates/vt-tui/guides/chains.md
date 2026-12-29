@@ -14,19 +14,27 @@ Each track loops at its own length, for as long as the song plays. A 3-step
 hat against a 4-step kick drifts, and lines up again every 12 steps. Playing
 from the top lines everything up.
 
-In the phrase view, the notes beside your track are every track's own phrase,
-in order, each named over its column on the row of headings, and each with its
-own `>` in a cell of its own. Your track is among them, with its number marked
-in green. Row `00` is each track's loop start, and a
-column ends where its track ends. A note is dim and an empty row's `---` faint,
-so where the other tracks play stands out.
+### The tracks beside yours
 
-The view is laid out in time. A line is one of your track's steps, so a row
-lasting several pulses takes a line for each, the ones after its first dim, and
-each column beside it shows the note its track starts in that line's time. A
-slower track leaves lines blank, and where a faster one starts more than one
-note in a line, the first shows with `⋮` before it. `j`, `k` and counts still
-go by rows.
+In the phrase view, the notes beside your track are every track's own phrase, in order, each
+named over its column on the row of headings, and each with its own `>` in a cell of its own.
+Your track is among them, with its number marked in green.
+
+Row `00` is each track's loop start, and a column ends where its track ends. A note is dim and
+an empty row's `---` faint, so where the other tracks play stands out.
+
+### Laid out in time
+
+The view is laid out in time. A line is one of your track's steps, so a row lasting several
+pulses takes a line for each, the ones after its first dim, and each column beside it shows the
+note its track starts in that line's time.
+
+| Track beside | Shows |
+|---|---|
+| A slower one | Blank lines |
+| A faster one, more than one note in a line | The first, with `⋮` before it |
+
+`j`, `k` and counts still go by rows.
 
 | Keys | Does |
 |---|---|
@@ -34,6 +42,8 @@ go by rows.
 
 Collapsed, the columns go by row number, so notes on one row don't always
 sound together: follow the `>` marks to see how tracks line up.
+
+### Resets
 
 To bring them back together on a schedule, set a reset:
 
@@ -43,11 +53,13 @@ To bring them back together on a schedule, set a reset:
 | `:reset 0x40` | The same, in hex like the row numbers |
 | `:reset off` | Let them run, the default |
 
-The status line shows `Reset 64` while one is on. A track longer than the
-reset never reaches its end. A single track can have a reset of its own: its
-`Reset`, in the Sound page's Play device. You can change it while playing: the beat stays
-put, and if the tracks are already past the new reset they go back on the
-next step. LFOs keep running through a reset.
+The status line shows `Reset 64` while one is on. A track longer than the reset never reaches
+its end.
+
+A single track can have a reset of its own: its `Reset`, in the Sound page's Play device.
+
+You can change it while playing: the beat stays put, and if the tracks are already past the new
+reset they go back on the next step. LFOs keep running through a reset.
 
 ## The chain view
 
@@ -74,28 +86,40 @@ in semitones, up to 48 either way.
 
 ### Chain order
 
-A chain plays its rows top to bottom unless its track's `Chain` and `Chain
-jump`, at the foot of Gen's `Phrase` device, the second shown there as
-`Jump`, say otherwise. `Chain` is the order its rows play in, from the same list
-as `:order` for a phrase's rows:
-`Forward` as written, then `Reverse`, `Up-down`, `Shuffle` and the rest, so a
-chain of four phrases in `Up-down` plays `1 2 3 4 3 2`, carrying on from where
-it was each time round. `Chain jump` is the chance, `00` to `FF`, that a row
-plays any of the chain's phrases instead, as the Play device's `Jump` does for a
-phrase's rows. Each row keeps its own length, so the chain keeps its time: a
-shorter phrase played in a longer row's place starts again from its top, and a
-longer one is cut short. Each plays with its own row's transpose.
+A chain plays its rows top to bottom unless its track's `Chain` and `Chain jump`, at the foot of
+Gen's `Phrase` device, the second shown there as `Jump`, say otherwise.
 
-Both are read as the chain moves on to its next row and held until it moves on
-again, whether `Cue` is on or off, so a turn while a phrase plays is heard from
-the next. A step's `CORD` or `CJMP` sets them the same way: a lock still holding
-as the next row starts, on a row at or after the phrase's last note, sets that
-row alone. A macro or a mod slot can go to them too. The dealt orders and the
-jumps are drawn from the project's seed, so a render plays the same chain.
-Sections and launches still choose which chain plays, and `LST` foresees the
-phrase the next row will play, jumps and all, unless `Chain` or `Chain jump`
-changes before it starts. A chain of one phrase plays it whatever they say. The
-Roto has them on the `Phrase` device's second page.
+| Setting | Is |
+|---|---|
+| `Chain` | The order its rows play in |
+| `Chain jump` | The chance, `00` to `FF`, that a row plays any of its phrases |
+
+`Chain` is from the same list as `:order` for a phrase's rows: `Forward` as written, then
+`Reverse`, `Up-down`, `Shuffle` and the rest. So a chain of four phrases in `Up-down` plays
+`1 2 3 4 3 2`, carrying on from where it was each time round.
+
+`Chain jump` plays any of the chain's phrases instead, as the Play device's `Jump` does for a
+phrase's rows.
+
+Each row keeps its own length, so the chain keeps its time: a shorter phrase played in a longer
+row's place starts again from its top, and a longer one is cut short. Each plays with its own
+row's transpose.
+
+Both are read as the chain moves on to its next row and held until it moves on again, whether
+`Cue` is on or off, so a turn while a phrase plays is heard from the next.
+
+A step's `CORD` or `CJMP` sets them the same way: a lock still holding as the next row starts,
+on a row at or after the phrase's last note, sets that row alone. A macro or a mod slot can go
+to them too.
+
+The dealt orders and the jumps are drawn from the project's seed, so a render plays the same
+chain.
+
+Sections and launches still choose which chain plays, and `LST` foresees the phrase the next row
+will play, jumps and all, unless `Chain` or `Chain jump` changes before it starts.
+
+A chain of one phrase plays it whatever they say. The Roto has them on the `Phrase` device's
+second page.
 
 ## Sharing and copying
 
@@ -196,80 +220,141 @@ the section the cursor is on, and `Sec 2/4` on the status line says which.
 `z a` folds a group's tracks into its column, `z M` folds every group and `z R`
 opens them: see **Folding a group** in **The Sound page, output and groups**.
 
-Sections play in order, and the song goes round to the first at the end. A
-section lasts as long as its longest chain unless you set its length, which
-cuts its chains short or lets them loop on. An empty section is skipped until
-it has a chain or a length, and one with only a length is a rest. A `:reset` belongs to one section.
+### Sections
+
+Sections play in order, and the song goes round to the first at the end.
+
+A section lasts as long as its longest chain unless you set its length, which cuts its chains
+short or lets them loop on.
+
+An empty section is skipped until it has a chain or a length, and one with only a length is a
+rest. A `:reset` belongs to one section.
+
+### Rpt
 
 **Rpt** is how many times a section plays before the song moves on. Its chains keep
 going across repeats unless Start is `reset`. A hold or `:loop` keeps it going
 after its last repeat.
 
-**Start** says what a section does to the tracks. With `new`, a track given a
-different chain starts it from its top, and one given the same chain keeps going,
-so a part can run across sections. Give the same chain to two sections of 32 steps
-and a 64-step chain plays through once. `reset` sends every track back to its start
-each time the section's length comes round, so each repeat is the same. At the end of the song, every chain
-starts from its top, and a section looping on itself leaves its chains running.
+### Start
 
-**BPM** gives a section a tempo of its own, as a scene's tempo in Ableton's
-Session View or a pattern's on an Elektron: a half-time break, or a faster last
-chorus. `--` plays at the song's tempo, the one the project page and `:bpm` set.
-On the column, `=` and `-` move it a BPM, starting from the song's, `+` and `_`
-ten, `i` takes a tempo as `:bpm` does, such as `140` or `137.5`, and `x` goes back
-to the song's. The tempo jumps at the section's first step, and the next section
-plays at its own or the song's again; there are no ramps between them. Every
-track keeps its speed, so its steps are as many of the song's sixteenths as
-before, each at the section's tempo, and so do a step's groove, nudge and gate,
-the LFOs and the delays and other effects that keep time with the song. A
-launched chain plays at the tempo of the section the song is on, and each section
-`:loop` keeps playing has its own. While a section with its own plays, the status
-line's BPM shows it, and the project page's `BPM` stays the song's, with what's
-playing beside it. A `:render` and its `--stems` play each section at its tempo.
-It's saved with the song.
+**Start** says what a section does to the tracks.
 
-**Scale** gives a section a scale of its own, so a bridge can go to the relative
-minor or a last chorus up a tone. `--` plays in the song's scale, the one the
-project page and `:scale` set. On the column, `=` and `-` move the root a
-semitone, starting from the song's scale, `+` and `_` step through the kinds,
-`K` lists the kinds on the section's root, and `x` goes back to the song's.
-From the section's first step to its last, everything that reads the scale
-reads its own: an `RND`, an `ACU` and an `ARP` on its rows, a mod slot in scale
-on `Pitch`, and a live generator's notes, which play through it while the
-phrase keeps them as written in the song's. Notes you wrote yourself play as
-written, as a scale never changes those. A launched chain plays in the scale of
-the section the song is on. The phrase view enters notes in the scale of the
-section under the cursor, and the status line's `Scale` says which; see
-**Scales** in **Note entry**. It's saved with the song.
+| Start | Does |
+|---|---|
+| `new` | A track given a different chain starts it from its top |
+| `reset` | Every track goes back to its start |
 
-`Shift-Tab` plays the song from the top. `Space c` in the song view plays from the
-section, with each track where the song would have it. In a phrase or chain it
-plays from that step of this track's chain, and the other tracks stand as they would
-at that step of the section. `:loop` keeps playing the section being edited while you
-work on it, and `:loop` again goes back to the song. A `:render` of a song covers
-it once through, and `--stems` does too.
+With `new`, a track given the same chain keeps going, so a part can run across sections. Give
+the same chain to two sections of 32 steps and a 64-step chain plays through once.
 
-To loop several sections, press `V` on the first, move to the last, and `:loop`.
-They play in turn, each from its start, and round again, so a verse and a chorus
-can alternate for as long as you like. A bar down the left of the song view marks
-the sections looping, and the status line says `Sec 2/4 loop 2-3`. `:loop` alone,
-on one of them, goes back to the song: the section playing plays to its end, and
+`reset` sends every track back to its start each time the section's length comes round, so each
+repeat is the same.
+
+At the end of the song, every chain starts from its top, and a section looping on itself leaves
+its chains running.
+
+### BPM
+
+**BPM** gives a section a tempo of its own, as a scene's tempo in Ableton's Session View or a
+pattern's on an Elektron: a half-time break, or a faster last chorus. `--` plays at the song's
+tempo, the one the project page and `:bpm` set.
+
+| Keys | Does, on the BPM column |
+|---|---|
+| `=` `-` | Move it a BPM, starting from the song's |
+| `+` `_` | Ten |
+| `i` | Takes a tempo as `:bpm` does, such as `140` or `137.5` |
+| `x` | Goes back to the song's |
+
+The tempo jumps at the section's first step, and the next section plays at its own or the song's
+again; there are no ramps between them.
+
+Every track keeps its speed, so its steps are as many of the song's sixteenths as before, each
+at the section's tempo, and so do a step's groove, nudge and gate, the LFOs and the delays and
+other effects that keep time with the song.
+
+A launched chain plays at the tempo of the section the song is on, and each section `:loop`
+keeps playing has its own.
+
+While a section with its own plays, the status line's BPM shows it, and the project page's `BPM`
+stays the song's, with what's playing beside it.
+
+A `:render` and its `--stems` play each section at its tempo. It's saved with the song.
+
+### Scale
+
+**Scale** gives a section a scale of its own, so a bridge can go to the relative minor or a last
+chorus up a tone. `--` plays in the song's scale, the one the project page and `:scale` set.
+
+| Keys | Does, on the Scale column |
+|---|---|
+| `=` `-` | Move the root a semitone, starting from the song's scale |
+| `+` `_` | Step through the kinds |
+| `K` | Lists the kinds on the section's root |
+| `x` | Goes back to the song's |
+
+From the section's first step to its last, everything that reads the scale reads its own: an
+`RND`, an `ACU` and an `ARP` on its rows, a mod slot in scale on `Pitch`, and a live generator's
+notes, which play through it while the phrase keeps them as written in the song's.
+
+Notes you wrote yourself play as written, as a scale never changes those. A launched chain plays
+in the scale of the section the song is on.
+
+The phrase view enters notes in the scale of the section under the cursor, and the status line's
+`Scale` says which; see **Scales** in **Note entry**. It's saved with the song.
+
+### Playing the song
+
+| Keys | Plays |
+|---|---|
+| `Shift-Tab` | The song from the top |
+| `Space c` in the song view | From the section |
+| `Space c` in a phrase or chain | From that step of this track's chain |
+
+From the section, each track is where the song would have it. From a phrase or chain, the other
+tracks stand as they would at that step of the section.
+
+`:loop` keeps playing the section being edited while you work on it, and `:loop` again goes back
+to the song.
+
+A `:render` of a song covers it once through, and `--stems` does too.
+
+### Looping sections
+
+To loop several sections, press `V` on the first, move to the last, and `:loop`. They play in
+turn, each from its start, and round again, so a verse and a chorus can alternate for as long as
+you like.
+
+A bar down the left of the song view marks the sections looping, and the status line says
+`Sec 2/4 loop 2-3`.
+
+`:loop` alone, on one of them, goes back to the song: the section playing plays to its end, and
 the song moves on from there.
 
-While playing a section outside the new loop, the loop's first section starts on
-the next line of the launch grid, as a launch does. Until then the bar is dim and
-the status line shows `󰔟 LOOP`. So
-`V` over the chorus and `:loop` jumps to it on the next bar, and `V` back over the
-verse and chorus and `:loop` takes the song back round both.
+While playing a section outside the new loop, the loop's first section starts on the next line
+of the launch grid, as a launch does. Until then the bar is dim and the status line shows
+`󰔟 LOOP`.
+
+So `V` over the chorus and `:loop` jumps to it on the next bar, and `V` back over the verse and
+chorus and `:loop` takes the song back round both.
 
 ## Jamming
 
-While the song plays, `Enter` on any chain, on any row, plays it on that track
-at the next line of the launch grid. `~` marks a chain waiting to start, `>` one
-that's been launched, and the song stays on the section it's on. While one
-waits, the status line shows `󰔟 LAUNCH`, as a realign waiting shows `󰔟 REALIGN`. A launch doesn't
-change the song, and it ends when the song moves on or plays again. A chain still
-waiting when the song moves on starts with the new section.
+While the song plays, `Enter` on any chain, on any row, plays it on that track at the next line
+of the launch grid. The song stays on the section it's on.
+
+| Mark | A chain |
+|---|---|
+| `~` | Waiting to start |
+| `>` | That's been launched |
+
+While one waits, the status line shows `󰔟 LAUNCH`, as a realign waiting shows `󰔟 REALIGN`.
+
+A launch doesn't change the song, and it ends when the song moves on or plays again. A chain
+still waiting when the song moves on starts with the new section.
+
+### The launch grid
 
 `:launch` sets the grid for the whole song, counted from the start of the section:
 
@@ -285,6 +370,8 @@ waiting when the song moves on starts with the new section.
 `1bar` is the default. A longer chain is cut at the line, and a shorter one loops
 until it. Launching the chain already playing starts it again.
 
+### Realigning
+
 Tracks that have drifted apart can be brought back together on the same grid,
 once, as a `:reset` would, without changing what they play:
 
@@ -295,6 +382,8 @@ once, as a `:reset` would, without changing what they play:
 
 Press either again before the line to take it back. While one waits, the status
 line shows `󰔟 REALIGN`. With `:launch chain` they wait for the next bar.
+
+### Passing speeds round
 
 Tracks' clocks can be passed round, too, as on 4ms' Shuffling Clock Multiplier:
 
@@ -309,6 +398,8 @@ It's heard from each track's next step, and as many presses as tracks bring the
 speeds back. While recording, it writes held `RATE`s on the next rows instead:
 see **Rotating speeds** in **FX commands**.
 
+### Mutes and solos on the grid
+
 Mutes and solos can land on the grid too, for a drop or an entry on the bar:
 
 | Keys | Does, while playing |
@@ -316,21 +407,29 @@ Mutes and solos can land on the grid too, for a drop or an entry on the bar:
 | `Space g m` | Mute or unmute this track at the next line |
 | `Space g s` | Solo or unsolo this track at the next line |
 
-Arm several, on as many tracks as you like, and they all switch together on the
-same line. Press one again before the line to take it back, and `Space m`,
-`Space s` or `Space M` switch at once, taking back any waiting. While one waits,
-the status line shows `󰔟 MUTE` or `󰔟 SOLO`, and the track shows `󰔟` in place of
-its mute or solo, in the phrase view's overview and on the mixer. With
-`:launch chain` they wait for the next bar. Stopped, nothing is coming round to
-wait for, so they switch at once.
+Arm several, on as many tracks as you like, and they all switch together on the same line.
+
+Press one again before the line to take it back, and `Space m`, `Space s` or `Space M` switch at
+once, taking back any waiting.
+
+While one waits, the status line shows `󰔟 MUTE` or `󰔟 SOLO`, and the track shows `󰔟` in place of
+its mute or solo, in the phrase view's overview and on the mixer.
+
+With `:launch chain` they wait for the next bar. Stopped, nothing is coming round to wait for,
+so they switch at once.
+
+### Labels
 
 `:label verse bass` names the chain under the cursor, in the song and chain views,
 and `:label` alone clears it. Its number stays what rows refer to. The status line
 shows the label of the chain under the cursor, and `K` searches labels as well as
 numbers. Each chain's label stays with it wherever it's used.
 
-When you like what you hear, `C` adds a section below with what each track is
-playing, and carries on in it without a break. It keeps the length, Start, BPM,
-scale and `:reset` of the section it came from. A stopped track becomes `--`. Keep going to
-build up an arrangement a row at a time. Tracks launched at different times can be
+### Keeping what you hear
+
+When you like what you hear, `C` adds a section below with what each track is playing, and
+carries on in it without a break. It keeps the length, Start, BPM, scale and `:reset` of the
+section it came from. A stopped track becomes `--`.
+
+Keep going to build up an arrangement a row at a time. Tracks launched at different times can be
 out of step, so a row can sound different played from its start.

@@ -16,16 +16,23 @@ So in Insert, `j` is a note. **Each note plays and is written, and the cursor
 stays on it**, so you can play another in over it, even while the song plays.
 `;` turns on auto-jump: then each note moves on by the grid.
 
-Holding a note key writes the note once and keeps it sounding until you let
-go, or leave Insert. The note written is still as long as its gate, not as
-long as you held it, unless you're recording: see **Recording while it plays**. `1` is written once too, however long it's held. Other
-keys, such as `Backspace`, the arrows and the digits in other columns, repeat
-while held. If the window loses focus while a note is held, it stops.
+### Holding and rolling keys
+
+Holding a note key writes the note once and keeps it sounding until you let go, or leave Insert. The
+note written is still as long as its gate, not as long as you held it, unless you're recording: see
+**Recording while it plays**.
+
+`1` is written once too, however long it's held. Other keys, such as `Backspace`, the arrows and the
+digits in other columns, repeat while held.
+
+If the window loses focus while a note is held, it stops.
 
 Each note key writes as it goes down, even while another is held, so keys
 rolled one into the next are all written. Without auto-jump the last one down
 wins the row; with it, each moves on. Every key held keeps sounding until you
 let go, so a chord is heard, though a row holds one note.
+
+### Keys in Insert
 
 | Keys | Does |
 |---|---|
@@ -42,10 +49,13 @@ let go, so a chord is heard, though a row holds one note.
 | `Shift-Tab` | Play from the start, and stay in Insert |
 | `Esc` | Back to Normal mode |
 
-Notes are named as Live names them: `a` starts on `C-3`, middle C, which Live
-calls C3. Octaves go from -1 to 8. Below 0 a note is written with a small
-letter, `_` for a natural and `+` for a sharp, so it fits three characters:
-`c_1` is the C an octave under `C-0`, which Live calls C-1.
+### Note names
+
+Notes are named as Live names them: `a` starts on `C-3`, middle C, which Live calls C3. Octaves go
+from -1 to 8.
+
+Below 0 a note is written with a small letter, `_` for a natural and `+` for a sharp, so it fits
+three characters: `c_1` is the C an octave under `C-0`, which Live calls C-1.
 
 Notes play the track's sample: see **Sounds, samples and kits**.
 
@@ -58,19 +68,30 @@ mini line** in the editing guide.
 As on a 303, `'` and `/` sit past the top of the keyboard, for accent and slide.
 They work on every track, though `Acid` is made for them.
 
-- **After a note.** Tap `'` and the note just written is accented; tap it again
-  and it isn't. With auto-jump that's the row the cursor just left. If you've
-  moved since, with the arrows, it's the cursor's row.
-- **With a note.** Hold `'` and every note you play while it's down is written
-  accented, a run of them too. Letting go then changes nothing more.
-- **Slide** is the same on `/`, and both can be held at once.
+**After a note.** Tap `'` and the note just written is accented; tap it again and it isn't. With
+auto-jump that's the row the cursor just left. If you've moved since, with the arrows, it's the
+cursor's row.
 
-An accent is velocity `7F`. Taking one off writes `Vel`, or `64` if `Vel` is
-itself an accent, `70` or above. A slide is `HLD` on the row's gate, tying its
-note into the next row's, which `Acid` glides to: put it on the note that slides
-away, as a 303 does. The gate keeps its pulses and length, and taking the slide
-off makes it a `SGL` again. The status line says `Accent on`, `Slide off` and so
-on, and `u` takes each back as it does a note.
+**With a note.** Hold `'` and every note you play while it's down is written accented, a run of them
+too. Letting go then changes nothing more.
+
+**Slide** is the same on `/`, and both can be held at once.
+
+### What they write
+
+| Key | Writes |
+|---|---|
+| `'`, an accent | Velocity `7F` |
+| `/`, a slide | `HLD` on the row's gate |
+
+An accent is velocity `7F`. Taking one off writes `Vel`, or `64` if `Vel` is itself an accent, `70`
+or above.
+
+A slide is `HLD` on the row's gate, tying its note into the next row's, which `Acid` glides to: put
+it on the note that slides away, as a 303 does. The gate keeps its pulses and length, and taking the
+slide off makes it a `SGL` again.
+
+The status line says `Accent on`, `Slide off` and so on, and `u` takes each back as it does a note.
 
 While recording, hold them as you play: a tap has no row to go on, as a note
 goes in only once its row starts.
@@ -79,28 +100,35 @@ goes in only once its row starts.
 
 There are two ways to change the octave, and they differ in how long it lasts.
 
-- **Sticky:** `z` and `x` move the whole keyboard down or up an octave, and
-  every note after goes in there until you press them again. The status line
-  shows it as `Oct`.
-- **One-shot:** `k` and `,` move one note, or the notes played while one is
-  held, up or down an octave, as a 303's UP and DOWN keys do. `Oct` stays as it
-  is, so the next note goes in where it would have.
+| Way | Keys | Moves |
+|---|---|---|
+| Sticky | `z` `x` | The whole keyboard, until you press them again |
+| One-shot | `k` `,` | One note, or the notes played while one is held |
 
-`k` and `,` work as `'` and `/` do:
+**Sticky:** `z` and `x` move the whole keyboard down or up an octave, and every note after goes in
+there until you press them again. The status line shows it as `Oct`.
 
-- **After a note.** Tap `k` and the note just written goes up an octave; tap
-  it again and it's back where you played it. `,` is the same down. With
-  auto-jump that's the row the cursor just left; if you've moved since, it's the
-  cursor's row.
-- **With a note.** Hold `k` and every note you play while it's down goes in an
-  octave up, a run of them too. Letting go then changes nothing more. `,` goes
-  down, and with both held, neither.
+**One-shot:** `k` and `,` move one note, or the notes played while one is held, up or down an
+octave, as a 303's UP and DOWN keys do. `Oct` stays as it is, so the next note goes in where it
+would have.
 
-They go with accent and slide, so `'` and `k` held write an accented note an
-octave up. The status line says `Octave up`, `Octave down` or `Octave as played`,
-and `u` takes each back as it does a note. A note already at the top or bottom of
-the range stays, and says so. While recording, hold them as you play, as for an
-accent.
+### One note an octave up or down
+
+`k` and `,` work as `'` and `/` do.
+
+**After a note.** Tap `k` and the note just written goes up an octave; tap it again and it's back
+where you played it. `,` is the same down. With auto-jump that's the row the cursor just left; if
+you've moved since, it's the cursor's row.
+
+**With a note.** Hold `k` and every note you play while it's down goes in an octave up, a run of
+them too. Letting go then changes nothing more. `,` goes down, and with both held, neither.
+
+They go with accent and slide, so `'` and `k` held write an accented note an octave up.
+
+The status line says `Octave up`, `Octave down` or `Octave as played`, and `u` takes each back as it
+does a note. A note already at the top or bottom of the range stays, and says so.
+
+While recording, hold them as you play, as for an accent.
 
 ## Moving without writing a note
 
@@ -116,29 +144,45 @@ way in Normal, so you can walk the grid before and after writing.
 A plain arrow keeps a note's place in the beat. For hats on the "and", start
 on step 2 and press `a` then `Right` over and over: steps 2, 6, A and E.
 
-The distance is the grid, shown as `Grid` on the status line. As in Ableton,
-`Option-1` makes it narrower and `Option-2` wider, halving or doubling it from
-`1/16` up to a bar, in Insert and Normal. On the Note column in Insert, `l` and
-`o` do the same, past the keyboard's end: `o` is above `l`, so up is wider.
-`:set skip=8` sets it to any number of steps. Anything half typed in another
-column is dropped when you move.
+### The grid
 
-In Insert, a faint green dot in the gutter, left of the frame, marks each row
-`Left` and `Right` reach from the cursor, forward and back, so you see where
-the next hit goes before you move. With the cursor on `02` and the grid at a
-beat, the dots are on `06`, `0A` and `0E`. The arrows stop at the phrase's first
-and last rows rather than wrapping, so those are marked too. The dots follow the
-cursor and the grid as they change. At `1/16` every row would have one, so none
+The distance is the grid, shown as `Grid` on the status line.
+
+| Keys | Does |
+|---|---|
+| `Option-1` | Narrower, in Insert and Normal |
+| `Option-2` | Wider, in Insert and Normal |
+| `l` `o` | The same, on the Note column in Insert |
+| `:set skip=8` | Sets it to any number of steps |
+
+As in Ableton, `Option-1` makes it narrower and `Option-2` wider, halving or doubling it from `1/16`
+up to a bar.
+
+On the Note column in Insert, `l` and `o` do the same, past the keyboard's end: `o` is above `l`, so
+up is wider.
+
+Anything half typed in another column is dropped when you move.
+
+### Dots in the gutter
+
+In Insert, a faint green dot in the gutter, left of the frame, marks each row `Left` and `Right`
+reach from the cursor, forward and back, so you see where the next hit goes before you move.
+
+With the cursor on `02` and the grid at a beat, the dots are on `06`, `0A` and `0E`. The arrows stop
+at the phrase's first and last rows rather than wrapping, so those are marked too.
+
+The dots follow the cursor and the grid as they change. At `1/16` every row would have one, so none
 does.
 <!-- ANCHOR_END: before-grid -->
 <!-- ANCHOR: after-grid -->
 
 ## Recording while it plays
 
-While the song plays, `Space r` in Normal mode arms recording, and the status
-line shows a red record dot, `󰑊`, beside play's `󰐊`. Then press `i`, and each note you play on the Note
-column goes in where the track is playing, not at the cursor, which stays put.
-Notes sound as you play them, chords too.
+While the song plays, `Space r` in Normal mode arms recording, and the status line shows a red
+record dot, `󰑊`, beside play's `󰐊`.
+
+Then press `i`, and each note you play on the Note column goes in where the track is playing, not at
+the cursor, which stays put. Notes sound as you play them, chords too.
 
 | Keys | Does |
 |---|---|
@@ -148,23 +192,39 @@ Notes sound as you play them, chords too.
 `Space R`, with a capital, records the sound rather than the notes: the master, a
 track or the input into a new sample. **Recording** in the sample editor guide has it.
 
-- **Where.** The note goes on the cursor's track, on the row that track is
-  playing. Each track loops at its own length, so a 4-row phrase against a
-  16-row one gets its own row. A key pressed past halfway through a row goes on
-  the next one. How early or late it was goes in the row's nudge, to the nearest
-  24th of a sixteenth, so it plays back as you played it. A track at another `Speed`
-  is recorded on its own rows, as long as its speed makes them.
-- **How long.** The note's length goes in its gate cell, and its row keeps its
-  pulses, so recording never changes how long a row or the loop is. The length is
-  how much of the row's last pulse you held it for: half a step on a one-pulse row
-  is `SGL1 80`. Held past the row's end, it's `FF`, which rings on until the next
-  note, as a held note does. A tap on a row of several pulses gets `00`, so it
-  lasts just into the last. A note still held when its row comes round again ends
-  there.
-- **What's replaced.** Only the note, its velocity, its nudge and its gate cell, which
-  becomes a `SGL` with the pulses it had. Other columns and rows stay. The velocity is `Vel`, and
-  auto-jump doesn't move the cursor.
-- **Undo.** `u` takes back everything recorded since it was armed, at once.
+### Where a recorded note goes
+
+**Where.** The note goes on the cursor's track, on the row that track is playing. Each track loops
+at its own length, so a 4-row phrase against a 16-row one gets its own row.
+
+A key pressed past halfway through a row goes on the next one. How early or late it was goes in the
+row's nudge, to the nearest 24th of a sixteenth, so it plays back as you played it.
+
+A track at another `Speed` is recorded on its own rows, as long as its speed makes them.
+
+### How long a recorded note is
+
+**How long.** The note's length goes in its gate cell, and its row keeps its pulses, so recording
+never changes how long a row or the loop is. The length is how much of the row's last pulse you held
+it for:
+
+| Held | Its length |
+|---|---|
+| Half a step on a one-pulse row | `SGL1 80` |
+| Past the row's end | `FF` |
+| A tap on a row of several pulses | `00` |
+
+`FF` rings on until the next note, as a held note does. `00` lasts just into the last pulse.
+
+A note still held when its row comes round again ends there.
+
+### What a take replaces
+
+**What's replaced.** Only the note, its velocity, its nudge and its gate cell, which becomes a `SGL`
+with the pulses it had. Other columns and rows stay. The velocity is `Vel`, and auto-jump doesn't
+move the cursor.
+
+**Undo.** `u` takes back everything recorded since it was armed, at once.
 
 ## Auto-jump
 
@@ -185,11 +245,13 @@ q w e r t y u      degrees 8 to 14
 a s d f g h j      degrees 1 to 7, the root first
 ```
 
-In a seven-note scale the row above is the home row an octave up. A scale with
-fewer notes, such as a pentatonic, runs past the octave on the home row, and the
-row above takes it on from there. The octave keys, the grid keys, accent and
-slide are as they are without a scale, and the other keys are silent. The grid
-still shows real note names.
+In a seven-note scale the row above is the home row an octave up. A scale with fewer notes, such as
+a pentatonic, runs past the octave on the home row, and the row above takes it on from there.
+
+The octave keys, the grid keys, accent and slide are as they are without a scale, and the other keys
+are silent. The grid still shows real note names.
+
+### Setting a scale
 
 | Keys | Does |
 |---|---|
@@ -203,48 +265,73 @@ still shows real note names.
 A kind with two words takes a dash, as in `:set scale=harmonic-minor`. If two notes
 are as near, `:scale fit` takes the lower.
 
-While it's on, `=` `-` `>` `<` move a note through the scale, and a count moves that
-many notes along it. From a note outside the scale, a step lands on the next one in.
-`+` and `_` are still an octave, and `Ctrl-a` and `Ctrl-x` are still a semitone, for a note
-outside the scale on purpose.
+### Moving notes in a scale
+
+| Keys | With a scale on |
+|---|---|
+| `=` `-` `>` `<` | Move a note through the scale |
+| `+` `_` | Still an octave |
+| `Ctrl-a` `Ctrl-x` | Still a semitone, for a note outside the scale on purpose |
+
+A count moves that many notes along the scale. From a note outside the scale, a step lands on the
+next one in.
+
+### What a scale changes
 
 A scale is only for entering and moving notes. It changes nothing you've written,
 so it can't change how a song sounds, unless you run `:scale fit`. Notes outside it
 show in a different colour, and the status line shows `Scale D Dor`. It's saved with
 the song, and `u` doesn't undo it.
 
-A section can have a scale of its own, set in the song view's Scale column; see
-**Songs** in **Phrases and chains**. The keyboard, the moves, `:scale fit`, the
-colours and the status line then follow the scale of the section under the
-cursor, the one the phrase view is editing, whatever is playing. `Option-s` and
-`:scale` still set the song's, which the other sections play in.
-
 A chain's `Transpose` plays a phrase higher or lower whatever the scale, so the grid
 judges the notes as written.
 
+### A section's scale
+
+A section can have a scale of its own, set in the song view's Scale column; see **Songs** in
+**Phrases and chains**.
+
+The keyboard, the moves, `:scale fit`, the colours and the status line then follow the scale of the
+section under the cursor, the one the phrase view is editing, whatever is playing.
+
+`Option-s` and `:scale` still set the song's, which the other sections play in.
+
 ## Velocity while you play
 
-Every note you write gets the velocity on the status line, as `Vel`, and you
-hear it as you type. Velocity runs from `00` to `7F`, the same range as MIDI.
-It starts at `64`, which leaves room above it for louder hits. Press `c` and
-`v` to go down or up by the top digit: `54`, `44` and so on to `04`, or `74`
-then `7F`, which is full. Like the octave, the setting isn't saved with the
-project.
+Every note you write gets the velocity on the status line, as `Vel`, and you hear it as you type.
+Velocity runs from `00` to `7F`, the same range as MIDI. It starts at `64`, which leaves room above
+it for louder hits.
 
-`Backspace` clears a note with the velocity it was written with. An empty velocity, `··`, plays at full.
+Press `c` and `v` to go down or up by the top digit: `54`, `44` and so on to `04`, or `74` then
+`7F`, which is full. Like the octave, the setting isn't saved with the project.
 
-Velocity sets how loud the note plays, evenly in dB, so each step down is as
-much quieter as the last. `7F` plays at the sound's own level, `01` plays the
-track's `Vel range` below it, and `00` is silent. At the range's `24 dB`,
-where a track starts, `40` is 12 dB down and `01` 24 dB down. A wider range
-spreads the steps further apart, up to `48 dB`, and `0 dB` has velocity leave
-the level alone. Velocity never makes a note louder than `7F` does. On `Acid` it
-only says whether a note is accented. See the Play device in **The Sound page**.
+`Backspace` clears a note with the velocity it was written with. An empty velocity, `··`, plays at
+full.
 
-For how loud a whole track is, use its `Level`, on the mixer or the Sound page's
-Output, or `:tvol`. See **Phrases and chains**. To move the notes' velocities as
-they play, leaving what's written, use `VDLT` on a step, in a lane or from a mod
-slot, or the track's `Velocity` on the Sound page. See **FX commands**.
+### How loud a velocity is
+
+Velocity sets how loud the note plays, evenly in dB, so each step down is as much quieter as the
+last.
+
+| Velocity | Plays |
+|---|---|
+| `7F` | At the sound's own level |
+| `01` | The track's `Vel range` below it |
+| `00` | Silent |
+
+At the range's `24 dB`, where a track starts, `40` is 12 dB down and `01` 24 dB down. A wider range
+spreads the steps further apart, up to `48 dB`, and `0 dB` has velocity leave the level alone.
+
+Velocity never makes a note louder than `7F` does. On `Acid` it only says whether a note is
+accented. See the Play device in **The Sound page**.
+
+### A whole track's level
+
+For how loud a whole track is, use its `Level`, on the mixer or the Sound page's Output, or `:tvol`.
+See **Phrases and chains**.
+
+To move the notes' velocities as they play, leaving what's written, use `VDLT` on a step, in a lane
+or from a mod slot, or the track's `Velocity` on the Sound page. See **FX commands**.
 
 ## The other columns
 
@@ -260,11 +347,11 @@ Press `l` in Normal mode to move to another column, then `i`:
 
 ## Gates
 
-The gate column, after velocity, says how long a row lasts and what its note does
-over that time. Its argument is always the row's length in pulses, which are
-steps, from `0` to `8`. An empty cell, `···· ··`, is one pulse of `SGL`, as every
-row used to be. The dim pair after it is how long the note lasts: see **How long a
-note lasts**.
+The gate column, after velocity, says how long a row lasts and what its note does over that time.
+Its argument is always the row's length in pulses, which are steps, from `0` to `8`.
+
+An empty cell, `···· ··`, is one pulse of `SGL`, as every row used to be. The dim pair after it is
+how long the note lasts: see **How long a note lasts**.
 
 | Gate | Its pulses |
 |---|---|
@@ -273,20 +360,28 @@ note lasts**.
 | `HLD` | One note, tied into the next row's with no new attack, by `Glide` |
 | `RST` | No note, and it ends one that's sounding |
 
-Any gate with `0` pulses skips the row: it takes no time and plays nothing. A gate on
-a row with no note still sets how long the row lasts, so `RST4` there is four steps
-of nothing. `K` chooses the gate, `=` and `-` change the pulses, and `x` empties
-it, length and all. The row's FX run on its first pulse, though a `MLT` runs its `DEL`, `KIL`,
-`OFF` and `RET` on each, and lanes keep running on every step. A beat row is one
-that starts on a beat, however long the rows before it.
+Any gate with `0` pulses skips the row: it takes no time and plays nothing. A gate on a row with no
+note still sets how long the row lasts, so `RST4` there is four steps of nothing.
+
+| Keys | Does |
+|---|---|
+| `K` | Chooses the gate |
+| `=` `-` | Change the pulses |
+| `x` | Empties it, length and all |
+
+The row's FX run on its first pulse, though a `MLT` runs its `DEL`, `KIL`, `OFF` and `RET` on each,
+and lanes keep running on every step.
+
+A beat row is one that starts on a beat, however long the rows before it.
 
 ## Nudging a note off the grid
 
-A row's nudge moves its note a little early or late, in 24ths of a sixteenth, 96
-to a quarter note as the MPC's sequencer counts, and Elektron's micro-timing. A
-24th is the same time on every track, whatever its `Speed`, and a nudge goes up
-to just under half the track's step either way, so a note can't pass the next
-row's. At `1/1` it stops at `7F`, a third of the step, as far as a nudge goes:
+A row's nudge moves its note a little early or late, in 24ths of a sixteenth, 96 to a quarter note
+as the MPC's sequencer counts, and Elektron's micro-timing.
+
+A 24th is the same time on every track, whatever its `Speed`, and a nudge goes up to just under half
+the track's step either way, so a note can't pass the next row's. At `1/1` it stops at `7F`, a third
+of the step, as far as a nudge goes:
 
 | `Speed` | 24ths a step | A nudge goes to |
 |---|---|---|
@@ -314,27 +409,40 @@ nudges go past `F` shows two digits, so `-03` there is the same `-3`.
 | `i` | `-` for early, then the 24ths in as many digits as the column shows |
 | `x` | Back on the grid |
 
+### A nudge under another speed
+
 A `RATE` lock that changes a step's speed keeps its nudge's time, as the nudge
 doesn't count the track's steps, but a step faster than the track's plays it no
 further than its own range: `+8` under a lock to `1/32` plays as `+5`. Changing
 the track's `Speed` on the Sound page does the same as it plays, and leaves the
 nudges written as they were.
 
-The whole row's note part moves: the note, its velocity and length, its own FX
-columns, and its envelopes. `DEL`, `KIL`, `OFF` and `RET` count from where the
-note now starts, and each pulse of a `MLT` moves together. What stays on the
-grid is what keeps time apart from the note: an FX column with a lane of its own,
-the LFOs and the groove. A note nudged early on a step where a lane changes a
-value starts with the value before, and the lane's change comes in on the grid.
+### What moves with the note
+
+The whole row's note part moves: the note, its velocity and length, its own FX columns, and its
+envelopes. `DEL`, `KIL`, `OFF` and `RET` count from where the note now starts, and each pulse of a
+`MLT` moves together.
+
+What stays on the grid is what keeps time apart from the note: an FX column with a lane of its own,
+the LFOs and the groove.
+
+A note nudged early on a step where a lane changes a value starts with the value before, and the
+lane's change comes in on the grid.
+
+### Nudges and the groove
 
 The nudge adds to where the groove lands the step, so a swung step nudged `-2`
 plays a little before its swing. A track's notes always play in order: one
 nudged early never starts before the row before it, which in a groove that
 pushes that row late can mean it waits for it.
 
+### Nudges in a selection
+
 It's in the velocity's column group, so a selection of velocities copies, pastes
 and clears their nudges too, while `x` on either clears only that one. `=` and
 `-` on a selection give a nudge only to rows with a note.
+
+### Bringing nudges to the grid
 
 The track's `Quantise`, on the Sound page's Play device, brings every nudge toward
 the grid as it plays, from none to all, without changing what's written, so a
@@ -347,13 +455,24 @@ A note lasts so much of its row's last pulse before its gate closes, from `1%` t
 `100%`. Closing the gate starts the release, as `OFF` does, so the release shapes
 the gap before the next note.
 
-A row can say how long in its gate cell, after the gate and its pulses: `SGL1 80`
-lasts half its step, and `SGL3 40` two steps and a quarter. It's on the `00` to
-`FF` scale, with `FF` all of it, and drawn dim. `l` goes from the gate onto it,
-two hex digits in Insert or after `r` set it, `=` and `-` move it by one and `+`
-and `_` by 16, and `x` takes it away. It's copied and pasted with the gate. An
-empty one, `··`, is the track's `Gate`, in the Sound page's Play device under
-`Glide`, and `=` or `-` on it start from there.
+### A row's own length
+
+A row can say how long in its gate cell, after the gate and its pulses: `SGL1 80` lasts half its
+step, and `SGL3 40` two steps and a quarter. It's on the `00` to `FF` scale, with `FF` all of it,
+and drawn dim.
+
+| Keys | Does |
+|---|---|
+| `l` | Goes from the gate onto it |
+| Two hex digits | Set it, in Insert or after `r` |
+| `=` `-` | Move it by one |
+| `+` `_` | Move it by 16 |
+| `x` | Takes it away |
+
+It's copied and pasted with the gate.
+
+An empty one, `··`, is the track's `Gate`, in the Sound page's Play device under `Glide`, and `=` or
+`-` on it start from there.
 
 `K` on it chooses a length from a list, as `K` on the gate chooses a gate:
 
@@ -370,6 +489,8 @@ empty one, `··`, is the track's `Gate`, in the Sound page's Play device under
 
 Typing filters the list, so `K 8 0 Enter` gives a row a 303's length.
 
+### The track's Gate
+
 | Gate | At `Gate` 50% |
 |---|---|
 | `SGL` | Held to halfway through its last pulse, so `SGL3` is 2.5 steps |
@@ -381,16 +502,17 @@ At `100%`, every voice's default but `Acid`'s, a note holds until something ends
 it. A delayed or nudged note's length counts from where it starts, so a nudge
 moves its end with it, and a `RET` repeats only while the gate is open.
 
-What moves `Gate` moves a note's length up or down from where it is, a row's own
-too, as an LFO moves any setting around where a step put it, and it stays from
-`1%` to `100%`:
+### Moving a note's length
 
-- `LEN` on a step sets `Gate` for its row's notes, if the row has no length of
-  its own.
-- `LDLT` on a step moves the note's length: `80` leaves it, `40` takes a quarter
-  of the pulse off, and `C0` adds a quarter.
-- An LFO or envelope on `Gate` moves every note's length as it starts, a row's
-  own too.
+What moves `Gate` moves a note's length up or down from where it is, a row's own too, as an LFO
+moves any setting around where a step put it, and it stays from `1%` to `100%`.
+
+`LEN` on a step sets `Gate` for its row's notes, if the row has no length of its own.
+
+`LDLT` on a step moves the note's length: `80` leaves it, `40` takes a quarter of the pulse off, and
+`C0` adds a quarter.
+
+An LFO or envelope on `Gate` moves every note's length as it starts, a row's own too.
 
 `HLD` ignores all of them. `LDLT` is made for lanes: in an FX column with a lane of
 its own, it drifts against the notes, so a row plays short one pass and long the

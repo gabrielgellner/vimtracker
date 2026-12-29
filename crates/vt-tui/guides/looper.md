@@ -2,17 +2,25 @@
 
 `Looper` is a machine that records the audio input into a loop and plays it back,
 overdubbing it a layer at a time, after the Octatrack's pickup machines and the
-OP-1's tape. Choose it with `K` on the machine, in the title of the Sound page's
-Machine device: it's second in the list, after `Sampler`. The input is the one
-the audio page's `Input` row chooses, `Space 9 L`; turn its `Monitor` on to hear
-what you play as it records.
+OP-1's tape.
+
+Choose it with `K` on the machine, in the title of the Sound page's Machine device: it's second
+in the list, after `Sampler`.
+
+The input is the one the audio page's `Input` row chooses, `Space 9 L`; turn its `Monitor` on to
+hear what you play as it records.
 
 ## Length
 
-The Machine device has one setting, `Length`: how long a new loop records. Set
-it as `Reset` takes its steps: `i` takes steps, in hex after `0x`, bars such as
-`2bar`, or `free`; `=` and `-` move it a step; `+` and `_` move it to the next
-whole bar; and `x` sets it to `Free`.
+The Machine device has one setting, `Length`: how long a new loop records. Set it as `Reset`
+takes its steps:
+
+| Keys | Does |
+|---|---|
+| `i` | Takes steps, in hex after `0x`, bars such as `2bar`, or `free` |
+| `=` `-` | Move it a step |
+| `+` `_` | Move it to the next whole bar |
+| `x` | Sets it to `Free` |
 
 **A set length** starts on the grid and stops on it: the loop starts at the
 next line of a grid as long as the loop, at most a bar, and records exactly
@@ -37,43 +45,65 @@ comes next:
 | Overdubbing | Plays on, keeping the layer |
 | Stopped | Plays from the loop's top |
 
-`:looper` does the same, and takes an action of its own: `:looper rec` records
-a new loop, `:looper dub` overdubs, `:looper play` plays from the top or plays
-on from an overdub, and `:looper stop` stops. Recording a set length and
-playing from silence wait for the grid; everything else is at once. With the
-song stopped, they wait for it to start, but a stop is at once.
+`:looper` does the same, and takes an action of its own:
 
-The status line shows what the cursor's Looper is doing: `LPR Rec` with its
-seconds, red while it records, `LPR Dub` with the layer it's writing, red too,
-`LPR Play` and `LPR Stop` with how many layers it has, and the waiting glyph
-while an action waits for the grid or the song.
+| Command | Does |
+|---|---|
+| `:looper rec` | Records a new loop |
+| `:looper dub` | Overdubs |
+| `:looper play` | Plays from the top or plays on from an overdub |
+| `:looper stop` | Stops |
+
+Recording a set length and playing from silence wait for the grid; everything else is at once.
+With the song stopped, they wait for it to start, but a stop is at once.
+
+### On the status line
+
+The status line shows what the cursor's Looper is doing:
+
+| Shows | With |
+|---|---|
+| `LPR Rec` | Its seconds, red while it records |
+| `LPR Dub` | The layer it's writing, red too |
+| `LPR Play`, `LPR Stop` | How many layers it has |
+| The waiting glyph | While an action waits for the grid or the song |
 
 ## Layers
 
-Every time round the loop an overdub records is a layer of its own, so `u`
-takes them back one at a time, the last first, as an undo step each, and
-`Ctrl-r` puts them back. A new loop replaces the one before as one step, so
-`u` brings the old loop back. The Looper keeps 8 layers; past that, the two
-oldest are rendered into one, as they sounded, in the same step.
+Every time round the loop an overdub records is a layer of its own, so `u` takes them back one
+at a time, the last first, as an undo step each, and `Ctrl-r` puts them back.
 
-The Looper declicks its own joins, as they're cuts it makes: an overdub
-punched in rises over 64 frames, about a millisecond and a half, and each pass
-records the same again past its end, its tail, which falls away over as many
-frames, so the loop's end crossfades into its start. A layer that carries on
-from the one before across the loop's end, as an overdub going round does, is
-that layer's continuation, so nothing fades there.
+A new loop replaces the one before as one step, so `u` brings the old loop back.
+
+The Looper keeps 8 layers; past that, the two oldest are rendered into one, as they sounded, in
+the same step.
+
+### Declicked joins
+
+The Looper declicks its own joins, as they're cuts it makes: an overdub punched in rises over 64
+frames, about a millisecond and a half, and each pass records the same again past its end, its
+tail, which falls away over as many frames, so the loop's end crossfades into its start.
+
+A layer that carries on from the one before across the loop's end, as an overdub going round
+does, is that layer's continuation, so nothing fades there.
 
 ## The song's transport
 
-The Looper meets the song's transport. Starting the song plays the loop from
-its top on the song's first step, and stopping it lets go of what records: a
-`Free` loop closes where it is, a set length's first pass is dropped, an
-overdub keeps its layer, and the loop falls silent, to play again as the song
-starts. A song you open with a loop plays it as it starts, as one you recorded
-does; a loop you or an `LPR 00` stopped stays stopped until something plays it.
-The loop belongs to the track rather than a phrase, so it plays on
-through chains, sections and launches, and a step's `LPR` tells it what to do
-from the sequencer.
+The Looper meets the song's transport. Starting the song plays the loop from its top on the
+song's first step, and stopping it lets go of what records:
+
+| When the song stops | What happens |
+|---|---|
+| A `Free` loop | Closes where it is |
+| A set length's first pass | Is dropped |
+| An overdub | Keeps its layer |
+| The loop | Falls silent, to play again as the song starts |
+
+A song you open with a loop plays it as it starts, as one you recorded does; a loop you or an
+`LPR 00` stopped stays stopped until something plays it.
+
+The loop belongs to the track rather than a phrase, so it plays on through chains, sections and
+launches, and a step's `LPR` tells it what to do from the sequencer.
 
 ## LPR on steps
 
@@ -93,13 +123,21 @@ the row back holds the `LPR` back too.
 
 ## Keeping a loop
 
-The loop lives in the Looper until you keep it. `:looper keep` renders it once
-round, every layer as it plays, into a new bank entry, its `Steps` the loop's,
-so `Play`'s `Tempo` keeps it to the song, and the sample page can slice, cut and
-freeze it. `:looper clear` takes the loop away, as an undo step.
+The loop lives in the Looper until you keep it.
 
-A loop you haven't kept is still saved with the song: each layer is a file in
-the project's `samples/` from the moment it's done, as a 32-bit float WAV, and
-the song names them. Opened with the audio at another rate, the loop keeps its
-length and its pitch, as a sample does. A file written this session that the saved song doesn't
-play is removed on quitting, as a recording is.
+| Command | Does |
+|---|---|
+| `:looper keep` | Renders it once round into a new bank entry |
+| `:looper clear` | Takes the loop away, as an undo step |
+
+`:looper keep` renders every layer as it plays. The entry's `Steps` are the loop's, so `Play`'s
+`Tempo` keeps it to the song, and the sample page can slice, cut and freeze it.
+
+A loop you haven't kept is still saved with the song: each layer is a file in the project's
+`samples/` from the moment it's done, as a 32-bit float WAV, and the song names them.
+
+Opened with the audio at another rate, the loop keeps its length and its pitch, as a sample
+does.
+
+A file written this session that the saved song doesn't play is removed on quitting, as a
+recording is.

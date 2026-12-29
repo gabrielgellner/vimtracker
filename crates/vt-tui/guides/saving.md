@@ -20,27 +20,42 @@
 page** below. `Ctrl-n` completes a path, one folder at a time, and `Up` brings back an earlier
 command. **Navigation** has the rest of the command line.
 
-`:e` on its own lists projects and folders as a tree, starting beside this project,
-and shows the one under the cursor: its tempo, its tracks and when it was saved.
-`:w` before the project has a folder, and `:new` on its own, list folders: `l` opens
-one, and `Enter` chooses it and puts the command on the command line with the folder
-and a name filled in, so `Enter` saves it there.
+### Choosing a project or a folder
 
-`:e` and `:new` refuse while there are unsaved changes, as `:q` does. `:e!` and
-`:new!` throw them away, with their autosave, and go ahead; `:e!` on its own opens
-the explorer, and the project chosen there opens without asking. `:e!` with this
-project's own folder goes back to how it was last saved.
+`:e` on its own lists projects and folders as a tree, starting beside this project, and shows
+the one under the cursor: its tempo, its tracks and when it was saved.
+
+`:w` before the project has a folder, and `:new` on its own, list folders:
+
+| Keys | Does |
+|---|---|
+| `l` | Opens one |
+| `Enter` | Chooses it, and puts the command on the command line |
+
+The command comes with the folder and a name filled in, so `Enter` saves it there.
+
+### With unsaved changes
+
+`:e` and `:new` refuse while there are unsaved changes, as `:q` does. `:e!` and `:new!` throw
+them away, with their autosave, and go ahead.
+
+`:e!` on its own opens the explorer, and the project chosen there opens without asking. `:e!`
+with this project's own folder goes back to how it was last saved.
 
 ## Names
 
-A new project is given a random name, such as `dusty-breakdown`, which the song
-keeps, and the window's title shows. Saving it somewhere new starts with that name,
-and the project is then named after the folder it went into, so the two agree unless
-you type another. If the folder has that name already, it gets a number, as
-`dusty-breakdown-2`. `:new` starts with a fresh random name, and one already in the
-folder is never offered. Type over the name, or press `Ctrl-r` on the command line for
-another, as many times as you like. `Ctrl-r` works on any `:w`, `:new` or `:render` line,
-keeping the folder, a `.wav` and any options.
+A new project is given a random name, such as `dusty-breakdown`, which the song keeps, and the
+window's title shows.
+
+Saving it somewhere new starts with that name, and the project is then named after the folder it
+went into, so the two agree unless you type another. If the folder has that name already, it
+gets a number, as `dusty-breakdown-2`.
+
+`:new` starts with a fresh random name, and one already in the folder is never offered.
+
+Type over the name, or press `Ctrl-r` on the command line for another, as many times as you
+like. `Ctrl-r` works on any `:w`, `:new` or `:render` line, keeping the folder, a `.wav` and any
+options.
 
 Renaming a project on the project page keeps its folder: `:w` still saves there, and
 Save as starts with the new name. A project saved before it had a name takes its
@@ -53,16 +68,24 @@ keeps a file. The tutorial's songs are, so a stray `:w` can't change the copies 
 repository. `[RO]` on the status line, after the `*` for unsaved changes, and in the
 window's title says so.
 
-*   `:w` refuses: `This song is read-only: :w path saves a copy, :w! writes over it`.
-*   `:w path` saves a copy in a new folder, which isn't read-only, so you carry on in it
-    and `:w` saves there from then on.
-*   `:w!` writes over it anyway, on purpose, and it stays read-only.
-*   `:set readonly` or `:set ro` makes a song read-only, and `:set readwrite` or
-    `:set rw` lets `:w` write over it again; Vim's `:set noro` does too. Either is an
-    unsaved change, saved with the song, and isn't undone with `u`. The project page's
-    `Read-only` row does the same.
-*   With unsaved changes, `:e`, `:new` and `:q` refuse as ever, and offer `:w path` to
-    save a copy rather than `:w`.
+| Command | On a read-only song |
+|---|---|
+| `:w` | Refuses |
+| `:w path` | Saves a copy in a new folder |
+| `:w!` | Writes over it anyway, on purpose |
+| `:set readonly`, `:set ro` | Makes a song read-only |
+| `:set readwrite`, `:set rw` | Lets `:w` write over it again |
+
+`:w` refuses with `This song is read-only: :w path saves a copy, :w! writes over it`.
+
+The copy `:w path` saves isn't read-only, so you carry on in it and `:w` saves there from then
+on. After `:w!` the song stays read-only.
+
+Vim's `:set noro` lets `:w` write over it again too. Either setting is an unsaved change, saved
+with the song, and isn't undone with `u`. The project page's `Read-only` row does the same.
+
+With unsaved changes, `:e`, `:new` and `:q` refuse as ever, and offer `:w path` to save a copy
+rather than `:w`.
 
 It's kept in `song.ron` rather than as the file's permission, which git doesn't keep.
 Autosave still writes a read-only song's work beside it, and restoring it after a crash
@@ -73,13 +96,16 @@ puts it back as unsaved changes, never over the song: `:w path` or `:w!` keeps i
 `Space 9` opens the project page, which has two pages, as the track page has four, and
 `H` and `L` go between them. It opens on the one you saw last.
 
-*   **Song** shows the project's own settings in one place, each the same value as its
-    command changes, with undo where the command has it.
-*   **Audio** is this machine's: the device, its rate and buffer, the mouse wheel, the
-    Roto-Control, and `Describe`, whether `Space d`'s line describing the setting under
-    the cursor shows, which `Space d` switches too. Its title says `Audio · this
-    machine`, as these are kept with the machine, in `audio.ron`, `wheel.ron`,
-    `roto.ron` and `settings.ron`, rather than in the song, so a song opened on another machine plays through that one's. See **The audio page** in the meter guide.
+**Song** shows the project's own settings in one place, each the same value as its command
+changes, with undo where the command has it.
+
+**Audio** is this machine's: the device, its rate and buffer, the mouse wheel, the Roto-Control,
+and `Describe`, whether `Space d`'s line describing the setting under the cursor shows, which
+`Space d` switches too.
+
+Its title says `Audio · this machine`, as these are kept with the machine, in `audio.ron`,
+`wheel.ron`, `roto.ron` and `settings.ron`, rather than in the song, so a song opened on another
+machine plays through that one's. See **The audio page** in the meter guide.
 <!-- ANCHOR_END: top -->
 <!-- ANCHOR: rest -->
 
@@ -104,19 +130,39 @@ The Song page's rows:
 | Push, Velocity | Each step's push and velocity | |
 | Audio | The device and rate | `Space 9`, `L` |
 
-A new project starts with a seed of its own, drawn at random and saved with the
-song, so no two projects play the same chances; `:seed` alone rolls another, and
-`:seed 42` sets one. `i` on Name edits it, and `Ctrl-r` there rolls a new one. `l` on BPM goes onto its fine
-part, the digits after the point. A section can have a tempo of its own, set in the song view's BPM
-column; while one plays, BPM stays the song's and says `playing at 90` beside it. `Enter` on Audio opens the Audio page. The limiter
-isn't here: it's on the master's Sound page, after its `Level`, and `:set limiter`
+**Seed.** A new project starts with a seed of its own, drawn at random and saved with the song,
+so no two projects play the same chances; `:seed` alone rolls another, and `:seed 42` sets one.
+
+**Name.** `i` on Name edits it, and `Ctrl-r` there rolls a new one.
+
+**BPM.** `l` on BPM goes onto its fine part, the digits after the point. A section can have a
+tempo of its own, set in the song view's BPM column; while one plays, BPM stays the song's and
+says `playing at 90` beside it.
+
+**Audio.** `Enter` on Audio opens the Audio page.
+
+The limiter isn't here: it's on the master's Sound page, after its `Level`, and `:set limiter`
 switches it too.
 
-It moves as the track page does: `j` `k` go between rows and keep their column,
-`gg` `G` to the first or last row, or row n with a count, `h` `l` between settings
-and `0` `$` to the first or last. `=` `-` `+` `_` change a value, as do `Ctrl-a` `Ctrl-x`
-and Cmd with `l` `h` `k` `j`, `i` types one, as its command takes it, `K` lists the choices on Groove, Edit, Launch, Scale, Root and Grid,
-and switches Auto-jump and Read-only, and `x` puts one back as a new project has it.
+### Keys on the project page
+
+It moves as the track page does:
+
+| Keys | Does |
+|---|---|
+| `j` `k` | Go between rows and keep their column |
+| `gg` `G` | To the first or last row, or row n with a count |
+| `h` `l` | Between settings |
+| `0` `$` | To the first or last |
+| `=` `-` `+` `_` | Change a value |
+| `Ctrl-a` `Ctrl-x` | The same |
+| Cmd with `l` `h` `k` `j` | The same |
+| `i` | Types one, as its command takes it |
+| `K` | Lists the choices, or switches a row |
+| `x` | Puts one back as a new project has it |
+
+`K` lists the choices on Groove, Edit, Launch, Scale, Root and Grid, and switches Auto-jump and
+Read-only.
 
 At the bottom are Save, Save as, Render, Open and New, which `Enter` does: they are
 `:w`, `:w` to a new folder, `:render`, `:e` and `:new`, and open the file explorer
@@ -124,40 +170,59 @@ and the name line as those do.
 
 ## The project's grooves
 
-On the project page, under the settings, is a groove drawn as its pushes: a tick
-above the line for a step that lands late and below it for one that lands early,
-as tall as its push, with the push in ticks under it, 240 to a step, and the
-step's velocity under that, in percent of each note's own. See **Groove** in the FX guide for what a
-groove does.
+On the project page, under the settings, is a groove drawn as its pushes: a tick above the line
+for a step that lands late and below it for one that lands early, as tall as its push.
 
-`Edit` chooses which groove is drawn, the project's until you choose another, and
-`K` there lists them. Changing one that comes with vimtracker copies it into the
-first of the project's own not yet made, `Custom 1` to `Custom 8`, and the project
-plays the copy if it played the one copied, all as one undo step. The project's
-own are kept in the song.
+Under it is the push in ticks, 240 to a step, and the step's velocity under that, in percent of
+each note's own. See **Groove** in the FX guide for what a groove does.
 
-`Steps` is how many it has, from 1 to 16, and `Humanise` how far either way each
-step may land at random, up to 24 ticks, the same each time it plays from the
-project's seed. `Vel rand`, under it, is how far either way each note's velocity
-may go at random, in points of its percent, up to 50: at `±20%` a note plays
-somewhere from 80% to 120% of its velocity, on top of its step's own `Velocity`.
-It's drawn from the seed too, apart from the timing, so turning one up leaves
-where the other's steps land as they were; `=` and `-` move it a point, `+` and
-`_` ten. On `Push`, `=` and `-` move a step a tick, `+` and `_` ten, `i`
-types a push such as `-12`, and `x` puts it back on the grid. The first step
-stays on the grid: the others are pushed from it, which is what keeps a groove
-from changing the tempo. On `Velocity`, `=` and `-` move a percent, `+` and `_`
-ten, and `x` puts it back to 100.
+`Edit` chooses which groove is drawn, the project's until you choose another, and `K` there
+lists them.
+
+Changing one that comes with vimtracker copies it into the first of the project's own not yet
+made, `Custom 1` to `Custom 8`, and the project plays the copy if it played the one copied, all
+as one undo step. The project's own are kept in the song.
+
+| Row | Is | `=` `-` | `+` `_` |
+|---|---|---|---|
+| `Steps` | How many it has, from 1 to 16 | | |
+| `Humanise` | How far each step may land at random | | |
+| `Vel rand` | How far each note's velocity may go at random | A point | Ten |
+| `Push` | A step's push | A tick | Ten |
+| `Velocity` | A step's velocity | A percent | Ten |
+
+**Humanise** is how far either way each step may land at random, up to 24 ticks, the same each
+time it plays from the project's seed.
+
+**Vel rand**, under it, is how far either way each note's velocity may go at random, in points
+of its percent, up to 50: at `±20%` a note plays somewhere from 80% to 120% of its velocity, on
+top of its step's own `Velocity`.
+
+It's drawn from the seed too, apart from the timing, so turning one up leaves where the other's
+steps land as they were.
+
+**Push.** `i` types a push such as `-12`, and `x` puts it back on the grid. The first step stays
+on the grid: the others are pushed from it, which is what keeps a groove from changing the
+tempo.
+
+**Velocity.** `x` puts it back to 100.
 
 ## An A/B snapshot
 
-`:snap` keeps the song as it is now aside, the Hapax's Snapshot: notes, chains,
-sections, settings, everything undo covers. Then change what you like, and `:snap`
-again swaps to the version kept, holding the one you were working on in its place,
-so each `:snap` after that goes between the two. A swap is a change like any
-other: `u` swaps back, the version kept with it, and `Ctrl-r` swaps again.
-`:snap take` keeps the song as it is now in place of the one kept, and
-`:snap drop` lets that go.
+`:snap` keeps the song as it is now aside, the Hapax's Snapshot: notes, chains, sections,
+settings, everything undo covers.
+
+Then change what you like, and `:snap` again swaps to the version kept, holding the one you were
+working on in its place, so each `:snap` after that goes between the two.
+
+A swap is a change like any other: `u` swaps back, the version kept with it, and `Ctrl-r` swaps
+again.
+
+| Command | Does |
+|---|---|
+| `:snap` | Keeps the song aside, or swaps to the version kept |
+| `:snap take` | Keeps the song as it is now in place of the one kept |
+| `:snap drop` | Lets that go |
 
 The version kept is only for this session. `:w` saves the song you're on, the
 one you hear, and the other is gone when you quit or open another project, as a
@@ -194,10 +259,13 @@ end, and gives a synth that would otherwise hold its note a short blip.
 
 `:render loop.wav` writes the loop, ready to drop into Ableton. It uses what
 is on screen now, including mutes, and the screen waits until it finishes.
-`:render` with no path lists folders, starting with the project's: `Enter` chooses
-one, and the command line is filled in with the project's name, which you can change
-or roll with `Ctrl-r`, and any options you gave. If that file is there already, the name
-gets a number, as `dusty-breakdown-2.wav`, so an earlier render isn't written over.
+
+`:render` with no path lists folders, starting with the project's: `Enter` chooses one, and the
+command line is filled in with the project's name, which you can change or roll with `Ctrl-r`,
+and any options you gave.
+
+If that file is there already, the name gets a number, as `dusty-breakdown-2.wav`, so an earlier
+render isn't written over.
 
 | Option | Does |
 |---|---|
@@ -206,12 +274,18 @@ gets a number, as `dusty-breakdown-2.wav`, so an earlier render isn't written ov
 | `--stems` | A file per group and per track in none, in the path as a folder |
 | `--split` | Stems of each track, those in groups too |
 
-`:render out --stems` writes `01-BD.wav`, `02.wav` and so on, one for each track
-that would be heard, and `G1.wav` for a group, with all its tracks through its
-slots, in place of a file for each of them. Each keeps its own delay and reverb,
-with the limiter off and the master's `Sum` plain, so together they add up to the
-loop summed plainly, and they all end together. `--split` writes each track in a group on its own instead, still
-through its group's slots.
+### Stems
+
+`:render out --stems` writes `01-BD.wav`, `02.wav` and so on, one for each track that would be
+heard, and `G1.wav` for a group, with all its tracks through its slots, in place of a file for
+each of them.
+
+Each keeps its own delay and reverb, with the limiter off and the master's `Sum` plain, so
+together they add up to the loop summed plainly, and they all end together.
+
+`--split` writes each track in a group on its own instead, still through its group's slots.
+
+### How long the file is
 
 The file starts with every track at its start, and is as long as the `:reset`
 if there is one, or else the longest track. Tracks that don't divide that
@@ -231,27 +305,48 @@ project's folder.
 | `vimtracker probe-keys` | Show the keys the terminal sends |
 | `vimtracker kits import-ableton` | Make a kit of each of Live's racks |
 
+### render
+
 `render` takes the same `--rows`, `--tail`, `--stems` and `--split` as `:render`,
 and `--seed` for another seed, in hex as `:seed` takes it. It stops if a sample is missing.
 
-`bench` plays the project as fast as it can, stopped and then playing, and says
-how much of a core it took. The CPU figure on the status line reads higher for
-the same project: it's the share of each block's time, and macOS runs a lightly
-loaded audio thread on a slower core or clock, then speeds it up as the load
-rises; the `󰌪` before the figure says so. `--tracks` also says how long each
-track, slot, group, return and the master take, and `--paced` plays each block
-when its time comes, as the audio thread does. With `--device` it plays through
-the sound device, silently, as the program does, and says how much the system
-slowed it; `--buffer 128` asks the device for another buffer than the audio
-page's.
+### bench
 
-`notes` and `probe` are for comparing vimtracker's sound with other instruments
-in `tools/compare`: `notes` writes one track's notes once through its chain, with
-the tempo and its machine's settings, `--track BD` for a track by name, and `probe`
-renders a voice or an effect from a spec file. `probe-keys` prints each key event
-as the program receives it, and whether the terminal has the kitty keyboard and
-graphics protocols, for when a key doesn't do what it should. **Sounds, samples
-and kits** has `kits import-ableton`.
+`bench` plays the project as fast as it can, stopped and then playing, and says how much of a
+core it took.
+
+The CPU figure on the status line reads higher for the same project: it's the share of each
+block's time, and macOS runs a lightly loaded audio thread on a slower core or clock, then
+speeds it up as the load rises; the `󰌪` before the figure says so.
+
+| Option | Does |
+|---|---|
+| `--tracks` | Also says how long each part takes |
+| `--paced` | Plays each block when its time comes, as the audio thread does |
+| `--device` | Plays through the sound device, silently, as the program does |
+| `--buffer 128` | Asks the device for another buffer than the audio page's |
+
+`--tracks` covers each track, slot, group, return and the master. With `--device` it says how
+much the system slowed it.
+
+### notes, probe and probe-keys
+
+`notes` and `probe` are for comparing vimtracker's sound with other instruments in
+`tools/compare`.
+
+| Command | Does |
+|---|---|
+| `notes` | Writes one track's notes once through its chain |
+| `probe` | Renders a voice or an effect from a spec file |
+| `probe-keys` | Prints each key event as the program receives it |
+
+`notes` writes them with the tempo and its machine's settings, and `--track BD` is for a track
+by name.
+
+`probe-keys` also prints whether the terminal has the kitty keyboard and graphics protocols, for
+when a key doesn't do what it should.
+
+**Sounds, samples and kits** has `kits import-ableton`.
 
 ## Autosave
 
