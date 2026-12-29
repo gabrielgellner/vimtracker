@@ -113,8 +113,8 @@ just run my-song          # the same, built from this checkout
     go between them. `Space 4` is the mixer, and `Space 9` the project.
 7.  `:w` saves. `:render loop.wav` writes the loop, ready to drop into Ableton.
 
-`Space Space` jumps between views. `Space ?` opens the guides, short tutorials on each topic,
-and `Space k` lists every key. If you pause after `Space` or another prefix, a popup shows what
+`Space Space` jumps between views. `?` opens the guide for what the cursor is on, `Space ?` lists
+every guide, and `Space k` lists every key. If you pause after `Space` or another prefix, a popup shows what
 can come next.
 
 No samples come with the repository. Put your own WAV, AIFF or FLAC files in

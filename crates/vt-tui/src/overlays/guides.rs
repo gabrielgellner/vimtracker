@@ -11,7 +11,12 @@ use ratatui::text::{Line, Span};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use crate::controls::Page;
+use vt_model::machine::Machine;
+use vt_model::modulation::ModKind;
+use vt_model::selection::Field;
+use vt_model::song::Track;
+
+use crate::controls::{Control, Page};
 use crate::input::bindings::Cmd;
 use crate::input::keys::Key;
 use crate::input::mode::{Mode, View};
@@ -381,16 +386,126 @@ pub(crate) fn for_view(view: View, page: Page) -> Guide {
     }
 }
 
+/// Where `?` opens a guide: the guide for what the cursor is on, and the heading in it to open
+/// at, or none for its top. On the track page it goes by the device under the cursor, the
+/// machine's own guide on a machine, an effect's section on a slot that holds one and a mod
+/// slot's type's on a mod slot, and on the phrase view by the column, where `Space ?` goes only
+/// by the page ([`for_view`]).
+pub(crate) fn here(
+    view: View,
+    page: Page,
+    control: Control,
+    field: Field,
+    track: Option<&Track>,
+) -> (Guide, &'static str) {
+    match view {
+        View::Phrase => match field {
+            Field::Note | Field::Velocity => (NAVIGATION, "Moving around a phrase"),
+            Field::Nudge => (NOTE_ENTRY, "Nudging a note off the grid"),
+            Field::Gate | Field::GateLength => (NOTE_ENTRY, "Gates"),
+            _ => (FX, ""),
+        },
+        View::Gen => (TRACK_GEN, "Gen"),
+        View::Chain => (CHAINS, "The chain view"),
+        View::Song => (CHAINS, "Songs"),
+        View::Mixer => (TRACK_SOUND, "The mixer"),
+        View::Audio => (METER, "The audio page"),
+        View::Project => (SAVING, "The project page"),
+        View::Sample => (SAMPLE_EDITOR, ""),
+        View::Track => match page {
+            Page::Sound => on_sound_page(control, track),
+            Page::Mod => (TRACK_MOD, on_mod_page(control, track)),
+            Page::Fx => (TRACK_FX, on_fx_page(control, track)),
+            Page::Macros => (TRACK_GEN, "Macros"),
+            Page::Gen => (TRACK_GEN, "Gen"),
+        },
+    }
+}
+
+/// The Sound page's guide for a setting: the machine's own on the machine and its sample, the
+/// filter's section on the filter, and the rest under **Output and Play**.
+fn on_sound_page(control: Control, track: Option<&Track>) -> (Guide, &'static str) {
+    use vt_model::action::TrackControl as Base;
+    match control {
+        Control::Machine | Control::Setting(_) => match track.map(|track| track.machine) {
+            Some(Machine::Sampler) => (SOUNDS, "The sampler's settings"),
+            Some(Machine::Looper) => (LOOPER, ""),
+            Some(Machine::Plaits(_)) => (SOUNDS, "The synths"),
+            None => (TRACK_SOUND, "The Sound page"),
+        },
+        Control::Sample => (SOUNDS, "Choosing a sample"),
+        Control::Tune | Control::Cents => (SOUNDS, "Tuning a sample"),
+        Control::FilterType
+        | Control::FilterMode
+        | Control::Safe
+        | Control::KeyTrack
+        | Control::Base(
+            Base::Cutoff
+            | Base::Resonance
+            | Base::Drive
+            | Base::Punch
+            | Base::LowCut
+            | Base::HighCut,
+        ) => (TRACK_SOUND, "The filter"),
+        _ => (TRACK_SOUND, "Output and Play"),
+    }
+}
+
+/// The Mod page's section for a setting: its slot's type's, the accumulator's or the arpeggio's.
+fn on_mod_page(control: Control, track: Option<&Track>) -> &'static str {
+    match control {
+        Control::Mod(slot, _) => match track.and_then(|track| track.mods.get(slot)) {
+            Some(slot) => match slot.kind {
+                ModKind::Adsr => "Envelopes",
+                ModKind::Ahd => "AHD envelopes",
+                ModKind::Drum => "Drum envelopes",
+                ModKind::Lpg => "Low-pass gates",
+                ModKind::Lfo => "LFOs",
+                ModKind::Steps => "Steps",
+                ModKind::Track => "Track",
+            },
+            None => "",
+        },
+        Control::Accumulator(_) => "The accumulator",
+        Control::Arpeggio(_) => "The arpeggio",
+        _ => "",
+    }
+}
+
+/// The FX page's section for a setting: its slot's effect's, or **The slots** on an empty slot
+/// and for an effect without a section of its own.
+fn on_fx_page(control: Control, track: Option<&Track>) -> &'static str {
+    let (Control::Insert(slot) | Control::InsertParam(slot, _)) = control else {
+        return "";
+    };
+    track
+        .and_then(|track| track.inserts.get(slot))
+        .and_then(|insert| TRACK_FX.heading_naming(insert.name()))
+        .unwrap_or("The slots")
+}
+
 impl Guide {
-    /// Whether a `##` or `###` heading has this title.
-    fn has_heading(self, title: &str) -> bool {
-        self.source.lines().any(|line| {
-            line.strip_prefix("## ")
-                .or_else(|| line.strip_prefix("### "))
-                .is_some_and(|heading| heading == title)
-        })
+    /// The `##` or `###` heading that names something: the one with its name as its title, or
+    /// one that names it beside another, as **Phaser and Flanger** does both.
+    fn heading_naming(self, name: &str) -> Option<&'static str> {
+        let headings = || {
+            self.source.lines().filter_map(|line| {
+                line.strip_prefix("## ")
+                    .or_else(|| line.strip_prefix("### "))
+            })
+        };
+        headings()
+            .find(|heading| *heading == name)
+            .or_else(|| headings().find(|heading| heading.split(" and ").any(|part| part == name)))
     }
 
+    /// Whether a `##` or `###` heading has this title.
+    pub(crate) fn has_heading(self, title: &str) -> bool {
+        title.is_empty() || self.heading_naming(title) == Some(title)
+    }
+}
+
+impl Guide {
     /// The first heading.
     pub fn title(self) -> &'static str {
         self.source
@@ -709,6 +824,87 @@ mod tests {
 
     fn text(line: &Line) -> String {
         line.spans.iter().map(|s| s.content.as_ref()).collect()
+    }
+
+    /// `?` from everywhere it goes by: each view, each of the track page's pages, each kind of
+    /// setting its sections are for, each mod slot type and the machines.
+    #[test]
+    fn every_heading_question_opens_a_guide_at_is_in_its_guide() {
+        use crate::controls::{AccumulatorField, ArpField};
+        use vt_model::action::TrackControl;
+        use vt_model::modulation::ModField;
+
+        let mut tracks = Vec::new();
+        for machine in [
+            Machine::Sampler,
+            Machine::Looper,
+            Machine::Plaits(Default::default()),
+        ] {
+            for kind in ModKind::ALL {
+                let mut track = Track {
+                    machine,
+                    ..Track::default()
+                };
+                track.mods[0].kind = kind;
+                tracks.push(track);
+            }
+        }
+        let controls = [
+            Control::Machine,
+            Control::Setting(0),
+            Control::Sample,
+            Control::Tune,
+            Control::FilterType,
+            Control::Base(TrackControl::Cutoff),
+            Control::Level,
+            Control::Mod(0, ModField::Type),
+            Control::Accumulator(AccumulatorField::Up),
+            Control::Arpeggio(ArpField::Rate),
+            Control::Insert(0),
+            Control::Macro(0),
+        ];
+        let fields = [
+            Field::Note,
+            Field::Velocity,
+            Field::Nudge,
+            Field::Gate,
+            Field::GateLength,
+            Field::FxCommand(0),
+            Field::FxValue(0),
+        ];
+        let mut seen = 0;
+        for view in View::ALL {
+            for page in [Page::Sound, Page::Mod, Page::Fx, Page::Macros, Page::Gen] {
+                for control in controls {
+                    for field in fields {
+                        for track in tracks.iter().map(Some).chain([None]) {
+                            let (guide, heading) = here(view, page, control, field, track);
+                            assert!(
+                                guide.has_heading(heading),
+                                "{} has no heading {heading:?}",
+                                guide.title()
+                            );
+                            seen += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 1000);
+    }
+
+    #[test]
+    fn every_effect_has_a_section_question_opens_the_fx_guide_at() {
+        for insert in vt_model::insert::Insert::ALL {
+            let mut track = Track::default();
+            track.inserts[0] = insert;
+            let heading = on_fx_page(Control::Insert(0), Some(&track));
+            if insert.kind().is_none() {
+                assert_eq!(heading, "The slots");
+            } else {
+                assert_ne!(heading, "The slots", "{} has no section", insert.name());
+            }
+        }
     }
 
     #[test]

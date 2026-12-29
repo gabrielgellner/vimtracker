@@ -400,12 +400,42 @@ setting, kept in `settings.ron`.
 | Keys | Does |
 |---|---|
 | `Space k` | Lists every key |
+| `?` | Opens the guide for what the cursor is on, at its section |
 | `Space ?` | Opens these guides, on the one for the page you're on |
 | `?` in a guide | Goes back to the list, on the guide you were reading |
 | `?` in a list | Opens `Space k`'s list at the list's own keys |
 
 For `Space ?`, the mixer's guide is the Sound page's, and the phrase view's this one. Closing
 `Space k`'s list opened from a list goes back to the list as it was.
+
+### What ? opens
+
+`?` goes by the view, and on the track page and the phrase view by what the cursor is on. `q`
+closes the guide, back where you were.
+
+| Where | Cursor on | Opens |
+|---|---|---|
+| Phrase view | Note or velocity | Navigation |
+| | Nudge | Note entry, at nudging |
+| | Gate | Note entry, at **Gates** |
+| | An FX column | FX commands |
+| Chain view | | Phrases and chains, at the chain view |
+| Song view | | Phrases and chains, at **Songs** |
+| Mixer | | The Sound page's guide, at **The mixer** |
+| Sound page | A sampler | Sounds, at the sampler's settings |
+| | A synth | Sounds, at **The synths** |
+| | A Looper | The Looper |
+| | The sample, `Tune`, `Cents` | Sounds, at choosing or tuning |
+| | The filter | The Sound page's guide, at the filter |
+| | Output or Play | The Sound page's guide, there |
+| Mod page | A slot | The Mod page's guide, at its type |
+| | Accumulator, arpeggio | The Mod page's guide, at each |
+| FX page | A slot | The FX page's guide, at its effect |
+| Macros, Gen | | Gen's guide, at each |
+| Project page | | Saving and rendering, at the page |
+| Audio page | | The meter, at the audio page |
+| Sample page | | The sample editor |
+| Shape panel | | Generators in depth, at the fill |
 
 ### Searching the guides
 

@@ -123,6 +123,7 @@ Normal	Space Space	Picker	Open the view picker
 Normal	Space f f	Picker	Open the view picker
 Normal	Space f b	TrackPicker	Open the track picker
 Normal	Space ?	Guides	Open a guide
+Normal	?	GuideHere	The guide for what the cursor is on
 Normal	Space /	SearchGuides	Search the text of every guide
 Normal	Space k	Help	Show every key
 Normal	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -209,6 +210,7 @@ Chain	Space Space	Picker	Open the view picker
 Chain	Space f f	Picker	Open the view picker
 Chain	Space f b	TrackPicker	Open the track picker
 Chain	Space ?	Guides	Open a guide
+Chain	?	GuideHere	The guide for what the cursor is on
 Chain	Space /	SearchGuides	Search the text of every guide
 Chain	Space k	Help	Show every key
 Chain	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -302,6 +304,7 @@ Track	Space Space	Picker	Open the view picker
 Track	Space f f	Picker	Open the view picker
 Track	Space f b	TrackPicker	Open the track picker
 Track	Space ?	Guides	Open a guide
+Track	?	GuideHere	The guide for what the cursor is on
 Track	Space /	SearchGuides	Search the text of every guide
 Track	Space k	Help	Show every key
 Track	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -396,6 +399,7 @@ Gen	Space Space	Picker	Open the view picker
 Gen	Space f f	Picker	Open the view picker
 Gen	Space f b	TrackPicker	Open the track picker
 Gen	Space ?	Guides	Open a guide
+Gen	?	GuideHere	The guide for what the cursor is on
 Gen	Space /	SearchGuides	Search the text of every guide
 Gen	Space k	Help	Show every key
 Gen	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -477,6 +481,7 @@ Song	Space Space	Picker	Open the view picker
 Song	Space f f	Picker	Open the view picker
 Song	Space f b	TrackPicker	Open the track picker
 Song	Space ?	Guides	Open a guide
+Song	?	GuideHere	The guide for what the cursor is on
 Song	Space /	SearchGuides	Search the text of every guide
 Song	Space k	Help	Show every key
 Song	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -552,6 +557,7 @@ Mixer	Space Space	Picker	Open the view picker
 Mixer	Space f f	Picker	Open the view picker
 Mixer	Space f b	TrackPicker	Open the track picker
 Mixer	Space ?	Guides	Open a guide
+Mixer	?	GuideHere	The guide for what the cursor is on
 Mixer	Space /	SearchGuides	Search the text of every guide
 Mixer	Space k	Help	Show every key
 Mixer	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -615,6 +621,7 @@ Audio	Space Space	Picker	Open the view picker
 Audio	Space f f	Picker	Open the view picker
 Audio	Space f b	TrackPicker	Open the track picker
 Audio	Space ?	Guides	Open a guide
+Audio	?	GuideHere	The guide for what the cursor is on
 Audio	Space /	SearchGuides	Search the text of every guide
 Audio	Space k	Help	Show every key
 Audio	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -687,6 +694,7 @@ Project	Space Space	Picker	Open the view picker
 Project	Space f f	Picker	Open the view picker
 Project	Space f b	TrackPicker	Open the track picker
 Project	Space ?	Guides	Open a guide
+Project	?	GuideHere	The guide for what the cursor is on
 Project	Space /	SearchGuides	Search the text of every guide
 Project	Space k	Help	Show every key
 Project	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -811,6 +819,7 @@ Sample	Space Space	Picker	Open the view picker
 Sample	Space f f	Picker	Open the view picker
 Sample	Space f b	TrackPicker	Open the track picker
 Sample	Space ?	Guides	Open a guide
+Sample	?	GuideHere	The guide for what the cursor is on
 Sample	Space /	SearchGuides	Search the text of every guide
 Sample	Space k	Help	Show every key
 Sample	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -936,6 +945,7 @@ SampleVisual	Space Space	Picker	Open the view picker
 SampleVisual	Space f f	Picker	Open the view picker
 SampleVisual	Space f b	TrackPicker	Open the track picker
 SampleVisual	Space ?	Guides	Open a guide
+SampleVisual	?	GuideHere	The guide for what the cursor is on
 SampleVisual	Space /	SearchGuides	Search the text of every guide
 SampleVisual	Space k	Help	Show every key
 SampleVisual	Space t	ToggleMacroPanel	Show or hide the macro panel: this track's macros, at the bottom
@@ -1204,6 +1214,7 @@ Shape	Tab	InShape(Play)	Play, or pause in place
 Shape	S-Tab	InShape(PlayFromStart)	Play from the start
 Shape	Space d	InShape(Describe)	Describe the setting under the cursor, or stop
 Shape	Space ?	InShape(Guide)	The guide, at the fill's section
+Shape	?	InShape(Guide)	The guide, at the fill's section
 Shape	l	InShape(Right)	A text's buffer, on its first token: weights, values, moves, bits or a rhythm
 Shape	[ s	InShape(HalveStep)	Halve a Mini's Step, to 1, 2, 4, 8 or 16 rows
 Shape	] s	InShape(DoubleStep)	Double a Mini's Step, to 1, 2, 4, 8 or 16 rows

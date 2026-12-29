@@ -119,6 +119,8 @@ pub enum Cmd {
     EndLoopHere,
     Help,
     Guides,
+    /// `?`: the guide for what the cursor is on, at its section.
+    GuideHere,
     /// Search the text of every guide, as `grep` would.
     SearchGuides,
     ShowView(View),
@@ -409,6 +411,7 @@ const EVERY_VIEW: &[(&str, Cmd, &str)] = &[
     ("Space f f", Cmd::Picker, "Open the view picker"),
     ("Space f b", Cmd::TrackPicker, "Open the track picker"),
     ("Space ?", Cmd::Guides, "Open a guide"),
+    ("?", Cmd::GuideHere, "The guide for what the cursor is on"),
     (
         "Space /",
         Cmd::SearchGuides,

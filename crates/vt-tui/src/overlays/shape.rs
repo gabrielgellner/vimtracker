@@ -1465,6 +1465,11 @@ impl Overlay for ShapePanel {
             "The guide, at the fill's section",
         ),
         (
+            "?",
+            Cmd::InShape(ShapeKey::Guide),
+            "The guide, at the fill's section",
+        ),
+        (
             "l",
             Cmd::InShape(ShapeKey::Right),
             "A text's buffer, on its first token: weights, values, moves, bits or a rhythm",
