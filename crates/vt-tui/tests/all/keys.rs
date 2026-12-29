@@ -218,6 +218,43 @@ fn the_leader_waits_and_an_unbound_key_cancels_it() {
     assert!(app.pending().is_empty());
 }
 
+/// The leader works in Insert for playing and recording (decision 539): `Space` writes nothing,
+/// and a key after it that the leader doesn't have does nothing either.
+#[test]
+fn space_x_plays_and_pauses_from_insert_and_keeps_writing() {
+    let (mut app, mut rt) = app();
+    press(&mut app, "i");
+    tap(&mut app, " x");
+    block(&mut rt, &mut app);
+    assert_eq!(app.services.reported.transport, Transport::Playing);
+    assert_eq!(app.modes.mode, Mode::Insert);
+    tap(&mut app, " r");
+    assert!(app.recording(), "Space r arms from Insert");
+    tap(&mut app, " r");
+    assert!(!app.recording());
+    tap(&mut app, " x");
+    block(&mut rt, &mut app);
+    assert_eq!(app.services.reported.transport, Transport::Paused);
+    tap(&mut app, "a");
+    assert_eq!(notes(&app)[0], Note::On(60));
+    // Space then a note key is neither: nothing is written.
+    tap(&mut app, " a");
+    let written = notes(&app)
+        .iter()
+        .filter(|note| **note == Note::On(60))
+        .count();
+    assert_eq!(written, 1);
+    tap(&mut app, " X");
+    block(&mut rt, &mut app);
+    assert_eq!(app.services.reported.transport, Transport::Playing);
+    assert_eq!(app.services.reported.playhead, 0);
+    assert_eq!(app.modes.mode, Mode::Insert);
+    // Space then Esc still leaves Insert.
+    press(&mut app, " ");
+    special(&mut app, KeyCode::Esc);
+    assert_eq!(app.modes.mode, Mode::Normal);
+}
+
 #[test]
 fn semicolon_auditions_in_every_view_and_changes_nothing() {
     let (mut app, mut rt) = app();

@@ -36,6 +36,8 @@ pub struct HeldKeys {
     pub(super) key_down: Option<KeyCode>,
     /// Whether the key that's down ignores its repeats, as a transport key and a held note do.
     pub(crate) repeats_ignored: bool,
+    /// Whether `Space` was the last key in Insert, so the next is the leader's (decision 539).
+    pub(super) insert_leader: bool,
     /// The keys holding notes, on the keyboard or in Insert, in the order they went down, so
     /// they play a chord.
     pub(super) notes: Vec<HeldNote>,

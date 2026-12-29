@@ -45,6 +45,10 @@ let go, so a chord is heard, though a row holds one note.
 | `o` `l` | Wider or narrower grid, as `Option-2` and `Option-1` |
 | `;` | Auto-jump on or off. The status line shows `Jump` |
 | `Backspace` | Clear this note. With auto-jump, back a grid step first |
+| `Space x` | Play or pause, and stay in Insert |
+| `Space X` | Play from the start |
+| `Space c` | Play from the cursor |
+| `Space r` | Arm or disarm recording |
 | `Esc` | Back to Normal mode |
 
 ### Note names
