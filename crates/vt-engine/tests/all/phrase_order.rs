@@ -1,5 +1,6 @@
-//! A track's `Phrase` settings (decision 400): `ORD` goes so many places on through the list of
-//! orders from each phrase's own, `REV` turns its rows the other way up, and `ORDX` and `ORDY` put
+//! A track's `Phrase` settings (decision 400): `ORD` is `Own`, each phrase's own order, or an
+//! order in its place for every phrase, which modulation moves on through the list (decision
+//! 534), `REV` turns its rows the other way up, and `ORDX` and `ORDY` put
 //! numbers of their own in place of the order's. They're read before the row plays, as `JMP` is,
 //! so a lock on a row, a macro or an LFO moves them, the walk is worked out from the place alone,
 //! and a render repeats.
@@ -143,42 +144,77 @@ fn at_rest_every_phrase_plays_its_own_order_sample_for_sample() {
     }
 }
 
+/// The track's `Order` that names this place in the list: `00` is `Own`, so one on.
+fn named(order: Order) -> WalkMove {
+    let place = Order::ALL
+        .iter()
+        .position(|listed| listed.is_like(order))
+        .unwrap();
+    ordered(place as u8 + 1)
+}
+
 #[test]
-fn every_order_offset_moves_through_the_list_and_stops_at_its_ends() {
-    // From a phrase of its own `Jump 5`, every place either way and past both ends.
+fn a_named_order_plays_in_place_of_each_phrases_own_and_modulation_moves_it_on() {
+    // On a phrase of its own `Jump 5`, each order of the list plays as itself.
     let own = song(8, Order::Jump(5));
+    let phrase = &own.tracks[0].phrases[&0];
+    for (place, expected) in Order::ALL.iter().enumerate() {
+        let walk = ordered(place as u8 + 1);
+        assert_eq!(phrase.order_walked(walk), *expected, "{expected}");
+        let moved = holding(own.clone(), walk);
+        let heard = rows_heard(&moved, 24);
+        assert_eq!(heard, walked(&own, 24, walk), "{expected}");
+        assert_eq!(
+            heard,
+            rows_heard(&moved, 24),
+            "{expected}: a render repeats"
+        );
+        // And the same on a phrase written another way.
+        let other = holding(song(8, Order::UpDown), walk);
+        assert_eq!(other.tracks[0].phrases[&0].order_walked(walk), *expected);
+    }
+    // Modulation moves it places on through the list, from the phrase's own while it's `Own`
+    // and from the track's otherwise, and stops at either end.
     let jump = Order::ALL
         .iter()
         .position(|order| order.is_like(Order::Jump(5)))
         .unwrap() as i32;
     let last = Order::ALL.len() as i32 - 1;
     for by in -(jump + 2)..=(last - jump + 2) {
-        let walk = ordered((0x80 + by) as u8);
+        let walk = WalkMove {
+            order_by: by as i8,
+            ..WalkMove::default()
+        };
         let expected = match by {
             0 => Order::Jump(5),
             by => Order::ALL[(jump + by).clamp(0, last) as usize],
         };
-        let phrase = &own.tracks[0].phrases[&0];
-        assert_eq!(phrase.order_walked(walk), expected, "{by:+}");
-        let moved = holding(own.clone(), walk);
-        let heard = rows_heard(&moved, 24);
-        assert_eq!(heard, walked(&own, 24, walk), "{by:+} plays {expected}");
-        assert_eq!(heard, rows_heard(&moved, 24), "{by:+}: a render repeats");
+        assert_eq!(phrase.order_walked(walk), expected, "{by:+} from its own");
+        let from_named = WalkMove {
+            order_by: by as i8,
+            ..named(Order::Reverse)
+        };
+        let expected = Order::ALL[(1 + by).clamp(0, last) as usize];
+        assert_eq!(
+            phrase.order_walked(from_named),
+            expected,
+            "{by:+} from Reverse"
+        );
     }
-    // A few by hand: one on from forward is reverse, two on is up-down.
+    // A few by hand.
     let forward = song(8, Order::Forward);
     assert_eq!(
-        rows_heard(&holding(forward.clone(), ordered(0x81)), 8),
+        rows_heard(&holding(forward.clone(), named(Order::Reverse)), 8),
         manual("8 7 6 5 4 3 2 1")
     );
     assert_eq!(
-        rows_heard(&holding(forward.clone(), ordered(0x82)), 14),
+        rows_heard(&holding(forward, named(Order::UpDown)), 14),
         manual("1 2 3 4 5 6 7 8 7 6 5 4 3 2")
     );
     assert_eq!(
-        rows_heard(&holding(forward, ordered(0x7F)), 8),
+        rows_heard(&holding(song(8, Order::Reverse), named(Order::Forward)), 8),
         manual("1 2 3 4 5 6 7 8"),
-        "nothing before forward"
+        "forward, on a phrase written in reverse"
     );
 }
 
@@ -243,10 +279,10 @@ fn order_x_and_y_number_jump_arp_snake_and_cartesian() {
 
 #[test]
 fn an_ord_on_a_row_moves_the_step_that_walks_to_it() {
-    // `ORD 81` on the third row: the step that walks there plays reverse's row at that place,
+    // `ORD` `Reverse` on the third row: the step that walks there plays reverse's row at that place,
     // the sixth, and the walk goes on as written, as the lock was read, not played.
     let mut rows: Vec<&str> = NOTES[..8].to_vec();
-    rows[2] = "D-3 -- order:81 --- ---";
+    rows[2] = "D-3 -- order:02 --- ---";
     let locked = song_of(&rows, Order::Forward);
     assert_eq!(
         rows_heard(&locked, 16),
@@ -269,8 +305,9 @@ fn a_macro_turns_the_order() {
     let mut turned = song(8, Order::Forward);
     turned.tracks[0].macros[0].maps = vec![MacroMap {
         target: MacroTarget::Setting(SettingId::ORDER),
-        min: 0x8000,
-        max: 0x8100,
+        // From `Own` to `Reverse`, the second order of the list.
+        min: 0x0000,
+        max: 0x0200,
         curve: 0,
         s: 0,
         zone: Zone::default(),
@@ -304,14 +341,14 @@ fn an_lfo_on_the_order_moves_its_high_half_alone() {
 
 #[test]
 fn the_engine_reports_the_walk_it_read_so_the_playhead_follows_it() {
-    let moved = holding(song(8, Order::Forward), ordered(0x81));
+    let moved = holding(song(8, Order::Forward), named(Order::Reverse));
     let mut engine = Engine::new(RATE, crate::support::no_samples::version(&moved));
     engine.play_from(0);
     let mut out = vec![0.0; STEP * 2];
     for _ in 0..5 {
         engine.process(&mut out);
         let place = engine.track_heard(0);
-        assert_eq!(place.walk, ordered(0x81));
+        assert_eq!(place.walk, named(Order::Reverse));
         let position = moved.tracks[0]
             .chain_position(
                 0,

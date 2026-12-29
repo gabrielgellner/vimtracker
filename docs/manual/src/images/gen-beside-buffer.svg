@@ -422,10 +422,7 @@
 <text x="594" y="242" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="612" y="242" fill="#51576d" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="639" y="242" fill="#949cbb" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Order     </text>
-<text x="729" y="242" fill="#c6d0f5" textLength="45" lengthAdjust="spacingAndGlyphs" xml:space="preserve">+0   </text>
-<text x="774" y="242" fill="#737994" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▕</text>
-<text x="783" y="242" fill="#ca9ee6" textLength="27" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │ </text>
-<text x="810" y="242" fill="#737994" textLength="9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▏</text>
+<text x="729" y="242" fill="#c6d0f5" textLength="108" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Own         </text>
 <text x="837" y="242" fill="#949cbb" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Reverse   </text>
 <use href="#sf204" transform="matrix(0.0087890625 0 0 -0.0087890625 927 242.89648)" fill="#737994"/>
 <text x="1035" y="242" fill="#949cbb" textLength="90" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Order X   </text>

@@ -807,7 +807,7 @@ impl Track {
                     SettingId::VELOCITY_DELTA => self.velocity_delta = coarse,
                     SettingId::QUANTISE => self.quantise = coarse,
                     SettingId::JUMP => self.jump = coarse,
-                    SettingId::ORDER => self.order = coarse,
+                    SettingId::ORDER => self.order = coarse.min(Order::ALL.len() as u8),
                     SettingId::REVERSE => self.reverse = coarse.min(1),
                     SettingId::ORDER_X => self.order_x = coarse.min(MOST_ORDER_NUMBER),
                     SettingId::ORDER_Y => self.order_y = coarse.min(MOST_ORDER_NUMBER),

@@ -7,7 +7,7 @@ use crate::constants::{MAX_LEVEL, UNITY_LEVEL};
 use crate::dice::DICE_LOOP_NAMES;
 use crate::groove::{GROOVE_CHOICES, MOST_SWING};
 use crate::lane::{LANE_RATES, LENGTH_AS_WRITTEN, RATE_AS_WRITTEN};
-use crate::order::{CHAIN_ORDER_NAMES, MOST_ORDER_NUMBER, ORDER_AS_WRITTEN, WINDOW_AS_WRITTEN};
+use crate::order::{CHAIN_ORDER_NAMES, MOST_ORDER_NUMBER, TRACK_ORDER_NAMES, WINDOW_AS_WRITTEN};
 use std::borrow::Cow;
 
 use crate::param::{Choice, Descriptor, Reading, Typing};
@@ -32,8 +32,7 @@ pub use units::{
     ACID_SHORTEST_DECAY, BAND_DB, Kind, LEAST_Q, LONGEST_GLIDE_MS, MOST_Q, SHORTEST_GATE,
     SHORTEST_GLIDE_MS, Units, acid_cutoff_hz, acid_cutoff_position, acid_decay_ms, acid_drive_db,
     band_db, band_q, gate_delta, gate_percent, gate_share, gate_value, glide_ms, glide_value,
-    moved_chance, moved_velocity, orders_text, quantised_nudge, rows_text, slide_ms,
-    velocity_delta,
+    moved_chance, moved_velocity, quantised_nudge, rows_text, slide_ms, velocity_delta,
 };
 pub use units::{DEFAULT_VELOCITY_RANGE, MOST_VELOCITY_RANGE, velocity_gain, velocity_range_db};
 pub use voices::{
@@ -502,19 +501,19 @@ const LATER_TRACK: [Entry; 28] = [
         default: 0,
         place: Place::Own,
     },
-    // The order the phrases' rows play in, as places on from each phrase's own `:order` in the
-    // list of orders, read before a row plays, as `JMP` is (decision 400).
+    // The order the phrases' rows play in: `Own`, each phrase's own `:order`, or one in its
+    // place for every phrase the track plays, read before a row plays, as `JMP` is (decisions
+    // 400 and 534).
     Entry {
-        meaning: "how far on from the phrase's own order in the list its rows play in",
+        meaning: "the order its phrases' rows play in: Own, each phrase's, or one for them all",
         key: "order",
         name: "Order",
         label: Some("ORD"),
-        kind: Kind::Continuous {
-            top: 0xFF,
-            middle: true,
-            units: Units::Orders,
+        kind: Kind::Stepped {
+            choices: &TRACK_ORDER_NAMES,
+            wraps: false,
         },
-        default: ORDER_AS_WRITTEN,
+        default: 0,
         place: Place::Own,
     },
     // Whether the phrases' walks go the other way up, as the Metropolix's Direction does.

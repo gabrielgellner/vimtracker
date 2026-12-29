@@ -897,9 +897,14 @@ impl TrackState {
     /// How its settings move its phrase's walk, from what's chosen of each before a row plays,
     /// with what modulation adds.
     pub(crate) fn walk_of(&self, mut chosen: impl FnMut(SettingId) -> u8) -> WalkMove {
+        // The order is what's chosen, and modulation moves it places on through the list from
+        // there, from each phrase's own while it's `Own` (decision 534).
+        let order = chosen(SettingId::ORDER).min(vt_model::order::Order::ALL.len() as u8);
+        let order_by = self.moved_by(SettingId::ORDER).round().clamp(-127.0, 127.0) as i8;
         let mut value = |id: SettingId| self.walk_value(id, chosen(id));
         WalkMove {
-            order: value(SettingId::ORDER),
+            order,
+            order_by,
             reverse: value(SettingId::REVERSE) >= 1,
             x: value(SettingId::ORDER_X).min(MOST_ORDER_NUMBER),
             y: value(SettingId::ORDER_Y).min(MOST_ORDER_NUMBER),

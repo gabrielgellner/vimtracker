@@ -43,22 +43,35 @@ fn order_turns_through_the_list_and_the_title_says_what_plays() {
     let (mut app, _realtime) = on_phrase_device();
     let text = fx_page_text(&app).join("\n");
     assert!(text.contains("Phrase · here Forward, as written"), "{text}");
+    // From `Own`, the list's first is `Forward` and its second `Reverse`, whatever the phrase's.
     keys(&mut app, "==");
-    assert_eq!(app.song().tracks[0].order, 0x82);
+    assert_eq!(app.song().tracks[0].order, 2);
     let text = fx_page_text(&app).join("\n");
-    assert!(text.contains("· here Up-down, its own Forward"), "{text}");
+    assert!(text.contains("· here Reverse, its own Forward"), "{text}");
     let line = status_line(&app);
     assert!(
-        line.contains("+2 on: each phrase plays in the order 2 places after its own"),
+        line.contains("Reverse: every phrase on the track, bottom to top"),
         "{line}"
     );
     press(&mut app, "u");
-    assert_eq!(app.song().tracks[0].order, 0x81, "one undo step a press");
+    assert_eq!(app.song().tracks[0].order, 1, "one undo step a press");
     keys(&mut app, "x");
-    assert_eq!(app.song().tracks[0].order, 0x80);
-    keys(&mut app, "i-1<Enter>");
-    assert_eq!(app.song().tracks[0].order, 0x7F, "typed in places");
-    keys(&mut app, "x");
+    assert_eq!(app.song().tracks[0].order, 0);
+    let line = status_line(&app);
+    assert!(
+        line.contains("Own: each phrase plays in its own order"),
+        "{line}"
+    );
+    // Below `Own` there's nothing.
+    keys(&mut app, "-");
+    assert_eq!(app.song().tracks[0].order, 0);
+    // `K` lists `Own` and every order by name.
+    keys(&mut app, "K");
+    assert_eq!(app.modes.mode, Mode::Picker);
+    let picker = app.overlays.picker.as_ref().unwrap();
+    assert_eq!(picker.items().len(), 1 + vt_model::order::Order::ALL.len());
+    assert_eq!(picker.current().unwrap().label, "Own");
+    keys(&mut app, "<Esc>");
     // `Reverse` is a switch.
     keys(&mut app, "l");
     assert_eq!(app.track_control(), Control::Base(TrackControl::Reverse));
@@ -96,7 +109,7 @@ fn the_phrase_title_and_playhead_follow_the_walk_the_track_plays() {
     let moved = vt_model::action::Action::SetTrackBase {
         track: 0,
         control: TrackControl::Order,
-        value: 0x81,
+        value: 2,
     };
     app.services.apply(&moved);
     on_the_row_being_edited(&mut app);

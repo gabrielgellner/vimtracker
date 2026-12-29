@@ -25,12 +25,11 @@ use vt_model::lane::{LANE_RATES, LaneMove, RATE_AS_WRITTEN, length_rows};
 use vt_model::listed::Listed;
 use vt_model::looper::{MOST_LOOP_STEPS, length_name};
 use vt_model::modulation::{MOD_SLOTS, ModField, ModKind, default_mod, note_shape_slot};
-use vt_model::order::{CHAIN_ORDER_NAMES, ORDER_AS_WRITTEN, Order};
+use vt_model::order::{CHAIN_ORDER_NAMES, Order, TRACK_ORDER_NAMES, WINDOW_AS_WRITTEN};
 use vt_model::param::{Descriptor, HEX_JUMP, NUMBER, PERCENT, Reading, kept};
 use vt_model::settings::meanings as own;
 use vt_model::settings::{
-    Kind, LONGEST_GLIDE_MS, SettingId, Units, gate_percent, gate_value, glide_ms, orders_text,
-    rows_text,
+    Kind, LONGEST_GLIDE_MS, SettingId, Units, gate_percent, gate_value, glide_ms, rows_text,
 };
 use vt_model::shape::params::Typing;
 use vt_model::shape::{Context, GenParam, ShapeColumn, Where, degree_name};
@@ -897,36 +896,30 @@ fn arpeggio_view(of: ParamView, arpeggio: Arpeggio, field: ArpField) -> ParamVie
     view.text(arpeggio_shown(field, arpeggio))
 }
 
-/// One of the settings that move a track's phrases' walks (decision 400): `Order` in places on
-/// through the list either side of the phrase's own, centred as a lane's `Length` is, `Reverse`
+/// One of the settings that move a track's phrases' walks (decision 400): `Order` from `Own`
+/// through the list of orders (decision 534), `Reverse`
 /// a switch, and `Order X` and `Order Y` from `Own` to 16; and the window's (decision 401) and
 /// its `Cue`, a switch (decision 402).
 fn walk_view(of: ParamView, track: &Track, which: TrackControl) -> ParamView {
     let value = track.control(which);
     match which {
         TrackControl::Order => {
-            let by = i32::from(value) - i32::from(ORDER_AS_WRITTEN);
-            let shown = match by {
-                0 => "Own: each phrase plays in its own order".to_owned(),
-                by => format!(
-                    "{}: each phrase plays in the order {} {} its own in the list",
-                    orders_text(by),
-                    by.abs(),
-                    if by > 0 {
-                        "places after"
-                    } else {
-                        "places before"
-                    }
+            let at = usize::from(value).min(Order::ALL.len());
+            let shown = match at.checked_sub(1) {
+                None => "Own: each phrase plays in its own order".to_owned(),
+                Some(place) => format!(
+                    "{}: every phrase on the track, {}",
+                    TRACK_ORDER_NAMES[at],
+                    lower_first(Order::ALL[place].meaning())
                 ),
             };
-            ParamView {
-                centred: true,
-                bar: Some(value),
-                ..of.whole(by, (-128, 127), 0, format!("{by:+}"))
-            }
-            .steps(Steps::even(1), Steps::even(HEX_JUMP))
-            .reads(NUMBER, "Order is a number of places from -128 to +127")
-            .text(shown)
+            let own = Choice::named("Own").meaning("Each phrase plays in its own order");
+            let orders = CHAIN_ORDER_NAMES
+                .iter()
+                .zip(Order::ALL)
+                .map(|(name, order)| Choice::named(*name).meaning(order.meaning()));
+            of.listed(std::iter::once(own).chain(orders), at, 0, false)
+                .text(shown)
         }
         TrackControl::PhraseLength => {
             let rows = length_rows(value);
@@ -1303,13 +1296,11 @@ pub fn set(
             setting: control.setting_on(track)?,
             value: byte,
         }),
-        Control::Base(which @ (TrackControl::Order | TrackControl::PhraseLength)) => {
-            Action::SetTrackBase {
-                track: at,
-                control: which,
-                value: (value + i32::from(ORDER_AS_WRITTEN)).clamp(0, 255) as u8,
-            }
-        }
+        Control::Base(TrackControl::PhraseLength) => Action::SetTrackBase {
+            track: at,
+            control: TrackControl::PhraseLength,
+            value: (value + i32::from(WINDOW_AS_WRITTEN)).clamp(0, 255) as u8,
+        },
         Control::Base(TrackControl::PhraseStart) => Action::SetTrackBase {
             track: at,
             control: TrackControl::PhraseStart,
