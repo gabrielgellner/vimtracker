@@ -84,6 +84,10 @@ pub(super) fn scaled(value: u16) -> f32 {
     f32::from(value) / 256.0
 }
 
+/// How often a debug build checks that a track counting no glides has none, in blocks of 64
+/// frames.
+const GLIDE_CHECK_EVERY: u64 = 64;
+
 impl TrackState {
     /// Have each macro put the settings it holds where it has them, now, with what modulation
     /// last added to it, as a new version's maps may differ or the settings have just been set
@@ -468,21 +472,24 @@ impl TrackState {
 
     /// Move glides along to where the song is.
     pub(super) fn advance_glides(&mut self, now: SongTime) {
-        debug_assert_eq!(
-            self.gliding,
-            self.values
-                .iter()
-                .filter(|layers| layers.glide.is_some())
-                .count(),
-            "the count of glides is out"
-        );
         if self.gliding == 0 {
+            // With none counted, none are looked for, so a debug build checks the count: on one
+            // block in about [`GLIDE_CHECK_EVERY`], as looking through every setting on every
+            // block was a third of a short render's time in the tests (#1235).
+            debug_assert!(
+                !(now.rendered / 64).is_multiple_of(GLIDE_CHECK_EVERY)
+                    || self.values.iter().all(|layers| layers.glide.is_none()),
+                "the count of glides is out"
+            );
             return;
         }
+        let counted = self.gliding;
+        let mut found = 0;
         for id in SettingId::all() {
             let Some(glide) = self.values[id.index()].glide else {
                 continue;
             };
+            found += 1;
             let progress = (now.tick - glide.start_tick) / glide.ticks;
             let base = self.values[id.index()].base;
             if progress < 1.0 {
@@ -503,6 +510,8 @@ impl TrackState {
                 self.hear(id, scaled(base));
             }
         }
+        // With some counted, every setting is gone through anyway, so the count is checked each time.
+        debug_assert_eq!(counted, found, "the count of glides is out");
     }
 
     /// Set what's heard for a value, on the `00` to `FF` scale, with any fine part as the
