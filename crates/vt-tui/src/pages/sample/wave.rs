@@ -460,7 +460,10 @@ impl Thumbnail {
         };
         let (start, end) = if turned { (end, start) } else { (start, end) };
         // The track's own loop, a share of what plays from where it starts, as the engine has it.
-        let looping = matches!(mode, PlayMode::Loop | PlayMode::PingPong);
+        let looping = matches!(
+            mode,
+            PlayMode::Loop | PlayMode::PingPong | PlayMode::Sustain
+        );
         let loop_share = share(SettingId::SAMPLE_LOOP);
         let loop_at = (looping && loop_share > 0.0).then(|| {
             let along = (start.abs_diff(end) as f64 * loop_share).round() as u64;

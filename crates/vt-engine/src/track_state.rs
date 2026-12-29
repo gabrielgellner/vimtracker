@@ -996,6 +996,7 @@ impl TrackState {
             start: share(SettingId::SAMPLE_START),
             length: share(SettingId::SAMPLE_LENGTH),
             loop_at: share(SettingId::SAMPLE_LOOP),
+            let_go: false,
             mode: PlayMode::from_index(self.held_sampler[SettingId::PLAY.owner().1].round() as u8),
             turned: turned.round() >= 1.0,
         }

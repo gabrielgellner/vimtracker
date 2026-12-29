@@ -844,6 +844,7 @@ impl Voice {
         // A note let go before its dip has reached nothing never starts.
         self.carried = None;
         self.let_go = true;
+        self.reader.let_go();
         if matches!(self.stage, Stage::Held { .. }) {
             if !self.shape.one_shot() {
                 self.stage = Stage::Released { from: self.level };

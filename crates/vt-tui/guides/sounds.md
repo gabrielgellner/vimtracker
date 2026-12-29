@@ -789,7 +789,7 @@ step can lock any of them:
 | `Slice` | `SLI` | Which slice plays, once it's sliced: see **Slices** |
 | `Start` | `STA` | Where a note starts: `80` is half way in |
 | `Length` | `SLEN` | How much plays from there. `FF` is all of it |
-| `Play` | `PLY` | `One-shot`, round its `Loop`, `Ping-pong`, `Thru`, or `Tempo` |
+| `Play` | `PLY` | `One-shot`, `Loop`, `Ping-pong`, `Thru`, `Tempo` or `Sustain` |
 | `Reverse` | `SREV` | `On` plays the note the other way from the sample's own |
 | `Loop` | `SLP` | Where a looping note goes back to: `00` the sample's own |
 
@@ -800,14 +800,29 @@ step can lock any of them:
 | `Loop`, `Ping-pong` | Goes round the sample's own loop until it ends |
 | `Thru` | Plays once from the slice on to the sample's end |
 | `Tempo` | Loops in time with the song: see **Loop to tempo** |
+| `Sustain` | Goes round the loop while held, then plays on to the end |
 
 On a sample with no loop of its own, `Loop` and `Ping-pong` go round all that plays.
+
+`Sustain` is for a sample with an attack, a stretch to hold and a tail: a held string or a pad
+with its own decay. The note goes round the sample's loop while it's held, as `Loop` does. When
+the note ends it leaves the loop from where it is and plays the rest of the sample under the
+envelope's release, as an Akai's loop until release does. `Loop` stays in the loop through the
+release instead.
+
+| The sample's loop | `Sustain`, when the note ends |
+|---|---|
+| Ends before the sample does | Plays on to the sample's end |
+| Reaches the end, or there's none | Goes on round, as `Loop` does |
+
+The tail is heard for as long as the envelope's release lasts, so give the track's `Release` time
+for it. A sample at the `Stretch` or `Spectral` warp stays in its loop.
 
 `Loop` gives the track a loop of its own, as an Elektron's `LOOP` beside its `STRT` and `LEN`. It's
 a share of what plays, as `Start` is: the note plays from `Start`, and on reaching the end of
 `Length` goes back to `Loop`, round and round.
 
-| `Loop` | With `Play` on `Loop` or `Ping-pong` |
+| `Loop` | With `Play` on `Loop`, `Ping-pong` or `Sustain` |
 |---|---|
 | `00` | The sample's own loop, or with none all that plays |
 | `80` | The second half of what plays |
@@ -892,8 +907,8 @@ short loop, at the pitch it was recorded.
 
 ### What isn't played as one
 
-Only a note going round forwards is. On `One-shot`, `Ping-pong`, `Thru` and `Tempo` the same sample
-plays as recorded, so a short click or hat stays a click or a hat.
+Only a note going round forwards is, on `Loop` or `Sustain`. On `One-shot`, `Ping-pong`, `Thru` and
+`Tempo` the same sample plays as recorded, so a short click or hat stays a click or a hat.
 
 A sliced sample's slices are sounds of their own and never cycles, and neither is a sample at the
 `Stretch` or `Spectral` warp.
